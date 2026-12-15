@@ -51,6 +51,32 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
 
+    // devspace-gui.exe: the window (Win32 + GDI, base copied from FerrumScope).
+    if (target.result.os.tag == .windows) {
+        const gui = b.addExecutable(.{
+            .name = "devspace-gui",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/gui/main.zig"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "devspace_core", .module = core }},
+            }),
+            // Common Controls v6 + PerMonitorV2 DPI + asInvoker.
+            .win32_manifest = b.path("src/gui/devspace-gui.manifest"),
+        });
+        gui.subsystem = .Windows;
+        for ([_][]const u8{ "user32", "gdi32", "comctl32", "advapi32", "uxtheme", "dwmapi", "shell32" }) |lib| gui.linkSystemLibrary(lib);
+        b.installArtifact(gui);
+        b.step("gui", "Build devspace-gui.exe").dependOn(&b.addInstallArtifact(gui, .{}).step);
+
+        const model_tests = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("src/gui/model.zig"),
+            .target = target,
+            .optimize = optimize,
+        }) });
+        test_step.dependOn(&b.addRunArtifact(model_tests).step);
+    }
+
     // GUI base copied from FerrumScope: compile check (Windows only).
     if (target.result.os.tag == .windows) {
         const gui_tests = b.addTest(.{ .root_module = b.createModule(.{
