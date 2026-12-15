@@ -92,16 +92,102 @@ pub const Outcome = union(enum) {
 
 pub const Result = struct {
     outcome: Outcome,
-    /// Captured stdout+stderr (first `max_output` bytes).
+    /// Captured stdout+stderr (capped mode: the first bytes; ring mode: the last).
     output: []u8,
+    /// Bytes not kept.
+    dropped: u64,
     truncated: bool,
+};
+
+pub const OutputMode = union(enum) {
+    /// Keep the first N bytes, count the rest (foreground commands).
+    capped: usize,
+    /// Keep the last N bytes with absolute offsets (background jobs).
+    ring: usize,
 };
 
 pub const Options = struct {
     /// Full command line (already quoted, see `appendQuotedArg`).
     command_line: []const u8,
     cwd: ?[]const u8 = null,
-    max_output: usize = 1024 * 1024,
+    output: OutputMode = .{ .capped = 1024 * 1024 },
+    /// Kill the tree when the last job handle closes (DevSpace exits or
+    /// crashes). False only for background jobs marked to survive.
+    kill_on_close: bool = true,
+    /// Named job object (`Local\...`), so a surviving job can be re-opened
+    /// after a restart.
+    job_name: ?[]const u8 = null,
+};
+
+/// Output buffer shared by the reader thread and readers.
+const Output = struct {
+    mutex: std.Thread.Mutex = .{},
+    mode: OutputMode,
+    buf: []u8,
+    /// capped: bytes kept; ring: unused.
+    len: usize = 0,
+    /// Total bytes produced by the process.
+    total: u64 = 0,
+
+    fn append(o: *Output, data: []const u8) void {
+        o.mutex.lock();
+        defer o.mutex.unlock();
+        switch (o.mode) {
+            .capped => {
+                const take = @min(o.buf.len - o.len, data.len);
+                @memcpy(o.buf[o.len .. o.len + take], data[0..take]);
+                o.len += take;
+            },
+            .ring => {
+                const cap = o.buf.len;
+                var src = data;
+                if (src.len > cap) src = src[src.len - cap ..];
+                var pos: usize = @intCast((o.total + (data.len - src.len)) % cap);
+                while (src.len > 0) {
+                    const n = @min(cap - pos, src.len);
+                    @memcpy(o.buf[pos .. pos + n], src[0..n]);
+                    src = src[n..];
+                    pos = (pos + n) % cap;
+                }
+            },
+        }
+        o.total += data.len;
+    }
+
+    /// Ring read from absolute `offset`: data, the next offset, bytes lost.
+    fn readFrom(o: *Output, a: std.mem.Allocator, offset: u64, max: usize) !struct { data: []u8, next: u64, dropped: u64 } {
+        o.mutex.lock();
+        defer o.mutex.unlock();
+        const cap: u64 = o.buf.len;
+        const kept: u64 = switch (o.mode) {
+            .capped => o.len,
+            .ring => @min(o.total, cap),
+        };
+        const start: u64 = switch (o.mode) {
+            .capped => 0,
+            .ring => o.total - kept,
+        };
+        const end: u64 = start + kept;
+        const from = @max(offset, start);
+        const dropped = from - @min(offset, from);
+        if (from >= end) return .{ .data = &.{}, .next = @max(offset, end), .dropped = dropped };
+        const n: usize = @intCast(@min(end - from, max));
+        const out = try a.alloc(u8, n);
+        switch (o.mode) {
+            .capped => @memcpy(out, o.buf[@intCast(from)..][0..n]),
+            .ring => {
+                var pos: usize = @intCast(from % cap);
+                var w: usize = 0;
+                while (w < n) {
+                    const k = @min(o.buf.len - pos, n - w);
+                    @memcpy(out[w .. w + k], o.buf[pos .. pos + k]);
+                    w += k;
+                    pos = (pos + k) % o.buf.len;
+                }
+            },
+        }
+        return .{ .data = out, .next = from + n, .dropped = dropped };
+    }
 };
 
 pub const Job = struct {
@@ -110,21 +196,25 @@ pub const Job = struct {
     process: HANDLE,
     pid: u32,
     cancel_event: HANDLE,
+    reader_done: HANDLE,
     out_read: HANDLE,
     reader: std.Thread,
-    mutex: std.Thread.Mutex = .{},
-    output: std.ArrayList(u8) = .empty,
-    truncated: bool = false,
-    max_output: usize,
+    out: Output,
+    kill_on_close: bool,
+    finished: bool = false,
 
-    /// Starts the command. The returned Job must be finished with `wait`.
+    /// Starts the command. Finish with `wait`, or `waitExit` + `finish`.
     pub fn start(gpa: std.mem.Allocator, opts: Options) !*Job {
-        const job = CreateJobObjectW(null, null) orelse return error.CreateJobFailed;
+        const name_w: ?[:0]u16 = if (opts.job_name) |n| try std.unicode.utf8ToUtf16LeAllocZ(gpa, n) else null;
+        defer if (name_w) |n| gpa.free(n);
+        const job = CreateJobObjectW(null, if (name_w) |n| n.ptr else null) orelse return error.CreateJobFailed;
         errdefer windows.CloseHandle(job);
-        var limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = .{};
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, @sizeOf(@TypeOf(limits))) == 0)
-            return error.SetJobInfoFailed;
+        if (opts.kill_on_close) {
+            var limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = .{};
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, @sizeOf(@TypeOf(limits))) == 0)
+                return error.SetJobInfoFailed;
+        }
 
         const sa: windows.SECURITY_ATTRIBUTES = .{ .nLength = @sizeOf(windows.SECURITY_ATTRIBUTES), .lpSecurityDescriptor = null, .bInheritHandle = 1 };
         var out_r: HANDLE = undefined;
@@ -182,6 +272,11 @@ pub const Job = struct {
         out_w_open = false;
 
         const cancel_event = CreateEventW(null, 1, 0, null) orelse return error.EventFailed;
+        const reader_done = CreateEventW(null, 1, 0, null) orelse return error.EventFailed;
+        const cap = switch (opts.output) {
+            .capped => |n| n,
+            .ring => |n| n,
+        };
         const self = try gpa.create(Job);
         self.* = .{
             .gpa = gpa,
@@ -189,25 +284,23 @@ pub const Job = struct {
             .process = pi.hProcess,
             .pid = pi.dwProcessId,
             .cancel_event = cancel_event,
+            .reader_done = reader_done,
             .out_read = out_r,
             .reader = undefined,
-            .max_output = opts.max_output,
+            .out = .{ .mode = opts.output, .buf = try gpa.alloc(u8, cap) },
+            .kill_on_close = opts.kill_on_close,
         };
         self.reader = try std.Thread.spawn(.{ .stack_size = 64 * 1024 }, readLoop, .{self});
         return self;
     }
 
     fn readLoop(self: *Job) void {
+        defer _ = SetEvent(self.reader_done);
         var buf: [8192]u8 = undefined;
         while (true) {
             const n = windows.ReadFile(self.out_read, &buf, null) catch break;
             if (n == 0) break;
-            self.mutex.lock();
-            defer self.mutex.unlock();
-            const room = self.max_output -| self.output.items.len;
-            const take = @min(room, n);
-            self.output.appendSlice(self.gpa, buf[0..take]) catch {};
-            if (take < n) self.truncated = true;
+            self.out.append(buf[0..n]);
         }
     }
 
@@ -215,6 +308,22 @@ pub const Job = struct {
     /// that started the command is cancelled).
     pub fn cancel(self: *Job) void {
         _ = SetEvent(self.cancel_event);
+    }
+
+    /// Kills the whole tree now.
+    pub fn kill(self: *Job) void {
+        _ = TerminateJobObject(self.job, 1);
+    }
+
+    pub fn running(self: *Job) bool {
+        return WaitForSingleObject(self.process, 0) == WAIT_TIMEOUT;
+    }
+
+    pub fn exitCode(self: *Job) ?u32 {
+        if (self.running()) return null;
+        var code: DWORD = 0;
+        _ = GetExitCodeProcess(self.process, &code);
+        return code;
     }
 
     /// Process IDs currently in the job (for diagnostics and tests).
@@ -226,35 +335,115 @@ pub const Job = struct {
         return out[0..n];
     }
 
-    /// Waits for exit, timeout or cancel; on the last two kills the tree.
-    /// Always terminates leftovers, joins the reader and frees the Job.
-    pub fn wait(self: *Job, timeout_ms: u32) !Result {
-        const handles = [_]HANDLE{ self.process, self.cancel_event };
-        const r = WaitForMultipleObjects(2, &handles, 0, timeout_ms);
-        var outcome: Outcome = switch (r) {
-            WAIT_OBJECT_0 => .{ .exited = 0 },
-            WAIT_OBJECT_0 + 1 => .cancelled,
+    /// Waits for the main process to exit, the timeout, `cancel`, or the
+    /// optional external event. Kills nothing.
+    pub fn waitExit(self: *Job, timeout_ms: u32, external_cancel: ?HANDLE) Outcome {
+        var handles = [_]HANDLE{ self.process, self.cancel_event, self.cancel_event };
+        if (external_cancel) |h| handles[2] = h;
+        const r = WaitForMultipleObjects(3, &handles, 0, timeout_ms);
+        return switch (r) {
+            WAIT_OBJECT_0 => .{ .exited = self.exitCode() orelse 0 },
+            WAIT_OBJECT_0 + 1, WAIT_OBJECT_0 + 2 => .cancelled,
             WAIT_TIMEOUT => .timed_out,
             else => .cancelled,
         };
+    }
+
+    /// Reads ring output from an absolute offset (background jobs).
+    pub fn readOutput(self: *Job, a: std.mem.Allocator, offset: u64, max: usize) !struct { data: []u8, next: u64, dropped: u64 } {
+        const r = try self.out.readFrom(a, offset, max);
+        return .{ .data = r.data, .next = r.next, .dropped = r.dropped };
+    }
+
+    pub fn totalOutput(self: *Job) u64 {
+        self.out.mutex.lock();
+        defer self.out.mutex.unlock();
+        return self.out.total;
+    }
+
+    /// Ends the job: kills leftovers (unless it is a survivor that is still
+    /// running and `keep_running`), joins the reader with a bounded wait,
+    /// returns the captured output and frees the Job.
+    pub fn finish(self: *Job, outcome: Outcome) !Result {
         _ = TerminateJobObject(self.job, 1);
-        _ = WaitForSingleObject(self.process, INFINITE);
-        if (outcome == .exited) {
-            var code: DWORD = 0;
-            _ = GetExitCodeProcess(self.process, &code);
-            outcome = .{ .exited = code };
+        _ = WaitForSingleObject(self.process, 10_000);
+        var final = outcome;
+        if (final == .exited) final = .{ .exited = self.exitCode() orelse 1 };
+        // R0.1: bounded join. All writers are dead, so the pipe closes; if a
+        // stray handle keeps it open, cancel the blocking read.
+        if (WaitForSingleObject(self.reader_done, 5_000) != WAIT_OBJECT_0) {
+            _ = CancelSynchronousIo(self.reader.getHandle());
+            _ = WaitForSingleObject(self.reader_done, 5_000);
         }
         self.reader.join();
-        const out = try self.output.toOwnedSlice(self.gpa);
-        const result: Result = .{ .outcome = outcome, .output = out, .truncated = self.truncated };
-        windows.CloseHandle(self.out_read);
-        windows.CloseHandle(self.cancel_event);
-        windows.CloseHandle(self.process);
-        windows.CloseHandle(self.job);
-        self.gpa.destroy(self);
+        const kept = switch (self.out.mode) {
+            .capped => self.out.len,
+            .ring => @min(self.out.total, self.out.buf.len),
+        };
+        const from: u64 = switch (self.out.mode) {
+            .capped => 0,
+            .ring => self.out.total - kept,
+        };
+        const data = try self.out.readFrom(self.gpa, from, kept);
+        const result: Result = .{
+            .outcome = final,
+            .output = data.data,
+            .dropped = self.out.total - kept,
+            .truncated = self.out.total > kept,
+        };
+        self.release();
         return result;
     }
+
+    /// Frees the Job without killing anything that survives (`kill_on_close`
+    /// false). Used for surviving background jobs at DevSpace exit.
+    pub fn detach(self: *Job) void {
+        if (WaitForSingleObject(self.reader_done, 0) != WAIT_OBJECT_0) {
+            _ = CancelSynchronousIo(self.reader.getHandle());
+            _ = WaitForSingleObject(self.reader_done, 5_000);
+        }
+        self.reader.join();
+        self.release();
+    }
+
+    fn release(self: *Job) void {
+        windows.CloseHandle(self.out_read);
+        windows.CloseHandle(self.cancel_event);
+        windows.CloseHandle(self.reader_done);
+        windows.CloseHandle(self.process);
+        windows.CloseHandle(self.job);
+        self.gpa.free(self.out.buf);
+        self.gpa.destroy(self);
+    }
+
+    /// Waits for exit, timeout or cancel; then kills the tree (leftovers
+    /// included) and returns the output. Frees the Job.
+    pub fn wait(self: *Job, timeout_ms: u32) !Result {
+        return self.finish(self.waitExit(timeout_ms, null));
+    }
 };
+
+extern "kernel32" fn CancelSynchronousIo(HANDLE) callconv(.winapi) BOOL;
+
+/// Kills the tree of a surviving job from a previous run (named job object).
+pub fn killNamedJob(gpa: std.mem.Allocator, name: []const u8) bool {
+    const w = std.unicode.utf8ToUtf16LeAllocZ(gpa, name) catch return false;
+    defer gpa.free(w);
+    const h = OpenJobObjectW(0x1F001F, 0, w.ptr) orelse return false; // JOB_OBJECT_ALL_ACCESS
+    defer windows.CloseHandle(h);
+    return TerminateJobObject(h, 1) != 0;
+}
+/// True if a named job from a previous run still has processes.
+pub fn namedJobAlive(gpa: std.mem.Allocator, name: []const u8) bool {
+    const w = std.unicode.utf8ToUtf16LeAllocZ(gpa, name) catch return false;
+    defer gpa.free(w);
+    const h = OpenJobObjectW(0x0004, 0, w.ptr) orelse return false; // JOB_OBJECT_QUERY
+    defer windows.CloseHandle(h);
+    var info: extern struct { assigned: u32, listed: u32, ids: [1]usize } = undefined;
+    _ = QueryInformationJobObject(h, JobObjectBasicProcessIdList, &info, @sizeOf(@TypeOf(info)), null);
+    return info.assigned > 0;
+}
+extern "kernel32" fn OpenJobObjectW(DWORD, BOOL, [*:0]const u16) callconv(.winapi) ?HANDLE;
 
 /// Appends `arg` quoted for CommandLineToArgvW / the MSVC runtime
 /// (same rules as Go's syscall.EscapeArg).
@@ -298,6 +487,7 @@ test "captures output and exit code" {
     const r = try job.wait(10_000);
     defer testing.allocator.free(r.output);
     try testing.expectEqual(Outcome{ .exited = 3 }, r.outcome);
+    try testing.expectEqual(@as(u64, 0), r.dropped);
     try testing.expect(std.mem.startsWith(u8, r.output, "hello"));
 }
 
@@ -366,4 +556,43 @@ test "quoting matches EscapeArg" {
     try appendQuotedArg(testing.allocator, &list, "Write-Output \"a b\"");
     try appendQuotedArg(testing.allocator, &list, "C:\\x y\\");
     try testing.expectEqualStrings("powershell.exe \"Write-Output \\\"a b\\\"\" \"C:\\x y\\\\\"", list.items);
+}
+
+test "capped output counts dropped bytes" {
+    if (!isWindows()) return error.SkipZigTest;
+    const job = try Job.start(testing.allocator, .{ .command_line = "cmd.exe /d /c for /l %i in (1,1,200) do @echo 0123456789", .output = .{ .capped = 100 } });
+    const r = try job.wait(30_000);
+    defer testing.allocator.free(r.output);
+    try testing.expectEqual(@as(usize, 100), r.output.len);
+    try testing.expect(r.dropped > 1000);
+}
+
+test "ring output reads by offset" {
+    if (!isWindows()) return error.SkipZigTest;
+    const job = try Job.start(testing.allocator, .{ .command_line = "cmd.exe /d /c for /l %i in (1,1,200) do @echo 0123456789", .output = .{ .ring = 64 } });
+    _ = job.waitExit(30_000, null);
+    // Give the reader a moment to drain the pipe.
+    _ = WaitForSingleObject(job.reader_done, 5_000);
+    const total = job.totalOutput();
+    try testing.expect(total > 64);
+    const r = try job.readOutput(testing.allocator, 0, 1 << 20);
+    defer testing.allocator.free(r.data);
+    try testing.expectEqual(@as(usize, 64), r.data.len);
+    try testing.expectEqual(total - 64, r.dropped);
+    try testing.expectEqual(total, r.next);
+    const empty = try job.readOutput(testing.allocator, r.next, 1 << 20);
+    try testing.expectEqual(@as(usize, 0), empty.data.len);
+    const res = try job.finish(.{ .exited = 0 });
+    testing.allocator.free(res.output);
+}
+
+test "external cancel event" {
+    if (!isWindows()) return error.SkipZigTest;
+    const ev = CreateEventW(null, 1, 1, null).?; // already signalled
+    defer windows.CloseHandle(ev);
+    const job = try Job.start(testing.allocator, .{ .command_line = tree_cmd });
+    const o = job.waitExit(30_000, ev);
+    try testing.expectEqual(Outcome.cancelled, o);
+    const r = try job.finish(o);
+    testing.allocator.free(r.output);
 }
