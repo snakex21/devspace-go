@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "ChatGPT hata verirse, /sse sürümünü deneyin.",
                     "tunnel.pinggy_timeout":  "pinggy URL döndürmedi — cloudflared deneniyor...",
                     "tunnel.cloudflared_timeout":  "cloudflared URL döndürmedi — sunucu yalnızca yerel olarak çalışıyor",
+                    "tunnel.exited":  "Tünel durdu. %s içinde yeniden başlatılıyor. Adres değişecek: yenisini ChatGPT'ye yapıştırın.",
                     "error.no_config":  "Dev Space Go yapılandırılmamış.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS ayarlanmalıdır.",
                     "error.path_outside":  "yol çalışma alanının dışında",

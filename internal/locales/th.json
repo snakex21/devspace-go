@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "หาก ChatGPT บ่น ให้ลองเวอร์ชัน /sse",
                     "tunnel.pinggy_timeout":  "pinggy ไม่ส่งคืน URL — กำลังลอง cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared ไม่ส่งคืน URL — เซิร์ฟเวอร์ทำงานในเครื่องเท่านั้น",
+                    "tunnel.exited":  "อุโมงค์หยุดทำงาน จะเริ่มใหม่ใน %s ที่อยู่จะเปลี่ยน: ให้วางที่อยู่ใหม่ใน ChatGPT",
                     "error.no_config":  "Dev Space Go ยังไม่ได้กำหนดค่า",
                     "error.no_roots":  "ต้องตั้งค่า DEVSPACE_ALLOWED_ROOTS",
                     "error.path_outside":  "พาธอยู่นอกพื้นที่ทำงาน",

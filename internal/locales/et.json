@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Kui ChatGPT kurdab, proovi /sse versiooni.",
                     "tunnel.pinggy_timeout":  "pinggy ei tagastanud URL-i — proovin cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared ei tagastanud URL-i — server töötab ainult kohalikult",
+                    "tunnel.exited":  "Tunnel peatus. Taaskäivitan %s pärast. Aadress muutub: kleebi uus aadress ChatGPT-sse.",
                     "error.no_config":  "Dev Space Go ei ole konfigureeritud.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS peab olema seatud.",
                     "error.path_outside":  "tee on väljaspool tööruumi",

@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Als ChatGPT een fout geeft, probeer dan de /sse-versie.",
                     "tunnel.pinggy_timeout":  "pinggy gaf geen URL terug — cloudflared wordt geprobeerd...",
                     "tunnel.cloudflared_timeout":  "cloudflared gaf geen URL terug — server draait alleen lokaal",
+                    "tunnel.exited":  "De tunnel is gestopt. Herstart over %s. Het adres verandert: plak het nieuwe in ChatGPT.",
                     "error.no_config":  "Dev Space Go is niet geconfigureerd.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS moet ingesteld zijn.",
                     "error.path_outside":  "pad valt buiten de werkruimte",

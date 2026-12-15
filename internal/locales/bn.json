@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "যদি ChatGPT অভিযোগ করে, /sse সংস্করণটি চেষ্টা করুন।",
                     "tunnel.pinggy_timeout":  "পিংগি URL ফেরত দেয়নি — ক্লাউডফ্লেয়ার্ড চেষ্টা করা হচ্ছে...",
                     "tunnel.cloudflared_timeout":  "ক্লাউডফ্লেয়ার্ড URL ফেরত দেয়নি — সার্ভার কেবল স্থানীয়ভাবে চলছে",
+                    "tunnel.exited":  "টানেল বন্ধ হয়ে গেছে। %s পরে আবার চালু হবে। ঠিকানা বদলে যাবে: নতুন ঠিকানাটি ChatGPT-তে পেস্ট করুন।",
                     "error.no_config":  "Dev Space Go কনফিগার করা হয়নি।",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS সেট করতে হবে।",
                     "error.path_outside":  "পাথ ওয়ার্কস্পেসের বাইরে",

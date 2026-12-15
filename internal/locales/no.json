@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Hvis ChatGPT klager, prøv /sse-versjonen.",
                     "tunnel.pinggy_timeout":  "pinggy returnerte ikke URL — prøver cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared returnerte ikke URL — tjener kjører kun lokalt",
+                    "tunnel.exited":  "Tunnelen stoppet. Starter på nytt om %s. Adressen endres: lim inn den nye i ChatGPT.",
                     "error.no_config":  "Dev Space Go er ikke konfigurert.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS må angis.",
                     "error.path_outside":  "banen er utenfor arbeidsområdet",

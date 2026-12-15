@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Ja ChatGPT sūdzas, izmēģiniet /sse versiju.",
                     "tunnel.pinggy_timeout":  "pinggy neatgrieza URL — mēģina cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared neatgrieza URL — serveris darbojas tikai lokāli",
+                    "tunnel.exited":  "Tunelis apstājās. Restartē pēc %s. Adrese mainīsies: ielīmējiet jauno ChatGPT.",
                     "error.no_config":  "Dev Space Go nav konfigurēts.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS ir jābūt iestatītam.",
                     "error.path_outside":  "ceļš ir ārpus darbvietas",

@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -43,6 +44,9 @@ type Server struct {
 	// console shows tunnel status lines and keeps the tunnel programs' raw
 	// output in a log file. Set by start; nil prints to stdout.
 	console *tunnelConsole
+	// tunnelWarned keeps the "no tunnel" warning to one line per failure
+	// streak while the supervisor retries.
+	tunnelWarned atomic.Bool
 
 	mcpLocalOnce, mcpRemoteOnce sync.Once
 	mcpLocal, mcpRemote         *mcp.Server
@@ -173,6 +177,11 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	console := newTunnelConsole(os.Stdout, s.cfg.StateDir, s.cfg.Logging.TunnelOutput)
 	defer console.Close()
 	s.console = console
+	// The screen shows only the tunnel box and errors; the JSON log goes to
+	// <stateDir>/logs/devspace.log (and on screen with --verbose).
+	previousLogger := log.Logger
+	log.Logger = log.Logger.Output(console.logWriter())
+	defer func() { log.Logger = previousLogger }()
 	localOrigin := tunnelOrigin(listener.Addr().String())
 	log.Info().Str("address", listener.Addr().String()).Msg(locales.T("server.listening"))
 

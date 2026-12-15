@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "As ChatGPT kla, probeer die /sse-weergawe.",
                     "tunnel.pinggy_timeout":  "pinggy het nie URL teruggestuur nie — probeer cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared het nie URL teruggestuur nie — bediener loop slegs plaaslik",
+                    "tunnel.exited":  "Die tonnel het gestop. Herbegin oor %s. Die adres sal verander: plak die nuwe een in ChatGPT.",
                     "error.no_config":  "Dev Space Go is nie gekonfigureer nie.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS moet gestel word.",
                     "error.path_outside":  "pad is buite werkspasie",

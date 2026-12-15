@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "اگر ChatGPT خطا داد، نسخه /sse را امتحان کنید.",
                     "tunnel.pinggy_timeout":  "pinggy URL برنگرداند — در حال امتحان cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared URL برنگرداند — سرور فقط به صورت محلی اجرا می‌شود",
+                    "tunnel.exited":  "تونل متوقف شد. راه‌اندازی مجدد تا %s دیگر. نشانی تغییر می‌کند: نشانی جدید را در ChatGPT قرار دهید.",
                     "error.no_config":  "Dev Space Go پیکربندی نشده است.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS باید تنظیم شود.",
                     "error.path_outside":  "مسیر خارج از فضای کاری است",

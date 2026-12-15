@@ -201,23 +201,25 @@ Server auto-detects which one is available and falls back to Pinggy when Cloudfl
 
 ### Connection readiness and troubleshooting
 
-The console shows the same lines as before: "Starting cloudflared tunnel...",
-then the TUNNEL ACTIVE box with the URL to paste (ending in **`/mcp`**) as soon
-as the tunnel is connected, or one warning if no tunnel could start. In ChatGPT
-use Authentication **No authentication** (Dev Space Go has no token). The raw
-output of `cloudflared`/`ssh` and failure details go to
-`<stateDir>/logs/tunnel.log`. To see the raw output on screen as well, run
-`devspace serve --verbose`, set `DEVSPACE_TUNNEL_VERBOSE=1`, or
+The console shows only the TUNNEL ACTIVE box with the URL to paste (ending in
+**`/mcp`**) once the tunnel is connected, plus real errors as one short line
+(for example "cloudflared did not return URL"). In ChatGPT use Authentication
+**No authentication** (Dev Space Go has no token). The server's JSON log, the
+tunnel start lines and the raw output of `cloudflared`/`ssh` go to
+`<stateDir>/logs/devspace.log` (replaced on every start). To see all of it on
+screen, run `devspace serve --verbose`, set `DEVSPACE_TUNNEL_VERBOSE=1`, or
 `"logging": {"tunnelOutput": true}`.
 
 Readiness: a Cloudflare tunnel counts as connected when `cloudflared` reports
-`Registered tunnel connection` (up to 60 s; pinggy: its URL, up to 30 s), and the
-box is shown then. Afterwards Dev Space Go sends an MCP `initialize` request to
-the public `/mcp` URL, as ChatGPT will, retrying with backoff for up to 90 s and
-resolving the new host name through public DNS (1.1.1.1, 8.8.8.8) if the system
-resolver still has a cached "not found". The result goes to the tunnel log; this
-check never stops a connected tunnel. Only a tunnel that never connects is
-stopped, and then the next provider is tried (cloudflared twice, then pinggy).
+`Registered tunnel connection` (up to 60 s; pinggy: its URL, up to 30 s). A new
+quick tunnel host name then takes a while to appear in DNS, and a resolver asked
+too early caches "no such host" for it, so ChatGPT keeps failing even once the
+name exists. Dev Space Go therefore asks only the `trycloudflare.com`
+authoritative name servers (which never cache) for the new name, sends an MCP
+`initialize` to the public `/mcp` through the address they return, and prints
+the box only when that works (or after 90 s at the latest). The check never
+stops a connected tunnel. Only a tunnel that never connects is stopped, and then
+the next provider is tried (cloudflared twice, then pinggy).
 
 `devspace serve --no-tunnel` (or `DEVSPACE_TUNNEL=off`, or `"tunnel": "off"`)
 runs the server locally only, for example to test it at

@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Nếu ChatGPT báo lỗi, hãy thử phiên bản /sse.",
                     "tunnel.pinggy_timeout":  "pinggy không trả về URL — đang thử cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared không trả về URL — máy chủ chỉ chạy cục bộ",
+                    "tunnel.exited":  "Đường hầm đã dừng. Khởi động lại sau %s. Địa chỉ sẽ thay đổi: hãy dán địa chỉ mới vào ChatGPT.",
                     "error.no_config":  "Dev Space Go chưa được cấu hình.",
                     "error.no_roots":  "Phải đặt DEVSPACE_ALLOWED_ROOTS.",
                     "error.path_outside":  "đường dẫn nằm ngoài không gian làm việc",

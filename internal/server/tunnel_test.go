@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/snakex21/devspace-go/internal/config"
 	"github.com/snakex21/devspace-go/internal/locales"
 	"github.com/snakex21/devspace-go/internal/workspace"
@@ -470,50 +471,60 @@ func TestTunnelHealthCancellationInterruptsInFlightRequest(t *testing.T) {
 	}
 }
 
-// A NXDOMAIN cached by the system resolver must not fail the check: the
-// dialer falls back to addresses from public DNS (here: a fake lookup).
-func TestFallbackDNSDialerUsesLookupWhenSystemDNSFails(t *testing.T) {
+// Quick tunnel host names are resolved only through lookup (the zone's
+// authoritative servers), never through the caching system resolver; other
+// hosts are dialed normally.
+func TestTunnelDialerResolvesQuickTunnelNamesThroughLookup(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer listener.Close()
 	go func() {
-		if conn, err := listener.Accept(); err == nil {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
 			conn.Close()
 		}
 	}()
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	var looked []string
-	dial := fallbackDNSDialer(func(_ context.Context, host string) ([]string, error) {
+	dial := tunnelDialer(func(_ context.Context, host string) ([]string, error) {
 		looked = append(looked, host)
 		return []string{"127.0.0.1"}, nil
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, err := dial(ctx, "tcp", net.JoinHostPort("devspace-test.invalid", port))
+	conn, err := dial(ctx, "tcp", net.JoinHostPort("fresh-name.trycloudflare.com", port))
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn.Close()
-	if len(looked) != 1 || looked[0] != "devspace-test.invalid" {
+	if len(looked) != 1 || looked[0] != "fresh-name.trycloudflare.com" {
 		t.Fatalf("lookups = %v", looked)
 	}
-	// A refused connection is not a DNS problem: no fallback lookup.
-	listener.Close()
-	if _, err := dial(ctx, "tcp", listener.Addr().String()); err == nil {
-		t.Fatal("dial to closed port succeeded")
+	conn, err = dial(ctx, "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
 	}
+	conn.Close()
 	if len(looked) != 1 {
-		t.Fatalf("fallback used for a non-DNS error: %v", looked)
+		t.Fatalf("lookup used for a non-quick-tunnel host: %v", looked)
+	}
+	if _, err := tunnelDialer(func(context.Context, string) ([]string, error) {
+		return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
+	})(ctx, "tcp", "missing.trycloudflare.com:443"); err == nil {
+		t.Fatal("dial succeeded without an address")
 	}
 }
 
-// The fallback lookup must use Go's own DNS client (and so bypass the
-// Windows DNS cache), which shows as a call to the resolver's Dial.
-func TestPublicDNSLookupBypassesSystemResolver(t *testing.T) {
-	original := publicDNSServers
-	t.Cleanup(func() { publicDNSServers = original })
+// The lookup must use Go's own DNS client against the authoritative server
+// (and so bypass the Windows DNS cache and every recursive resolver).
+func TestAuthoritativeLookupQueriesTheZoneServer(t *testing.T) {
+	original := authoritativeServers
+	t.Cleanup(func() { authoritativeServers = original })
 	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -529,14 +540,16 @@ func TestPublicDNSLookupBypassesSystemResolver(t *testing.T) {
 			queries <- struct{}{}
 		}
 	}()
-	publicDNSServers = []string{listener.LocalAddr().String()}
+	authoritativeServers = func(context.Context) ([]string, error) {
+		return []string{listener.LocalAddr().String()}, nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, _ = lookupPublicDNS(ctx, "devspace-test.example")
+	_, _ = lookupAuthoritative(ctx, "fresh-name.trycloudflare.com")
 	select {
 	case <-queries:
 	case <-time.After(time.Second):
-		t.Fatal("lookup did not query the configured DNS server")
+		t.Fatal("lookup did not query the authoritative server")
 	}
 }
 
@@ -704,7 +717,87 @@ func TestAllProvidersFailingPrintsTheOldWarningOnly(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
-	if text != "⚠️  cloudflared nie zwrócił URL — serwer działa tylko lokalnie\n" {
+	if text != "! cloudflared nie zwrócił URL — serwer działa tylko lokalnie\n" {
 		t.Fatalf("screen = %q", text)
 	}
+	// Automatic retries do not repeat the warning.
+	text = captureStdout(t, func() { _, _ = s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1", fail, fail) })
+	if text != "" {
+		t.Fatalf("retry printed %q", text)
+	}
+}
+
+// The screen shows only errors from the JSON log, as one short line; the
+// file gets everything; verbose shows everything on screen too.
+func TestLogWriterKeepsInfoOffTheScreen(t *testing.T) {
+	for _, verbose := range []bool{false, true} {
+		screen := &syncBuffer{}
+		dir := t.TempDir()
+		console := newTunnelConsole(screen, dir, verbose)
+		logger := zerolog.New(console.logWriter())
+		logger.Info().Str("address", "127.0.0.1:7676").Msg("Dev Space Go nasłuchuje")
+		logger.Warn().Msg("outside_workspace_access")
+		logger.Error().Err(errors.New("boom")).Msg("http handler panicked")
+		console.Close()
+		text := screen.String()
+		if verbose {
+			if !strings.Contains(text, `"message":"Dev Space Go nasłuchuje"`) {
+				t.Errorf("verbose screen lacks info:\n%s", text)
+			}
+			continue
+		}
+		if text != "! http handler panicked: boom\n" {
+			t.Errorf("screen = %q", text)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "logs", tunnelLogName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"nasłuchuje", "outside_workspace_access", "boom"} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("log lacks %q", want)
+			}
+		}
+	}
+}
+
+func TestExitedTunnelPrintsTranslatedLine(t *testing.T) {
+	locales.Init("pl")
+	t.Cleanup(func() { locales.Init("en") })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	text := captureStdout(t, func() {
+		superviseTunnel(ctx, "http://127.0.0.1:1", func(context.Context, string) (*tunnelProcess, error) {
+			calls++
+			if calls == 2 {
+				cancel()
+				return nil, context.Canceled
+			}
+			done := make(chan struct{})
+			close(done)
+			return &tunnelProcess{done: done, cancel: func() {}, err: errors.New("exit status 1")}, nil
+		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t))
+	})
+	if !strings.HasPrefix(text, "! Tunel się zatrzymał. Ponowne uruchomienie za ") {
+		t.Fatalf("screen = %q", text)
+	}
+}
+
+// Live check of the authoritative lookup (DNS only, no tunnel). Run with
+// DEVSPACE_NET_TEST=1.
+func TestAuthoritativeLookupLive(t *testing.T) {
+	if os.Getenv("DEVSPACE_NET_TEST") != "1" {
+		t.Skip("set DEVSPACE_NET_TEST=1 to query the real name servers")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	addresses, err := lookupAuthoritative(ctx, "api.trycloudflare.com")
+	if err != nil || len(addresses) == 0 {
+		t.Fatalf("addresses=%v err=%v", addresses, err)
+	}
+	if _, err := lookupAuthoritative(ctx, "devspace-no-such-name-0000.trycloudflare.com"); err == nil {
+		t.Fatal("a missing name resolved")
+	}
+	t.Logf("api.trycloudflare.com -> %v", addresses)
 }

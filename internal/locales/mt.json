@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Jekk ChatGPT jilmenta, ipprova l-verżjoni /sse.",
                     "tunnel.pinggy_timeout":  "pinggy ma rritornax URL — qed jipprova cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared ma rritornax URL — server qed jaħdem lokalment biss",
+                    "tunnel.exited":  "Il-mina waqfet. Terġa' tibda fi %s. L-indirizz se jinbidel: paste il-ġdid f'ChatGPT.",
                     "error.no_config":  "Dev Space Go mhix konfigurata.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS trid tiġi ssettjata.",
                     "error.path_outside":  "il-mogħdija tinsab barra mill-ispazju tax-xogħol",

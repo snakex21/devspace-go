@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Αν το ChatGPT παραπονιέται, δοκιμάστε την έκδοση /sse.",
                     "tunnel.pinggy_timeout":  "Το pinggy δεν επέστρεψε URL — δοκιμή cloudflared...",
                     "tunnel.cloudflared_timeout":  "Το cloudflared δεν επέστρεψε URL — ο διακομιστής εκτελείται μόνο τοπικά",
+                    "tunnel.exited":  "Η σήραγγα σταμάτησε. Επανεκκίνηση σε %s. Η διεύθυνση θα αλλάξει: επικολλήστε τη νέα στο ChatGPT.",
                     "error.no_config":  "Το Dev Space Go δεν έχει διαμορφωθεί.",
                     "error.no_roots":  "Το DEVSPACE_ALLOWED_ROOTS πρέπει να οριστεί.",
                     "error.path_outside":  "η διαδρομή είναι εκτός χώρου εργασίας",

@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Jika ChatGPT merungut, cuba versi /sse.",
                     "tunnel.pinggy_timeout":  "pinggy tidak mengembalikan URL — mencuba cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared tidak mengembalikan URL — pelayan berjalan secara tempatan sahaja",
+                    "tunnel.exited":  "Terowong berhenti. Dimulakan semula dalam %s. Alamat akan berubah: tampal alamat baharu ke dalam ChatGPT.",
                     "error.no_config":  "Dev Space Go tidak dikonfigurasikan.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS mesti ditetapkan.",
                     "error.path_outside":  "laluan di luar ruang kerja",

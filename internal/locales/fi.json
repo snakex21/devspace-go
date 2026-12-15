@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Jos ChatGPT valittaa, kokeile /sse-versiota.",
                     "tunnel.pinggy_timeout":  "pinggy ei palauttanut URL-osoitetta — kokeillaan cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared ei palauttanut URL-osoitetta — palvelin toimii vain paikallisesti",
+                    "tunnel.exited":  "Tunneli pysähtyi. Uudelleenkäynnistys: %s. Osoite muuttuu: liitä uusi ChatGPT:hen.",
                     "error.no_config":  "Dev Space Go ei ole määritetty.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS on asetettava.",
                     "error.path_outside":  "polku on työtilan ulkopuolella",

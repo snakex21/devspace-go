@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "यदि ChatGPT शिकायत करे, तो /sse संस्करण आज़माएँ।",
                     "tunnel.pinggy_timeout":  "pinggy ने URL नहीं लौटाया — cloudflared आज़माया जा रहा है...",
                     "tunnel.cloudflared_timeout":  "cloudflared ने URL नहीं लौटाया — सर्वर केवल स्थानीय रूप से चल रहा है",
+                    "tunnel.exited":  "टनल बंद हो गया। %s में फिर से शुरू होगा। पता बदल जाएगा: नया पता ChatGPT में पेस्ट करें।",
                     "error.no_config":  "Dev Space Go कॉन्फ़िगर नहीं है।",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS सेट होना चाहिए।",
                     "error.path_outside":  "पथ कार्यक्षेत्र के बाहर है",

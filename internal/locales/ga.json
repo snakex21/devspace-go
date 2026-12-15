@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Má dhéanann ChatGPT gearán, bain triail as an leagan /sse.",
                     "tunnel.pinggy_timeout":  "níor thug pinggy URL ar ais — ag triail cloudflared...",
                     "tunnel.cloudflared_timeout":  "níor thug cloudflared URL ar ais — freastalaí ag rith go háitiúil amháin",
+                    "tunnel.exited":  "Stop an tollán. Atosú i gceann %s. Athróidh an seoladh: greamaigh an ceann nua i ChatGPT.",
                     "error.no_config":  "Níl Dev Space Go cumraithe.",
                     "error.no_roots":  "Ní mór DEVSPACE_ALLOWED_ROOTS a shocrú.",
                     "error.path_outside":  "tá an cosán lasmuigh den spás oibre",

@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Ha a ChatGPT panaszkodik, próbáld a /sse verziót.",
                     "tunnel.pinggy_timeout":  "a pinggy nem adott vissza URL-t — cloudflared próbálása...",
                     "tunnel.cloudflared_timeout":  "a cloudflared nem adott vissza URL-t — a kiszolgáló csak helyben fut",
+                    "tunnel.exited":  "Az alagút leállt. Újraindítás: %s. A cím megváltozik: illeszd be az újat a ChatGPT-be.",
                     "error.no_config":  "A Dev Space Go nincs konfigurálva.",
                     "error.no_roots":  "A DEVSPACE_ALLOWED_ROOTS beállítása kötelező.",
                     "error.path_outside":  "az útvonal a munkaterületen kívül van",

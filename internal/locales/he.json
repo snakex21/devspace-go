@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "אם ChatGPT מתלונן, נסה את גרסת /sse.",
                     "tunnel.pinggy_timeout":  "pinggy לא החזיר URL — מנסה cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared לא החזיר URL — השרת רץ מקומית בלבד",
+                    "tunnel.exited":  "המנהרה נעצרה. מפעיל מחדש בעוד %s. הכתובת תשתנה: הדבק את החדשה ב-ChatGPT.",
                     "error.no_config":  "Dev Space Go אינו מוגדר.",
                     "error.no_roots":  "יש להגדיר את DEVSPACE_ALLOWED_ROOTS.",
                     "error.path_outside":  "הנתיב מחוץ לסביבת העבודה",

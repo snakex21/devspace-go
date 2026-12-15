@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Якщо ChatGPT скаржиться, спробуйте версію /sse.",
                     "tunnel.pinggy_timeout":  "pinggy не повернув URL — пробуємо cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared не повернув URL — сервер працює лише локально",
+                    "tunnel.exited":  "Тунель зупинився. Перезапуск через %s. Адреса зміниться: вставте нову в ChatGPT.",
                     "error.no_config":  "Dev Space Go не налаштовано.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS має бути встановлено.",
                     "error.path_outside":  "шлях знаходиться поза робочим простором",

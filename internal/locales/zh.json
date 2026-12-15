@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "如果 ChatGPT 报错，请尝试 /sse 版本。",
                     "tunnel.pinggy_timeout":  "pinggy 未返回 URL — 正在尝试 cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared 未返回 URL — 服务器仅在本地运行",
+                    "tunnel.exited":  "隧道已停止。将在 %s 后重启。地址会改变：请将新地址粘贴到 ChatGPT 中。",
                     "error.no_config":  "Dev Space Go 未配置。",
                     "error.no_roots":  "必须设置 DEVSPACE_ALLOWED_ROOTS。",
                     "error.path_outside":  "路径在工作区之外",

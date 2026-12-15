@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Iwapo ChatGPT italalamika, jaribu toleo la /sse.",
                     "tunnel.pinggy_timeout":  "pinggy haikurudisha URL — inajaribu cloudflared...",
                     "tunnel.cloudflared_timeout":  "cloudflared haikurudisha URL — seva inafanya kazi kwa ndani tu",
+                    "tunnel.exited":  "Handaki limesimama. Linaanzishwa upya baada ya %s. Anwani itabadilika: bandika mpya kwenye ChatGPT.",
                     "error.no_config":  "Dev Space Go haijasanidiwa.",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS lazima iwekwe.",
                     "error.path_outside":  "njia iko nje ya nafasi ya kazi",

@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "إذا اشتكى ChatGPT، جرب إصدار /sse.",
                     "tunnel.pinggy_timeout":  "لم يُرجع pinggy عنوان URL — جارٍ تجربة cloudflared...",
                     "tunnel.cloudflared_timeout":  "لم يُرجع cloudflared عنوان URL — الخادم يعمل محليًا فقط",
+                    "tunnel.exited":  "توقف النفق. إعادة التشغيل بعد %s. سيتغير العنوان: الصق العنوان الجديد في ChatGPT.",
                     "error.no_config":  "Dev Space Go غير مهيأ.",
                     "error.no_roots":  "يجب تعيين DEVSPACE_ALLOWED_ROOTS.",
                     "error.path_outside":  "المسار خارج مساحة العمل",

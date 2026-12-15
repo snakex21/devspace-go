@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "اگر ChatGPT شکایت کرے تو /sse ورژن آزمائیں۔",
                     "tunnel.pinggy_timeout":  "پنگی نے URL واپس نہیں کیا — کلاؤڈ فلیئرڈ آزما رہے ہیں...",
                     "tunnel.cloudflared_timeout":  "کلاؤڈ فلیئرڈ نے URL واپس نہیں کیا — سرور صرف مقامی طور پر چل رہا ہے",
+                    "tunnel.exited":  "ٹنل رک گئی۔ %s میں دوبارہ شروع ہو گی۔ پتہ بدل جائے گا: نیا پتہ ChatGPT میں پیسٹ کریں۔",
                     "error.no_config":  "Dev Space Go ترتیب شدہ نہیں ہے۔",
                     "error.no_roots":  "DEVSPACE_ALLOWED_ROOTS سیٹ ہونا ضروری ہے۔",
                     "error.path_outside":  "راستہ ورک اسپیس سے باہر ہے",

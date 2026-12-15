@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -8,11 +9,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rs/zerolog"
 )
 
-// tunnelConsole sends the raw output of cloudflared and ssh, and details of
-// tunnel failures, to a log file instead of the screen. With verbose set,
-// the raw output is shown on screen as well. A nil *tunnelConsole drops it.
+// tunnelConsole keeps the screen down to the tunnel box and real errors.
+// The server's JSON log, the tunnel start lines, the raw output of
+// cloudflared and ssh and details of tunnel failures go to
+// <stateDir>/logs/devspace.log. With verbose set, all of it is shown on
+// screen as well. A nil *tunnelConsole drops it.
 type tunnelConsole struct {
 	mu      sync.Mutex
 	out     io.Writer
@@ -21,9 +26,9 @@ type tunnelConsole struct {
 	verbose bool
 }
 
-const tunnelLogName = "tunnel.log"
+const tunnelLogName = "devspace.log"
 
-// newTunnelConsole opens <stateDir>/logs/tunnel.log, replacing the log of
+// newTunnelConsole opens <stateDir>/logs/devspace.log, replacing the log of
 // the previous run. Without a usable state directory raw output is dropped
 // (or shown, with verbose).
 func newTunnelConsole(out io.Writer, stateDir string, verbose bool) *tunnelConsole {
@@ -109,4 +114,51 @@ func (c *tunnelConsole) writeLogLocked(source, line string) {
 	}
 	stamp := time.Now().Format("2006-01-02 15:04:05")
 	fmt.Fprintf(c.log, "%s [%s] %s\n", stamp, source, strings.TrimRight(line, "\r\n"))
+}
+
+// logWriter is the output for the server's zerolog logger: every entry goes
+// to the log file; on screen, everything with verbose, otherwise only
+// errors, as one short line.
+func (c *tunnelConsole) logWriter() zerolog.LevelWriter {
+	return consoleLogWriter{c}
+}
+
+type consoleLogWriter struct{ c *tunnelConsole }
+
+func (w consoleLogWriter) Write(p []byte) (int, error) {
+	return w.WriteLevel(zerolog.NoLevel, p)
+}
+
+func (w consoleLogWriter) WriteLevel(level zerolog.Level, p []byte) (int, error) {
+	c := w.c
+	if c == nil {
+		return len(p), nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.log != nil {
+		_, _ = c.log.Write(p)
+	}
+	switch {
+	case c.verbose:
+		_, _ = c.writer().Write(p)
+	case level >= zerolog.ErrorLevel && level < zerolog.NoLevel:
+		fmt.Fprintln(c.writer(), shortLogLine(p))
+	}
+	return len(p), nil
+}
+
+// shortLogLine turns a JSON log entry into "! message: error".
+func shortLogLine(p []byte) string {
+	var entry struct {
+		Message string `json:"message"`
+		Error   string `json:"error"`
+	}
+	if json.Unmarshal(p, &entry) != nil || entry.Message == "" {
+		return "! " + strings.TrimSpace(string(p))
+	}
+	if entry.Error != "" {
+		return "! " + entry.Message + ": " + entry.Error
+	}
+	return "! " + entry.Message
 }

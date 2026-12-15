@@ -140,41 +140,48 @@ func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cl
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	fmt.Printf("⚠️  %s\n", locales.T("tunnel.cloudflared_timeout"))
+	// Printed once per failure streak, not on every automatic retry.
+	if !s.tunnelWarned.Swap(true) {
+		fmt.Printf("! %s\n", locales.T("tunnel.cloudflared_timeout"))
+	}
 	if lastErr == nil {
 		return nil, errNoTunnelProvider
 	}
 	return nil, lastErr
 }
 
-// announceTunnel prints the box as soon as the tunnel is connected. The
-// end-to-end check through <url>/mcp then runs in the background for up to
-// tunnelReadyTimeout; its result goes to the tunnel log. It never stops the
-// tunnel: a failure here is often only this computer's DNS cache.
+// announceTunnel waits until the public URL really works (its host name
+// is in DNS and an MCP initialize through it reaches this server) and then
+// prints the box, so the address is not pasted into ChatGPT before it can
+// be resolved. If that takes longer than tunnelReadyTimeout the box is
+// printed anyway. The wait never stops the tunnel.
 func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) {
-	printTunnelURL(tunnel.url)
-	if tunnel.verify == nil || tunnel.done == nil {
-		return
-	}
-	console := s.console
-	checkCtx, cancel := context.WithTimeout(ctx, tunnelReadyTimeout)
-	go func() {
+	if tunnel.verify != nil && tunnel.done != nil {
+		checkCtx, cancel := context.WithTimeout(ctx, tunnelReadyTimeout)
+		result := make(chan error, 1)
+		go func() { result <- tunnel.verify(checkCtx) }()
+		var err error
 		select {
+		case err = <-result:
 		case <-tunnel.done:
-		case <-checkCtx.Done():
-		}
-		cancel()
-	}()
-	go func() {
-		defer cancel()
-		if err := tunnel.verify(checkCtx); err != nil {
-			console.logf("check through %s/mcp did not pass (the tunnel stays up): %v", tunnel.url, err)
-			log.Debug().Err(err).Msg("tunnel readiness check did not pass")
+			cancel()
+			<-result
+			s.console.logf("tunnel exited before the check through %s/mcp passed", tunnel.url)
 			return
 		}
-		tunnel.verified = true
-		console.logf("check passed: the MCP server answers through %s/mcp", tunnel.url)
-	}()
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			s.console.logf("check through %s/mcp did not pass in %s (the tunnel stays up): %v", tunnel.url, tunnelReadyTimeout, err)
+		} else {
+			tunnel.verified = true
+			s.console.logf("check passed: the MCP server answers through %s/mcp", tunnel.url)
+		}
+	}
+	s.tunnelWarned.Store(false)
+	printTunnelURL(tunnel.url)
 }
 
 // backoffPolicy spaces out tunnel restarts: exponential growth from base up
@@ -222,6 +229,7 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 			console.logf("no tunnel program found; server is available locally only")
 			return
 		}
+		exited := false
 		if tunnel != nil {
 			startedAt := time.Now()
 			select {
@@ -230,8 +238,8 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 				return
 			case <-tunnel.done:
 				tunnel.stop()
-				console.logf("tunnel exited: %v", tunnel.err)
-				log.Error().Err(tunnel.err).Msg("tunnel exited; public URL is no longer active; server remains available locally")
+				exited = true
+				log.Warn().Err(tunnel.err).Msg("tunnel exited; public URL is no longer active; server remains available locally")
 			}
 			if time.Since(startedAt) >= policy.resetAfter {
 				attempt = 0
@@ -239,6 +247,9 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 		}
 		delay := policy.delay(attempt, rand.Int64N)
 		attempt++
+		if exited {
+			fmt.Printf("! %s\n", locales.T("tunnel.exited", roundDelay(delay)))
+		}
 		console.logf("restarting tunnel in %s (attempt %d)", roundDelay(delay), attempt)
 		timer := time.NewTimer(delay)
 		select {
@@ -263,7 +274,7 @@ func (s *Server) startCloudflared(ctx context.Context, origin string) (*tunnelPr
 		return nil, nil
 	}
 	console := s.console
-	fmt.Printf("\n🔗  %s\n    %s\n\n", locales.T("tunnel.starting_cloudflared"), executable)
+	console.logf("%s %s", locales.T("tunnel.starting_cloudflared"), executable)
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			return exec.CommandContext(ctx, executable, "tunnel", "--no-autoupdate", "--url", origin)
@@ -288,7 +299,7 @@ func (s *Server) startPinggy(ctx context.Context, origin string) (*tunnelProcess
 	// Forward to the actual bound address, including an ephemeral port or IPv6.
 	target := "0:" + net.JoinHostPort(originURL.Hostname(), originURL.Port())
 	console := s.console
-	fmt.Printf("\n🔗  %s\n\n", locales.T("tunnel.starting_pinggy"))
+	console.logf("%s", locales.T("tunnel.starting_pinggy"))
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			// -T: no terminal, so pinggy prints plain URL lines instead of a
@@ -462,13 +473,20 @@ func (w *tunnelOutput) Write(p []byte) (int, error) {
 const mcpInitializeProbe = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"devspace-tunnel-check","version":"1"}}}`
 
 // waitForTunnelHealth checks the public URL the way ChatGPT will use it: an
-// MCP initialize POST to /mcp. Host names are resolved by the system first;
-// if that fails (Windows caches the NXDOMAIN of a quick tunnel host name
-// that was looked up a moment too early) they are resolved through public
-// DNS servers, so a stale local cache does not fail a working tunnel.
+// MCP initialize POST to /mcp.
+//
+// A brand-new quick tunnel host name does not exist in DNS for a while after
+// cloudflared registers. Asking a recursive resolver (the system's, the
+// ISP's, 1.1.1.1) in that window makes it cache "no such host" for that
+// name, so the check could keep failing and, worse, a resolver ChatGPT
+// shares could too. Quick tunnel names are therefore resolved only at the
+// zone's authoritative name servers, which never cache, and the check then
+// connects to the address they return (TLS still verifies the certificate
+// for the host name).
 func waitForTunnelHealth(ctx context.Context, publicURL string) error {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DialContext = fallbackDNSDialer(lookupPublicDNS)
+	transport.Proxy = nil
+	transport.DialContext = tunnelDialer(lookupAuthoritative)
 	client := &http.Client{
 		Timeout:   15 * time.Second,
 		Transport: transport,
@@ -543,24 +561,23 @@ func probeMCPEndpoint(ctx context.Context, client *http.Client, endpoint string)
 	return nil
 }
 
-// fallbackDNSDialer dials normally and, only when the system resolver
-// cannot resolve the host, retries with addresses from lookup. TLS still
-// verifies the certificate for the original host name.
-func fallbackDNSDialer(lookup func(context.Context, string) ([]string, error)) func(context.Context, string, string) (net.Conn, error) {
+const quickTunnelZone = "trycloudflare.com"
+
+// tunnelDialer resolves quick tunnel host names (*.trycloudflare.com) with
+// lookup and connects to the result; every other host is dialed normally.
+func tunnelDialer(lookup func(context.Context, string) ([]string, error)) func(context.Context, string, string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		conn, err := dialer.DialContext(ctx, network, address)
-		var dnsErr *net.DNSError
-		if err == nil || !errors.As(err, &dnsErr) {
-			return conn, err
+		host, port, err := net.SplitHostPort(address)
+		if err != nil || !strings.HasSuffix(strings.ToLower(host), "."+quickTunnelZone) {
+			return dialer.DialContext(ctx, network, address)
 		}
-		host, port, splitErr := net.SplitHostPort(address)
-		if splitErr != nil || net.ParseIP(host) != nil {
+		addresses, err := lookup(ctx, host)
+		if err != nil {
 			return nil, err
 		}
-		addresses, lookupErr := lookup(ctx, host)
-		if lookupErr != nil || len(addresses) == 0 {
-			return nil, fmt.Errorf("%w (public DNS: %v)", err, lookupErr)
+		if len(addresses) == 0 {
+			return nil, fmt.Errorf("lookup %s: no addresses", host)
 		}
 		var lastErr error
 		for _, ip := range addresses {
@@ -574,13 +591,33 @@ func fallbackDNSDialer(lookup func(context.Context, string) ([]string, error)) f
 	}
 }
 
-var publicDNSServers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+// authoritativeServers returns host:53 of the quick tunnel zone's name
+// servers. The zone itself (not the new host name) is looked up through the
+// system resolver; it always exists, so nothing negative is cached.
+var authoritativeServers = func(ctx context.Context) ([]string, error) {
+	records, err := net.DefaultResolver.LookupNS(ctx, quickTunnelZone)
+	if err != nil {
+		return nil, err
+	}
+	servers := make([]string, 0, len(records))
+	for _, record := range records {
+		servers = append(servers, net.JoinHostPort(strings.TrimSuffix(record.Host, "."), "53"))
+	}
+	if len(servers) == 0 {
+		return nil, fmt.Errorf("no name servers for %s", quickTunnelZone)
+	}
+	return servers, nil
+}
 
-// lookupPublicDNS resolves host with Go's own DNS client against public
-// servers, bypassing the operating system's DNS cache.
-func lookupPublicDNS(ctx context.Context, host string) ([]string, error) {
+// lookupAuthoritative resolves host with Go's own DNS client at the zone's
+// authoritative servers, bypassing every caching resolver.
+func lookupAuthoritative(ctx context.Context, host string) ([]string, error) {
+	servers, err := authoritativeServers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var lastErr error
-	for _, server := range publicDNSServers {
+	for _, server := range servers {
 		resolver := &net.Resolver{
 			PreferGo: true,
 			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -589,7 +626,7 @@ func lookupPublicDNS(ctx context.Context, host string) ([]string, error) {
 			},
 		}
 		lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		addresses, err := resolver.LookupHost(lookupCtx, host)
+		addresses, err := resolver.LookupHost(lookupCtx, host+".")
 		cancel()
 		if err == nil && len(addresses) > 0 {
 			return addresses, nil
@@ -649,7 +686,8 @@ func printTunnelURL(url string) {
 	mcpURL := url + "/mcp"
 	sseURL := url + "/sse"
 	supportsSSE := !strings.HasSuffix(strings.TrimPrefix(url, "https://"), ".trycloudflare.com")
-	lines := []string{"🌐 " + locales.T("tunnel.active"), mcpURL}
+	// No emoji: the Windows console fonts draw them as empty squares.
+	lines := []string{locales.T("tunnel.active"), mcpURL}
 	if supportsSSE {
 		lines = append(lines, sseURL)
 	}

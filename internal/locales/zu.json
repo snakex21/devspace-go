@@ -15,6 +15,7 @@
                     "tunnel.try_sse":  "Uma i-ChatGPT ikhononda, zama inguqulo ye-/sse.",
                     "tunnel.pinggy_timeout":  "i-pinggy ayizange ibuyise i-URL — izama i-cloudflared...",
                     "tunnel.cloudflared_timeout":  "i-cloudflared ayizange ibuyise i-URL — iseva isebenza endaweni kuphela",
+                    "tunnel.exited":  "Umhubhe umile. Uzoqala kabusha ngemva kuka-%s. Ikheli lizoshintsha: namathisela elisha ku-ChatGPT.",
                     "error.no_config":  "I-Dev Space Go ayilungiselelwanga.",
                     "error.no_roots":  "I-DEVSPACE_ALLOWED_ROOTS kumele ibekwe.",
                     "error.path_outside":  "indlela ingaphandle kwendawo yokusebenza",

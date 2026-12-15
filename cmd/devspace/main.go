@@ -243,7 +243,7 @@ Usage:
 Commands:
   serve       Start the MCP server (default)
               --verbose    also show the raw cloudflared/ssh output
-                           (always saved in <stateDir>/logs/tunnel.log)
+                           (always saved in <stateDir>/logs/devspace.log)
               --no-tunnel  local only, no public URL
   init        Text-based interactive configuration
   doctor      Diagnostic checks
