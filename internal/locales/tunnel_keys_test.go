@@ -14,7 +14,7 @@ func translatedTunnelKey(key string) bool {
 	return strings.HasPrefix(key, "tunnel.") || strings.HasPrefix(key, "gui.named_")
 }
 
-var usedKeyPattern = regexp.MustCompile(`locales\.T\("((?:tunnel\.|gui\.named_)[a-z_.]+)"`)
+var usedKeyPattern = regexp.MustCompile(`"((?:tunnel\.|gui\.named_)[a-z_.]*[a-z_])"`)
 
 // usedTunnelKeys lists the keys the server and GUI sources pass to T.
 func usedTunnelKeys(t *testing.T) []string {
@@ -26,6 +26,9 @@ func usedTunnelKeys(t *testing.T) []string {
 			t.Fatalf("no sources in %s: %v", dir, err)
 		}
 		for _, file := range files {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
 			data, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)

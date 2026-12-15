@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -109,13 +110,19 @@ func (s *Server) startTunnel(ctx context.Context, origin string) (*tunnelProcess
 func (s *Server) tunnelProviders(origin string) []namedProvider {
 	quick := namedProvider{name: "cloudflared", label: "cloudflared", attempts: cloudflaredMaxAttempts, start: s.startCloudflared}
 	pinggy := namedProvider{name: "pinggy", label: "pinggy", attempts: 1, start: s.startPinggy}
+	ngrokLabel := "ngrok"
+	if s.cfg != nil && s.cfg.Ngrok.Domain != "" {
+		ngrokLabel = "ngrok (" + s.cfg.Ngrok.Domain + ")"
+	}
+	ngrok := namedProvider{name: "ngrok", label: ngrokLabel, attempts: 1, start: s.startNgrok}
+	useNgrok := s.cfg != nil && s.cfg.Ngrok.Configured()
 	var named *namedProvider
 	if s.cfg != nil {
 		tunnel, err := s.cfg.LoadNamedTunnel()
 		switch {
 		case err != nil:
 			s.console.logf("permanent address not used: %v", err)
-			fmt.Printf("! %s\n", locales.T("tunnel.named_invalid", config.NamedTunnelFile))
+			s.status(StatusEvent{Kind: StatusNamedInvalid, Reason: config.NamedTunnelFile})
 		case tunnel.Configured():
 			named = &namedProvider{name: "named", label: "cloudflared (" + tunnel.Hostname + ")", attempts: 1, start: s.startNamedCloudflared(tunnel)}
 		}
@@ -125,6 +132,8 @@ func (s *Server) tunnelProviders(origin string) []namedProvider {
 		mode = s.cfg.TunnelProvider()
 	}
 	switch mode {
+	case "ngrok":
+		return []namedProvider{ngrok}
 	case "pinggy":
 		return []namedProvider{pinggy}
 	case "quick":
@@ -134,10 +143,14 @@ func (s *Server) tunnelProviders(origin string) []namedProvider {
 			return []namedProvider{*named}
 		}
 	}
+	var chain []namedProvider
 	if named != nil {
-		return []namedProvider{*named, quick, pinggy}
+		chain = append(chain, *named)
 	}
-	return []namedProvider{quick, pinggy}
+	if useNgrok {
+		chain = append(chain, ngrok)
+	}
+	return append(chain, quick, pinggy)
 }
 
 type namedProvider struct {
@@ -171,11 +184,7 @@ func (s *Server) startTunnelChain(ctx context.Context, origin string, providers 
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if provider.attempts > 1 {
-				fmt.Println(locales.T("tunnel.starting_attempt", provider.label, attempt, provider.attempts))
-			} else {
-				fmt.Println(locales.T("tunnel.starting", provider.label))
-			}
+			s.status(StatusEvent{Kind: StatusStarting, Provider: provider.name, Label: provider.label, Attempt: attempt, Attempts: provider.attempts})
 			tunnel, err := provider.start(ctx, origin)
 			if ctx.Err() != nil {
 				if tunnel != nil {
@@ -204,18 +213,15 @@ func (s *Server) startTunnelChain(ctx context.Context, origin string, providers 
 			lastErr = err
 			s.console.logf("%s attempt %d failed: %v", provider.name, attempt, err)
 			log.Debug().Err(err).Str("provider", provider.name).Msg("tunnel startup failed")
-			reason := tunnelFailureReason(provider.name, origin, err)
-			if provider.attempts > 1 {
-				fmt.Println(locales.T("tunnel.attempt_failed", attempt, reason))
-			} else {
-				fmt.Println(locales.T("tunnel.start_failed", provider.label, reason))
-			}
+			key, reason := tunnelFailure(provider.name, origin, err)
+			s.status(StatusEvent{Kind: StatusAttemptFailed, Provider: provider.name, Label: provider.label,
+				Attempt: attempt, Attempts: provider.attempts, ReasonKey: key, Reason: reason})
 			if errors.Is(err, errProgramMissing) {
 				break
 			}
 		}
 		if i+1 < len(providers) {
-			fmt.Println(locales.T("tunnel.switching", providers[i+1].label))
+			s.status(StatusEvent{Kind: StatusSwitching, Provider: providers[i+1].name, Label: providers[i+1].label})
 		}
 	}
 	if ctx.Err() != nil {
@@ -263,40 +269,67 @@ var (
 	sshDeniedPattern = regexp.MustCompile(`(?i)permission denied|remote port forwarding failed`)
 	// cloudflared rejects a wrong or revoked named tunnel token.
 	namedTokenPattern = regexp.MustCompile(`(?i)token|unauthori[sz]ed`)
+	// ngrok: another agent session already runs (free plan limit), no or a
+	// wrong authtoken, or a domain that is not the account's.
+	ngrokLimitPattern  = regexp.MustCompile(`ERR_NGROK_(108|334)|simultaneous ngrok agent sessions|already online`)
+	ngrokAuthPattern   = regexp.MustCompile(`(?i)ERR_NGROK_(4018|105|107)|authtoken|authentication failed`)
+	ngrokDomainPattern = regexp.MustCompile(`(?i)ERR_NGROK_(313|314|315|319|320|15002|15013)|domain`)
 )
 
 // tunnelFailureReason turns a startup error into a short translated reason.
 func tunnelFailureReason(provider, origin string, err error) string {
+	_, reason := tunnelFailure(provider, origin, err)
+	return reason
+}
+
+// tunnelFailure classifies a startup error: key names the reason (the
+// locale key tunnel.reason.<key>, and tui.hint.<key> for what to do) and
+// reason is its translated text.
+func tunnelFailure(provider, origin string, err error) (key, reason string) {
+	key, args := tunnelFailureKey(provider, origin, err)
+	return key, locales.T("tunnel.reason."+key, args...)
+}
+
+func tunnelFailureKey(provider, origin string, err error) (string, []any) {
 	var startErr *tunnelStartError
 	switch {
 	case errors.Is(err, errAddressNotAnswering):
-		return locales.T("tunnel.reason.named_check", origin)
+		return "named_check", []any{origin}
 	case errors.Is(err, errProgramMissing):
-		if provider == "pinggy" {
-			return locales.T("tunnel.reason.ssh_missing")
+		switch provider {
+		case "pinggy":
+			return "ssh_missing", nil
+		case "ngrok":
+			return "ngrok_missing", nil
 		}
-		return locales.T("tunnel.reason.not_found", "cloudflared")
+		return "not_found", []any{"cloudflared"}
 	case errors.Is(err, errAddressNeverActive):
-		return locales.T("tunnel.reason.not_in_dns", seconds(tunnelReadyTimeout))
+		return "not_in_dns", []any{seconds(tunnelReadyTimeout)}
 	case errors.As(err, &startErr):
 		switch startErr.kind {
 		case "no_url":
-			return locales.T("tunnel.reason.no_url", seconds(startErr.after))
+			return "no_url", []any{seconds(startErr.after)}
 		case "no_connection":
-			return locales.T("tunnel.reason.no_connection", seconds(startErr.after))
+			return "no_connection", []any{seconds(startErr.after)}
 		}
 		output := strings.Join(startErr.output, "\n")
 		switch {
 		case tunnelOfflinePattern.MatchString(output):
-			return locales.T("tunnel.reason.offline")
+			return "offline", nil
 		case provider == "named" && namedTokenPattern.MatchString(output):
-			return locales.T("tunnel.reason.token_invalid")
+			return "token_invalid", nil
 		case provider == "cloudflared" && quickTunnelRefusedPattern.MatchString(output):
-			return locales.T("tunnel.reason.no_address")
+			return "no_address", nil
 		case provider == "pinggy" && sshClosedPattern.MatchString(output):
-			return locales.T("tunnel.reason.pinggy_closed")
+			return "pinggy_closed", nil
 		case provider == "pinggy" && sshDeniedPattern.MatchString(output):
-			return locales.T("tunnel.reason.pinggy_denied")
+			return "pinggy_denied", nil
+		case provider == "ngrok" && ngrokLimitPattern.MatchString(output):
+			return "ngrok_limit", nil
+		case provider == "ngrok" && ngrokAuthPattern.MatchString(output):
+			return "ngrok_auth", nil
+		case provider == "ngrok" && ngrokDomainPattern.MatchString(output):
+			return "ngrok_domain", nil
 		}
 	}
 	program := provider
@@ -306,7 +339,10 @@ func tunnelFailureReason(provider, origin string, err error) string {
 	case "named":
 		program = "cloudflared"
 	}
-	return locales.T("tunnel.reason.crashed", program, tunnelLogName)
+	if errors.Is(err, errProgramMissing) {
+		return "not_found", []any{program}
+	}
+	return "crashed", []any{program, tunnelLogName}
 }
 
 func seconds(d time.Duration) int {
@@ -340,43 +376,22 @@ func stdoutIsTerminal() bool {
 // name that DNS still does not know is an error.
 func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) error {
 	if tunnel.verify != nil && tunnel.done != nil {
-		fmt.Println(locales.T("tunnel.connected"))
-		waiting := locales.T("tunnel.waiting")
-		total := seconds(tunnelReadyTimeout)
-		live := stdoutIsTerminal()
-		if live {
-			fmt.Printf("%s %d/%d s", waiting, 0, total)
-		} else {
-			fmt.Println(waiting)
-		}
-		started := time.Now()
-		ticker := time.NewTicker(time.Second)
+		s.status(StatusEvent{Kind: StatusConnected, Provider: tunnel.provider, URL: tunnel.url, Permanent: tunnel.permanent})
+		s.status(StatusEvent{Kind: StatusWaiting, Provider: tunnel.provider, URL: tunnel.url, Total: seconds(tunnelReadyTimeout)})
 		checkCtx, cancel := context.WithTimeout(ctx, tunnelReadyTimeout)
 		result := make(chan error, 1)
 		go func() { result <- tunnel.verify(checkCtx) }()
 		var err error
 		exited := false
-	wait:
-		for {
-			select {
-			case err = <-result:
-				break wait
-			case <-tunnel.done:
-				cancel()
-				<-result
-				exited = true
-				break wait
-			case <-ticker.C:
-				if live {
-					fmt.Printf("\r%s %d/%d s", waiting, min(seconds(time.Since(started)), total), total)
-				}
-			}
+		select {
+		case err = <-result:
+		case <-tunnel.done:
+			cancel()
+			<-result
+			exited = true
 		}
-		ticker.Stop()
 		cancel()
-		if live {
-			fmt.Println()
-		}
+		s.status(StatusEvent{Kind: StatusWaitDone, Provider: tunnel.provider})
 		if exited {
 			s.console.logf("tunnel exited before the check through %s/mcp passed", tunnel.url)
 			return nil
@@ -397,12 +412,12 @@ func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) erro
 			return fmt.Errorf("%w: %v", errAddressNotAnswering, err)
 		default:
 			s.console.logf("check through %s/mcp did not pass in %s (the tunnel stays up): %v", tunnel.url, tunnelReadyTimeout, err)
-			fmt.Printf("! %s\n", locales.T("tunnel.check_failed", tunnelLogName))
+			s.status(StatusEvent{Kind: StatusCheckFailed, Provider: tunnel.provider, URL: tunnel.url})
 		}
 	}
 	changed := s.lastTunnelURL != "" && s.lastTunnelURL != tunnel.url
 	s.lastTunnelURL = tunnel.url
-	printTunnelURL(tunnel.url, changed, tunnel.permanent)
+	s.status(StatusEvent{Kind: StatusActive, Provider: tunnel.provider, URL: tunnel.url, Changed: changed, Permanent: tunnel.permanent})
 	return nil
 }
 
@@ -439,55 +454,92 @@ func (p backoffPolicy) delay(attempt int, random func(int64) int64) time.Duratio
 // the tunnel process exits (network loss, sleep/hibernation, a crash of the
 // tunnel program) it is restarted with backoff. A restarted Quick Tunnel gets
 // a new URL, which is printed in a new box.
-func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, policy backoffPolicy, console *tunnelConsole) {
+//
+// A value on restart (the console's "restart tunnel" key) stops the current
+// tunnel, or the running attempts or wait, and starts a new round at once.
+func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, policy backoffPolicy, console *tunnelConsole, observer Observer, restart <-chan struct{}) {
+	status := observerOr(observer)
 	attempt := 0
 	for {
-		tunnel, err := start(ctx, origin)
-		if ctx.Err() != nil {
-			if tunnel != nil {
-				tunnel.stop()
-			}
-			return
-		}
-		if errors.Is(err, errNoTunnelProvider) {
-			console.logf("no tunnel program found; server is available locally only")
-			fmt.Printf("! %s\n", locales.T("tunnel.local_only"))
-			return
-		}
-		exited := false
-		if tunnel != nil {
-			startedAt := time.Now()
+		round, cancelRound := context.WithCancel(ctx)
+		var restarted atomic.Bool
+		watchDone := make(chan struct{})
+		go func() {
 			select {
-			case <-ctx.Done():
-				tunnel.stop()
-				return
-			case <-tunnel.done:
-				tunnel.stop()
-				exited = true
-				log.Warn().Err(tunnel.err).Msg("tunnel exited; public URL is no longer active; server remains available locally")
+			case <-restart:
+				restarted.Store(true)
+				cancelRound()
+			case <-watchDone:
 			}
-			if time.Since(startedAt) >= policy.resetAfter {
-				attempt = 0
-			}
-		}
-		delay := policy.delay(attempt, rand.Int64N)
-		attempt++
-		if exited {
-			fmt.Printf("! %s\n", locales.T("tunnel.exited", roundDelay(delay)))
-		} else {
-			// No tunnel could start (no internet, after sleep, a refused
-			// address): say when the next round begins, never exit.
-			fmt.Printf("! %s\n", locales.T("tunnel.all_failed", roundDelay(delay)))
-		}
-		console.logf("restarting tunnel in %s (attempt %d)", roundDelay(delay), attempt)
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		}()
+		next := superviseRound(ctx, round, origin, start, policy, console, status, &attempt)
+		close(watchDone)
+		cancelRound()
+		if ctx.Err() != nil || next == roundStop {
 			return
-		case <-timer.C:
+		}
+		if restarted.Load() {
+			console.logf("tunnel restarted from the console")
+			attempt = 0
 		}
 	}
+}
+
+type roundResult int
+
+const (
+	roundAgain roundResult = iota
+	roundStop
+)
+
+// superviseRound starts one tunnel (all its attempts), keeps it until it
+// exits, and waits the backoff delay. Canceling round ends it early.
+func superviseRound(ctx, round context.Context, origin string, start tunnelStarter, policy backoffPolicy, console *tunnelConsole, status Observer, attempt *int) roundResult {
+	tunnel, err := start(round, origin)
+	if round.Err() != nil {
+		if tunnel != nil {
+			tunnel.stop()
+		}
+		return roundAgain
+	}
+	if errors.Is(err, errNoTunnelProvider) {
+		console.logf("no tunnel program found; server is available locally only")
+		status.Status(stamp(StatusEvent{Kind: StatusLocalOnly}))
+		return roundStop
+	}
+	exited := false
+	if tunnel != nil {
+		startedAt := time.Now()
+		select {
+		case <-round.Done():
+			tunnel.stop()
+			return roundAgain
+		case <-tunnel.done:
+			tunnel.stop()
+			exited = true
+			log.Warn().Err(tunnel.err).Msg("tunnel exited; public URL is no longer active; server remains available locally")
+		}
+		if time.Since(startedAt) >= policy.resetAfter {
+			*attempt = 0
+		}
+	}
+	delay := policy.delay(*attempt, rand.Int64N)
+	*attempt++
+	if exited {
+		status.Status(stamp(StatusEvent{Kind: StatusExited, Delay: delay}))
+	} else {
+		// No tunnel could start (no internet, after sleep, a refused
+		// address): say when the next round begins, never exit.
+		status.Status(stamp(StatusEvent{Kind: StatusAllFailed, Delay: delay}))
+	}
+	console.logf("restarting tunnel in %s (attempt %d)", roundDelay(delay), *attempt)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-round.Done():
+	case <-timer.C:
+	}
+	return roundAgain
 }
 
 func roundDelay(d time.Duration) time.Duration {
@@ -514,6 +566,7 @@ func (s *Server) startCloudflared(ctx context.Context, origin string) (*tunnelPr
 		connectTimeout:   cloudflaredConnectTimeout,
 		probe:            waitForTunnelHealth,
 		output:           console.raw("cloudflared"),
+		observer:         s.observer,
 	})
 }
 
@@ -528,7 +581,9 @@ func (s *Server) startNamedCloudflared(named config.NamedTunnel) tunnelProvider 
 			return nil, nil
 		}
 		s.console.logf("cloudflared (permanent address %s): %s", named.Hostname, executable)
-		tunnel, err := startTunnelProcess(ctx, namedTunnelSpec(executable, named, s.console))
+		spec := namedTunnelSpec(executable, named, s.console)
+		spec.observer = s.observer
+		tunnel, err := startTunnelProcess(ctx, spec)
 		if tunnel != nil {
 			tunnel.permanent = true
 		}
@@ -600,6 +655,11 @@ type tunnelSpec struct {
 	// fixedURL is the known address of a named tunnel; urlPattern is then
 	// not used.
 	fixedURL string
+	// apiAddrPattern finds the address of the program's local API in its
+	// output (group 1); queryAPI then asks that API for the public URL
+	// (ngrok). The console output is not used for the URL.
+	apiAddrPattern *regexp.Regexp
+	queryAPI       func(ctx context.Context, addr string) (string, error)
 	// connectedPattern marks an established tunnel. nil: the URL line
 	// itself means connected (pinggy prints it only once forwarding works).
 	connectedPattern *regexp.Regexp
@@ -613,6 +673,8 @@ type tunnelSpec struct {
 	// announced (see announceTunnel) and never stops it.
 	probe  func(context.Context, string) error
 	output func(string)
+	// observer gets the reconnect lines; nil prints them.
+	observer Observer
 }
 
 // startTunnelProcess continuously drains both output streams. A URL only
@@ -625,9 +687,9 @@ func startTunnelProcess(parent context.Context, spec tunnelSpec) (*tunnelProcess
 	p := &tunnelProcess{cancel: cancel, done: make(chan struct{})}
 	urls := make(chan string, 1)
 	connected := make(chan struct{})
-	var connectedOnce sync.Once
+	var connectedOnce, apiOnce sync.Once
 	tail := &outputTail{}
-	watch := &connectionWatch{dropped: spec.droppedPattern, connected: spec.connectedPattern}
+	watch := &connectionWatch{dropped: spec.droppedPattern, connected: spec.connectedPattern, status: observerOr(spec.observer)}
 	// stdout and stderr are drained by separate goroutines.
 	onLine := func(line string) {
 		tail.add(line)
@@ -641,6 +703,11 @@ func startTunnelProcess(parent context.Context, spec tunnelSpec) (*tunnelProcess
 		}
 		if spec.connectedPattern != nil && spec.connectedPattern.MatchString(line) {
 			connectedOnce.Do(func() { close(connected) })
+		}
+		if spec.apiAddrPattern != nil && spec.queryAPI != nil {
+			if m := spec.apiAddrPattern.FindStringSubmatch(line); m != nil {
+				apiOnce.Do(func() { go pollAPI(ctx, spec.queryAPI, m[1], urls) })
+			}
 		}
 		watch.line(line)
 		if spec.output != nil {
@@ -716,6 +783,27 @@ func startTunnelProcess(parent context.Context, spec tunnelSpec) (*tunnelProcess
 	return p, nil
 }
 
+// pollAPI asks a tunnel program's local API for the public URL until it
+// has one or ctx ends.
+func pollAPI(ctx context.Context, query func(context.Context, string) (string, error), addr string, urls chan<- string) {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if url, err := query(ctx, addr); err == nil && url != "" {
+			select {
+			case urls <- url:
+			default:
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // outputTail keeps the last lines of a tunnel program's output, so a failed
 // start can be explained in plain words.
 type outputTail struct {
@@ -748,6 +836,7 @@ func (t *outputTail) lines() []string {
 // exits, the supervisor restarts it.
 type connectionWatch struct {
 	dropped, connected *regexp.Regexp
+	status             Observer
 	mu                 sync.Mutex
 	active             bool
 	conns              map[string]bool
@@ -784,7 +873,7 @@ func (w *connectionWatch) line(line string) {
 		w.conns[index] = true
 		if w.active && w.down {
 			w.down = false
-			fmt.Println(locales.T("tunnel.reconnected"))
+			w.status.Status(stamp(StatusEvent{Kind: StatusReconnected}))
 		}
 	case w.dropped.MatchString(line):
 		if index == "" {
@@ -794,7 +883,7 @@ func (w *connectionWatch) line(line string) {
 		}
 		if w.active && !w.down && len(w.conns) == 0 {
 			w.down = true
-			fmt.Printf("! %s\n", locales.T("tunnel.reconnecting"))
+			w.status.Status(stamp(StatusEvent{Kind: StatusReconnecting}))
 		}
 	}
 }
@@ -1003,10 +1092,14 @@ func lookupAuthoritative(ctx context.Context, host string) ([]string, error) {
 	return nil, lastErr
 }
 
-func findCloudflaredExecutable() string {
-	names := []string{"cloudflared"}
+func findCloudflaredExecutable() string { return findToolExecutable("cloudflared") }
+
+// findToolExecutable looks for a program in tools\ next to the executable
+// (and its parents), in the working directory, then on PATH.
+func findToolExecutable(program string) string {
+	names := []string{program}
 	if runtime.GOOS == "windows" {
-		names = []string{"cloudflared.exe", "cloudflared"}
+		names = []string{program + ".exe", program}
 	}
 	var dirs []string
 

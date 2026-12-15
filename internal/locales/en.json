@@ -41,6 +41,10 @@
     "tunnel.reason.pinggy_denied": "pinggy refused the tunnel",
     "tunnel.reason.token_invalid": "Cloudflare rejected the tunnel token",
     "tunnel.reason.named_check": "the address does not reach this server; in Cloudflare its public hostname must point to %s",
+    "tunnel.reason.ngrok_missing": "ngrok not found (put ngrok.exe into the tools folder or on PATH; DevSpace does not download it)",
+    "tunnel.reason.ngrok_limit": "ngrok refused: another ngrok agent already runs for this account or domain (close the other ngrok window)",
+    "tunnel.reason.ngrok_auth": "ngrok refused the account: run once \"ngrok config add-authtoken <token>\" with the token from the ngrok dashboard",
+    "tunnel.reason.ngrok_domain": "ngrok refused the domain: it must be the static domain shown in the ngrok dashboard",
 
     "error.no_config": "Dev Space Go is not configured.",
     "error.no_roots": "DEVSPACE_ALLOWED_ROOTS must be set.",

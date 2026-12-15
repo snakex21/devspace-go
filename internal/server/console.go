@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,9 @@ type tunnelConsole struct {
 	log     io.WriteCloser
 	logPath string
 	verbose bool
+	// onError, when set, gets the errors that would otherwise be printed
+	// as one short line (a full-screen view shows them itself).
+	onError func(string)
 }
 
 const tunnelLogName = "devspace.log"
@@ -99,6 +103,7 @@ func (c *tunnelConsole) raw(source string) func(string) {
 		if c == nil {
 			return
 		}
+		line = maskSecrets(line)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.writeLogLocked(source, line)
@@ -106,6 +111,18 @@ func (c *tunnelConsole) raw(source string) func(string) {
 			fmt.Fprintln(c.writer(), line)
 		}
 	}
+}
+
+var (
+	jwtLikePattern    = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{20,}`)
+	tokenFieldPattern = regexp.MustCompile(`(?i)((?:auth)?token["']?[=: ]+["']?)[A-Za-z0-9_+/=.-]{8,}`)
+)
+
+// maskSecrets hides tunnel tokens and authtokens a tunnel program might
+// echo (for example in its settings), before they reach the log or screen.
+func maskSecrets(line string) string {
+	line = jwtLikePattern.ReplaceAllString(line, "***")
+	return tokenFieldPattern.ReplaceAllString(line, "${1}***")
 }
 
 func (c *tunnelConsole) writeLogLocked(source, line string) {
@@ -134,16 +151,22 @@ func (w consoleLogWriter) WriteLevel(level zerolog.Level, p []byte) (int, error)
 	if c == nil {
 		return len(p), nil
 	}
+	isError := level >= zerolog.ErrorLevel && level < zerolog.NoLevel
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.log != nil {
 		_, _ = c.log.Write(p)
 	}
+	onError := c.onError
 	switch {
 	case c.verbose:
 		_, _ = c.writer().Write(p)
-	case level >= zerolog.ErrorLevel && level < zerolog.NoLevel:
+	case isError && onError == nil:
 		fmt.Fprintln(c.writer(), shortLogLine(p))
+	}
+	c.mu.Unlock()
+	// Outside the lock: the view may take a while.
+	if isError && onError != nil && !c.verbose {
+		onError(strings.TrimPrefix(shortLogLine(p), "! "))
 	}
 	return len(p), nil
 }

@@ -164,7 +164,7 @@ func TestSupervisorAnnouncesTheNextRoundAndKeepsTrying(t *testing.T) {
 				return nil, context.Canceled
 			}
 			return nil, errors.New("offline")
-		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t))
+		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t), nil, nil)
 	})
 	if calls != 4 || strings.Count(text, "! Żaden tunel teraz nie działa. Serwer działa lokalnie. Kolejna próba za ") != 3 {
 		t.Fatalf("calls=%d screen=%q", calls, text)
@@ -233,7 +233,7 @@ func TestRestartedTunnelShowsTheAddressChanged(t *testing.T) {
 			}
 			close(done) // the program dies right after its box
 			return tunnel, nil
-		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t))
+		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t), nil, nil)
 	})
 	first, _, restarted := strings.Cut(text, "! Tunel się zatrzymał.")
 	if !restarted {

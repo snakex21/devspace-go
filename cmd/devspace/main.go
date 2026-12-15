@@ -245,6 +245,7 @@ Commands:
               --verbose    also show the raw cloudflared/ssh output
                            (always saved in <stateDir>/logs/devspace.log)
               --no-tunnel  local only, no public URL
+              --ngrok      use only ngrok (your own ngrok.exe and authtoken)
               --pinggy     use only pinggy (skip cloudflared)
               --quick      use only a cloudflared quick tunnel
               --permanent  use only the permanent address (set in the GUI)
@@ -261,7 +262,8 @@ Environment:
   DEVSPACE_PUBLIC_BASE_URL     Public base URL (default: http://127.0.0.1:7676)
   HOST                         Listen host (default: 127.0.0.1)
   PORT                         Listen port (default: 7676)
-  DEVSPACE_TUNNEL              auto (default), permanent, quick, pinggy or off
+  DEVSPACE_TUNNEL              auto (default), permanent, ngrok, quick, pinggy or off
+  DEVSPACE_NGROK_DOMAIN        your ngrok static domain (turns ngrok on in auto)
   DEVSPACE_TUNNEL_VERBOSE      1 = show raw tunnel program output
 `)
 }
@@ -283,6 +285,8 @@ func splitRunFlags(all []string) ([]string, runFlags) {
 			flags.verbose = true
 		case "--no-tunnel":
 			flags.tunnel = "off"
+		case "--ngrok":
+			flags.tunnel = "ngrok"
 		case "--pinggy":
 			flags.tunnel = "pinggy"
 		case "--quick":

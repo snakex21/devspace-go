@@ -106,6 +106,32 @@ func TestTunnelHelperProcess(t *testing.T) {
 		fmt.Fprintln(os.Stderr, "2026-12-15T17:25:32Z INF Registered tunnel connection connIndex=0 connection=x event=0 ip=198.41.192.7 location=waw03 protocol=quic")
 		time.Sleep(time.Minute)
 		os.Exit(0)
+	case "ngrok":
+		// A fake ngrok: its local API lists the tunnel; its console never
+		// shows the URL.
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			os.Exit(9)
+		}
+		forward := os.Getenv("FAKE_NGROK_FORWARD")
+		go http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/tunnels" {
+				http.NotFound(w, r)
+				return
+			}
+			fmt.Fprintf(w, `{"tunnels":[{"name":"x","public_url":"https://fixture-static.ngrok-free.app","proto":"https","config":{"addr":%q}}]}`, forward)
+		}))
+		fmt.Println(`t=2026-12-15T20:30:00+0100 lvl=info msg="no configuration paths supplied"`)
+		fmt.Println(`t=2026-12-15T20:30:00+0100 lvl=info msg="using configuration at default config path" path=C:\Users\x\AppData\Local\ngrok\ngrok.yml authtoken=2abcDEFghiJKLmnoPQRstu_secret`)
+		fmt.Println(`t=2026-12-15T20:30:00+0100 lvl=info msg="starting web service" obj=web addr=` + listener.Addr().String() + ` allow_hosts=[]`)
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	case "ngrok-limit":
+		fmt.Println(`t=2026-12-15T20:30:01+0100 lvl=eror msg="session closed, starting reconnect loop" obj=tunnels.session err="authentication failed: Your account is limited to 3 simultaneous ngrok agent sessions.\r\n\r\nERR_NGROK_108\r\n"`)
+		os.Exit(1)
+	case "ngrok-auth":
+		fmt.Println(`t=2026-12-15T20:30:01+0100 lvl=eror msg="failed to reconnect session" err="authentication failed: Usage of ngrok requires a verified account and authtoken.\r\n\r\nERR_NGROK_4018\r\n"`)
+		os.Exit(1)
 	case "named-badtoken":
 		fmt.Fprintln(os.Stderr, "Provided Tunnel token is not valid.")
 		os.Exit(1)
@@ -804,7 +830,7 @@ func TestExitedTunnelPrintsTranslatedLine(t *testing.T) {
 			done := make(chan struct{})
 			close(done)
 			return &tunnelProcess{done: done, cancel: func() {}, err: errors.New("exit status 1")}, nil
-		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t))
+		}, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t), nil, nil)
 	})
 	if !strings.HasPrefix(text, "! Tunel się zatrzymał. Ponowne uruchomienie za ") {
 		t.Fatalf("screen = %q", text)

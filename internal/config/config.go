@@ -158,10 +158,13 @@ type Config struct {
 	SkillPaths    []string      `json:"skillPaths"`
 	AllowedHosts  []string      `json:"allowedHosts"`
 	Logging       LoggingConfig `json:"logging"`
-	// Tunnel is "auto" (default: the permanent address if set up, then a
-	// cloudflared quick tunnel, then pinggy), "named", "quick", "pinggy" or
-	// "off" (local only, no public URL).
+	// Tunnel is "auto" (default: the permanent address if set up, then
+	// ngrok if set up, then a cloudflared quick tunnel, then pinggy),
+	// "named", "ngrok", "quick", "pinggy" or "off" (local only, no public URL).
 	Tunnel string `json:"tunnel,omitempty"`
+	// Ngrok uses the user's own ngrok (tools\ngrok.exe or PATH) with its
+	// own authtoken; see NgrokConfig.
+	Ngrok NgrokConfig `json:"ngrok,omitempty"`
 
 	// OutsideAccess lets file tools reach selected folders outside the open
 	// workspace. Empty by default: tools stay confined to the workspace.
@@ -363,6 +366,9 @@ func LoadConfig() *Config {
 			if fileConfig.Tunnel != "" {
 				cfg.Tunnel = fileConfig.Tunnel
 			}
+			if fileConfig.Ngrok.Configured() {
+				cfg.Ngrok = fileConfig.Ngrok
+			}
 			if rawLogging, ok := raw["logging"]; ok {
 				var loggingRaw map[string]json.RawMessage
 				_ = json.Unmarshal(rawLogging, &loggingRaw)
@@ -397,6 +403,9 @@ func LoadConfig() *Config {
 	if v := envValue("TUNNEL"); v != "" {
 		cfg.Tunnel = v
 	}
+	if v := envValue("NGROK_DOMAIN"); v != "" {
+		cfg.Ngrok.Domain = v
+	}
 	if v := envValue("TUNNEL_VERBOSE"); v == "1" {
 		cfg.Logging.TunnelOutput = true
 	}
@@ -419,6 +428,19 @@ func LoadConfig() *Config {
 	return cfg
 }
 
+// NgrokConfig turns on ngrok as a tunnel. ngrok keeps its authtoken in its
+// own configuration ("ngrok config add-authtoken"); DevSpace never reads it.
+type NgrokConfig struct {
+	// Enabled tries ngrok (after a permanent Cloudflare address, before the
+	// quick tunnel). Setting Domain turns it on too.
+	Enabled bool `json:"enabled,omitempty"`
+	// Domain is the account's static domain, e.g. "name.ngrok-free.app".
+	Domain string `json:"domain,omitempty"`
+}
+
+// Configured reports whether ngrok should be tried.
+func (n NgrokConfig) Configured() bool { return n.Enabled || n.Domain != "" }
+
 // TunnelProvider returns the only tunnel to use when Tunnel names one:
 // "pinggy", "quick" (cloudflared quick tunnel) or "named" (the permanent
 // address). "" means auto: the named tunnel if configured, then the quick
@@ -431,6 +453,8 @@ func (c *Config) TunnelProvider() string {
 		return "quick"
 	case "named", "permanent":
 		return "named"
+	case "ngrok":
+		return "ngrok"
 	}
 	return ""
 }

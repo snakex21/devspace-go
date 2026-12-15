@@ -195,14 +195,27 @@ For ChatGPT web version (HTTPS required), Dev Space Go auto-starts a tunnel:
 | Tunnel | URL type | Setup |
 |---|---|---|
 | **Permanent address** (optional) | Your own hostname, never changes | A free Cloudflare account and your own domain on Cloudflare; set it in the GUI |
+| **ngrok** (optional) | Your free static domain (`*.ngrok-free.dev`), never changes | Your own ngrok account, `ngrok.exe` in `tools/` or on PATH (not included, not downloaded), authtoken added once with `ngrok config add-authtoken` |
 | **Cloudflare quick tunnel** (default) | Random, changes on every start | `cloudflared.exe` included in `tools/` |
 | **Pinggy** (backup) | Random on the free plan | OpenSSH client (`ssh`) |
 
-Order: the permanent address if you set one up, then the quick tunnel (two
-attempts), then pinggy. To use only one: `devspace serve --permanent`,
-`--quick` or `--pinggy` (or `DEVSPACE_TUNNEL=named|quick|pinggy`, or
-`"tunnel"` in `config.json`). `--no-tunnel` (`DEVSPACE_TUNNEL=off`) runs the
-server locally only, for example at `http://127.0.0.1:7676/mcp`.
+Order: the permanent address if you set one up, then ngrok if set up, then
+the quick tunnel (two attempts), then pinggy. To use only one:
+`devspace serve --permanent`, `--ngrok`, `--quick` or `--pinggy` (or
+`DEVSPACE_TUNNEL=named|ngrok|quick|pinggy`, or `"tunnel"` in `config.json`).
+`--no-tunnel` (`DEVSPACE_TUNNEL=off`) runs the server locally only, for
+example at `http://127.0.0.1:7676/mcp`.
+
+ngrok is set up in `config.json` (`"ngrok": {"domain": "name.ngrok-free.dev"}`,
+or `{"enabled": true}` for a random address) or with `DEVSPACE_NGROK_DOMAIN`.
+DevSpace runs `ngrok http <local address> --url https://<domain>` with ngrok's
+own configuration and authtoken; it never reads, prints or logs the token
+(tokens in tunnel output are masked in the log). The address is read from
+ngrok's local API (`127.0.0.1:4040/api/tunnels`). The free plan's browser
+warning page is shown only to `GET` requests from web browsers; ChatGPT calls
+the MCP server with `POST` from its servers, so the warning does not block it
+(DevSpace's own readiness check is also a `POST`). Only one ngrok agent can
+serve a domain: close an ngrok started by hand before using `--ngrok`.
 
 ### What the console shows
 

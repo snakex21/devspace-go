@@ -136,14 +136,27 @@ Dla wersji webowej ChatGPT (wymagane HTTPS), Dev Space Go automatycznie uruchami
 | Tunel | Typ adresu | Wymagania |
 |---|---|---|
 | **Stały adres** (opcjonalnie) | Twoja nazwa hosta, nigdy się nie zmienia | Darmowe konto Cloudflare i własna domena w Cloudflare; ustawiane w GUI |
+| **ngrok** (opcjonalnie) | Twoja darmowa stała domena (`*.ngrok-free.dev`), nie zmienia się | Własne konto ngrok, `ngrok.exe` w `tools/` albo w PATH (nie jest dołączony ani pobierany), authtoken dodany raz przez `ngrok config add-authtoken` |
 | **Cloudflare quick tunnel** (domyślnie) | Losowy, nowy przy każdym starcie | `cloudflared.exe` w `tools/` |
 | **Pinggy** (zapasowy) | Losowy w darmowym planie | Klient OpenSSH (`ssh`) |
 
-Kolejność: stały adres (jeśli ustawiony), potem quick tunnel (dwie próby), potem
-pinggy. Tylko jeden z nich: `devspace serve --permanent`, `--quick` albo
-`--pinggy` (lub `DEVSPACE_TUNNEL=named|quick|pinggy`, lub `"tunnel"` w
-`config.json`). `--no-tunnel` (`DEVSPACE_TUNNEL=off`) uruchamia serwer tylko
-lokalnie, np. pod `http://127.0.0.1:7676/mcp`.
+Kolejność: stały adres (jeśli ustawiony), potem ngrok (jeśli ustawiony), potem
+quick tunnel (dwie próby), potem pinggy. Tylko jeden z nich:
+`devspace serve --permanent`, `--ngrok`, `--quick` albo `--pinggy` (lub
+`DEVSPACE_TUNNEL=named|ngrok|quick|pinggy`, lub `"tunnel"` w `config.json`).
+`--no-tunnel` (`DEVSPACE_TUNNEL=off`) uruchamia serwer tylko lokalnie, np. pod
+`http://127.0.0.1:7676/mcp`.
+
+ngrok ustawia się w `config.json` (`"ngrok": {"domain": "nazwa.ngrok-free.dev"}`
+albo `{"enabled": true}` dla losowego adresu) lub przez `DEVSPACE_NGROK_DOMAIN`.
+DevSpace uruchamia `ngrok http <adres lokalny> --url https://<domena>` z własną
+konfiguracją i authtokenem ngrok; nigdy nie czyta, nie wypisuje ani nie loguje
+tokenu (tokeny w wyjściu tuneli są maskowane w logu). Adres jest odczytywany z
+lokalnego API ngrok (`127.0.0.1:4040/api/tunnels`). Strona z ostrzeżeniem
+darmowego planu pokazuje się tylko żądaniom `GET` z przeglądarek; ChatGPT
+wywołuje serwer MCP metodą `POST` ze swoich serwerów, więc ostrzeżenie go nie
+blokuje (sprawdzenie gotowości w DevSpace to też `POST`). Domenę może obsługiwać
+tylko jeden agent ngrok: zamknij ngrok uruchomiony ręcznie przed `--ngrok`.
 
 ### Co pokazuje konsola
 

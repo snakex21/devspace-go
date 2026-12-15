@@ -43,6 +43,10 @@ type Server struct {
 	// console shows tunnel status lines and keeps the tunnel programs' raw
 	// output in a log file. Set by start; nil prints to stdout.
 	console *tunnelConsole
+	// observer shows the status (nil: plain lines) and the tool calls.
+	observer Observer
+	// restartTunnel asks the supervisor for a new round (RestartTunnel).
+	restartTunnel chan struct{}
 	// lastTunnelURL is the address in the last box, so a new address after a
 	// restart is marked as changed. Used only by the supervisor goroutine.
 	lastTunnelURL string
@@ -176,6 +180,16 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	console := newTunnelConsole(os.Stdout, s.cfg.StateDir, s.cfg.Logging.TunnelOutput)
 	defer console.Close()
 	s.console = console
+	if s.observer != nil {
+		// A full-screen view shows errors itself; nothing else may write
+		// to the screen.
+		console.onError = func(message string) {
+			s.status(StatusEvent{Kind: StatusError, Reason: message})
+		}
+	}
+	if s.restartTunnel == nil {
+		s.restartTunnel = make(chan struct{}, 1)
+	}
 	// The screen shows only the tunnel box and errors; the JSON log goes to
 	// <stateDir>/logs/devspace.log (and on screen with --verbose).
 	previousLogger := log.Logger
@@ -183,6 +197,7 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	defer func() { log.Logger = previousLogger }()
 	localOrigin := tunnelOrigin(listener.Addr().String())
 	log.Info().Str("address", listener.Addr().String()).Msg(locales.T("server.listening"))
+	s.status(StatusEvent{Kind: StatusListening, URL: localOrigin})
 
 	tunnelDone := make(chan struct{})
 	policy := s.tunnelBackoff
@@ -191,11 +206,12 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	}
 	if s.cfg.TunnelDisabled() {
 		log.Info().Msg("public tunnel is off (--no-tunnel)")
+		s.status(StatusEvent{Kind: StatusTunnelOff})
 		close(tunnelDone)
 	} else {
 		go func() {
 			defer close(tunnelDone)
-			superviseTunnel(ctx, localOrigin, startTunnel, policy, console)
+			superviseTunnel(ctx, localOrigin, startTunnel, policy, console, s.observer, s.restartTunnel)
 		}()
 	}
 
@@ -263,7 +279,8 @@ func (s *Server) streamableMCPHandler() http.Handler {
 		},
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler.ServeHTTP(w, r.WithContext(withHTTPRequest(r.Context())))
+		ctx := withHTTPRequest(r.Context())
+		handler.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

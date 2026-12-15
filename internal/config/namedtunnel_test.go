@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,25 @@ func TestTunnelProviderValues(t *testing.T) {
 		if got := cfg.TunnelProvider(); got != want {
 			t.Errorf("%q: %q, want %q", value, got, want)
 		}
+	}
+}
+
+func TestNgrokSettingsFromConfigFileAndEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DEVSPACE_CONFIG_DIR", dir)
+	t.Setenv("DEVSPACE_NGROK_DOMAIN", "")
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"ngrok":{"domain":"name.ngrok-free.dev"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := LoadConfig()
+	if cfg.Ngrok.Domain != "name.ngrok-free.dev" || !cfg.Ngrok.Configured() {
+		t.Fatalf("ngrok = %+v", cfg.Ngrok)
+	}
+	t.Setenv("DEVSPACE_NGROK_DOMAIN", "other.ngrok-free.dev")
+	if cfg = LoadConfig(); cfg.Ngrok.Domain != "other.ngrok-free.dev" {
+		t.Fatalf("env ignored: %+v", cfg.Ngrok)
+	}
+	if (NgrokConfig{}).Configured() {
+		t.Fatal("empty settings turn ngrok on")
 	}
 }
