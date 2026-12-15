@@ -50,7 +50,7 @@ func TestSuperviseTunnelRestartsExitedTunnelWithBackoff(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() {
-		superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: 40 * time.Millisecond, max: 160 * time.Millisecond, resetAfter: time.Hour})
+		superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: 40 * time.Millisecond, max: 160 * time.Millisecond, resetAfter: time.Hour}, quietConsole(t))
 		close(done)
 	}()
 	select {
@@ -81,7 +81,7 @@ func TestSuperviseTunnelRetriesFailedStartup(t *testing.T) {
 		}
 		return nil, errors.New("temporary DNS failure")
 	}
-	superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: time.Millisecond, max: 2 * time.Millisecond})
+	superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: time.Millisecond, max: 2 * time.Millisecond}, quietConsole(t))
 	if calls.Load() != 3 {
 		t.Fatalf("startup attempted %d times, want 3", calls.Load())
 	}
@@ -95,7 +95,7 @@ func TestSuperviseTunnelStopsWhenNoProviderInstalled(t *testing.T) {
 	}
 	finished := make(chan struct{})
 	go func() {
-		superviseTunnel(context.Background(), "http://127.0.0.1:1", start, backoffPolicy{base: time.Millisecond, max: time.Millisecond})
+		superviseTunnel(context.Background(), "http://127.0.0.1:1", start, backoffPolicy{base: time.Millisecond, max: time.Millisecond}, quietConsole(t))
 		close(finished)
 	}()
 	select {
@@ -117,7 +117,7 @@ func TestSuperviseTunnelCancelDuringBackoffReturnsPromptly(t *testing.T) {
 	}
 	finished := make(chan struct{})
 	go func() {
-		superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: time.Hour, max: time.Hour})
+		superviseTunnel(ctx, "http://127.0.0.1:1", start, backoffPolicy{base: time.Hour, max: time.Hour}, quietConsole(t))
 		close(finished)
 	}()
 	<-started
@@ -136,7 +136,7 @@ func TestSuperviseTunnelStopsRunningTunnelOnCancel(t *testing.T) {
 	tunnel := &tunnelProcess{url: "https://fixture.trycloudflare.com", done: done, cancel: func() { close(stopped); close(done) }}
 	finished := make(chan struct{})
 	go func() {
-		superviseTunnel(ctx, "http://127.0.0.1:1", func(context.Context, string) (*tunnelProcess, error) { return tunnel, nil }, defaultTunnelBackoff)
+		superviseTunnel(ctx, "http://127.0.0.1:1", func(context.Context, string) (*tunnelProcess, error) { return tunnel, nil }, defaultTunnelBackoff, quietConsole(t))
 		close(finished)
 	}()
 	cancel()

@@ -40,6 +40,9 @@ type Server struct {
 	policy *workspace.AccessPolicy
 	// tunnelBackoff overrides defaultTunnelBackoff (tests only).
 	tunnelBackoff backoffPolicy
+	// console shows tunnel status lines and keeps the tunnel programs' raw
+	// output in a log file. Set by start; nil prints to stdout.
+	console *tunnelConsole
 
 	mcpLocalOnce, mcpRemoteOnce sync.Once
 	mcpLocal, mcpRemote         *mcp.Server
@@ -167,17 +170,31 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- httpServer.Serve(listener) }()
 
+	console := newTunnelConsole(os.Stdout, s.cfg.StateDir, s.cfg.Logging.TunnelOutput)
+	defer console.Close()
+	s.console = console
+	localOrigin := tunnelOrigin(listener.Addr().String())
+	log.Info().Str("address", listener.Addr().String()).Msg(locales.T("server.listening"))
+	console.status(markOK, locales.T("tunnel.local_ready", localOrigin+"/mcp"))
+
 	tunnelDone := make(chan struct{})
 	policy := s.tunnelBackoff
 	if policy.base <= 0 {
 		policy = defaultTunnelBackoff
 	}
-	go func() {
-		defer close(tunnelDone)
-		superviseTunnel(ctx, tunnelOrigin(listener.Addr().String()), startTunnel, policy)
-	}()
+	if s.cfg.TunnelDisabled() {
+		console.status(markInfo, locales.T("tunnel.disabled"))
+		close(tunnelDone)
+	} else {
+		if path := console.LogPath(); path != "" {
+			console.status(markInfo, locales.T("tunnel.log_file", path))
+		}
+		go func() {
+			defer close(tunnelDone)
+			superviseTunnel(ctx, localOrigin, startTunnel, policy, console)
+		}()
+	}
 
-	log.Info().Str("address", listener.Addr().String()).Msg(locales.T("server.listening"))
 	log.Info().Strs("allowed_roots", s.cfg.AllowedRoots).Msg(locales.T("server.roots"))
 	if s.policy.FullAccess(workspace.OriginLocal) {
 		log.Info().Bool("remote", s.policy.FullAccess(workspace.OriginRemote)).

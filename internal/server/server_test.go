@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -82,7 +83,7 @@ func TestTunnelOutputUsesSelectedLocale(t *testing.T) {
 
 func TestStartTunnelRetriesCloudflaredBeforePinggy(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := &Server{cfg: cfg}
+	server := &Server{cfg: cfg, console: quietConsole(t)}
 
 	cloudflaredCalls := 0
 	pinggyCalls := 0
@@ -90,9 +91,9 @@ func TestStartTunnelRetriesCloudflaredBeforePinggy(t *testing.T) {
 		func(context.Context, string) (*tunnelProcess, error) {
 			cloudflaredCalls++
 			if cloudflaredCalls == cloudflaredMaxAttempts {
-				return &tunnelProcess{url: "https://example.trycloudflare.com"}, nil
+				return &tunnelProcess{url: "https://example.trycloudflare.com", verified: true}, nil
 			}
-			return nil, nil
+			return nil, errors.New("no tunnel connection after 60s")
 		},
 		func(context.Context, string) (*tunnelProcess, error) {
 			pinggyCalls++
@@ -113,18 +114,18 @@ func TestStartTunnelRetriesCloudflaredBeforePinggy(t *testing.T) {
 
 func TestStartTunnelFallsBackToPinggyAfterCloudflaredRetries(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := &Server{cfg: cfg}
+	server := &Server{cfg: cfg, console: quietConsole(t)}
 
 	cloudflaredCalls := 0
 	pinggyCalls := 0
 	tunnel, _ := server.startTunnelWithProviders(context.Background(), "http://127.0.0.1:7676",
 		func(context.Context, string) (*tunnelProcess, error) {
 			cloudflaredCalls++
-			return nil, nil
+			return nil, errors.New("tunnel program exited: exit status 1")
 		},
 		func(context.Context, string) (*tunnelProcess, error) {
 			pinggyCalls++
-			return &tunnelProcess{url: "https://example.pinggy.link"}, nil
+			return &tunnelProcess{url: "https://example.pinggy.link", verified: true}, nil
 		},
 	)
 
@@ -136,6 +137,28 @@ func TestStartTunnelFallsBackToPinggyAfterCloudflaredRetries(t *testing.T) {
 	}
 	if pinggyCalls != 1 {
 		t.Fatalf("pinggy called %d times, want 1", pinggyCalls)
+	}
+}
+
+func TestMissingCloudflaredIsTriedOnceThenPinggy(t *testing.T) {
+	server := &Server{cfg: config.DefaultConfig(), console: quietConsole(t)}
+	cloudflaredCalls := 0
+	tunnel, err := server.startTunnelWithProviders(context.Background(), "http://127.0.0.1:7676",
+		func(context.Context, string) (*tunnelProcess, error) { cloudflaredCalls++; return nil, nil },
+		func(context.Context, string) (*tunnelProcess, error) {
+			return &tunnelProcess{url: "https://abc.a.free.pinggy.link", verified: true}, nil
+		},
+	)
+	if err != nil || tunnel == nil || cloudflaredCalls != 1 {
+		t.Fatalf("tunnel=%v err=%v cloudflared calls=%d", tunnel, err, cloudflaredCalls)
+	}
+}
+
+func TestNoTunnelProgramIsReported(t *testing.T) {
+	server := &Server{cfg: config.DefaultConfig(), console: quietConsole(t)}
+	missing := func(context.Context, string) (*tunnelProcess, error) { return nil, nil }
+	if _, err := server.startTunnelWithProviders(context.Background(), "http://127.0.0.1:7676", missing, missing); !errors.Is(err, errNoTunnelProvider) {
+		t.Fatalf("got %v", err)
 	}
 }
 

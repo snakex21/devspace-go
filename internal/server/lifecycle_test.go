@@ -20,6 +20,7 @@ func lifecycleServer(t *testing.T) *Server {
 	cfg.Host = "127.0.0.1"
 	cfg.Port = 0
 	cfg.AllowedRoots = []string{t.TempDir()}
+	cfg.StateDir = t.TempDir()
 	return &Server{cfg: cfg, registry: workspace.NewRegistry(cfg, nil)}
 }
 

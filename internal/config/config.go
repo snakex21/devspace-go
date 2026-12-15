@@ -62,6 +62,9 @@ type LoggingConfig struct {
 	ToolCalls     bool      `json:"toolCalls"`
 	ShellCommands bool      `json:"shellCommands"`
 	TrustProxy    bool      `json:"trustProxy"`
+	// TunnelOutput shows the raw output of cloudflared/ssh on screen. It is
+	// always written to <stateDir>/logs/tunnel.log.
+	TunnelOutput bool `json:"tunnelOutput"`
 }
 
 // Access levels of an extra root.
@@ -155,6 +158,9 @@ type Config struct {
 	SkillPaths    []string      `json:"skillPaths"`
 	AllowedHosts  []string      `json:"allowedHosts"`
 	Logging       LoggingConfig `json:"logging"`
+	// Tunnel is "auto" (default: cloudflared, then pinggy) or "off" (local
+	// only, no public URL).
+	Tunnel string `json:"tunnel,omitempty"`
 
 	// OutsideAccess lets file tools reach selected folders outside the open
 	// workspace. Empty by default: tools stay confined to the workspace.
@@ -353,6 +359,9 @@ func LoadConfig() *Config {
 			if _, ok := raw["outsideAccess"]; ok {
 				cfg.OutsideAccess = fileConfig.OutsideAccess
 			}
+			if fileConfig.Tunnel != "" {
+				cfg.Tunnel = fileConfig.Tunnel
+			}
 			if rawLogging, ok := raw["logging"]; ok {
 				var loggingRaw map[string]json.RawMessage
 				_ = json.Unmarshal(rawLogging, &loggingRaw)
@@ -371,12 +380,24 @@ func LoadConfig() *Config {
 				if _, ok := loggingRaw["trustProxy"]; ok {
 					cfg.Logging.TrustProxy = fileConfig.Logging.TrustProxy
 				}
+				if _, ok := loggingRaw["tunnelOutput"]; ok {
+					cfg.Logging.TunnelOutput = fileConfig.Logging.TunnelOutput
+				}
 			}
 		} else {
 			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("ignoring %s: invalid JSON: %v", configFile, err))
 		}
 	} else if !os.IsNotExist(err) {
 		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("cannot read %s: %v", configFile, err))
+	}
+
+	// Run-time switches: the environment wins over config.json so a single
+	// run can be started without a tunnel or with the raw tunnel output.
+	if v := envValue("TUNNEL"); v != "" {
+		cfg.Tunnel = v
+	}
+	if v := envValue("TUNNEL_VERBOSE"); v == "1" {
+		cfg.Logging.TunnelOutput = true
 	}
 
 	if loadedLegacyConfig {
@@ -395,6 +416,15 @@ func LoadConfig() *Config {
 	}
 
 	return cfg
+}
+
+// TunnelDisabled reports whether the public tunnel is turned off.
+func (c *Config) TunnelDisabled() bool {
+	switch strings.ToLower(strings.TrimSpace(c.Tunnel)) {
+	case "off", "none", "false", "0", "local":
+		return true
+	}
+	return false
 }
 
 // Problems reports configuration values that will prevent the server from

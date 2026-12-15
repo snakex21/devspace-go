@@ -14,9 +14,17 @@ import (
 )
 
 func main() {
-	// Parse CLI arguments
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
+	// Parse CLI arguments. Run-time flags (--verbose, --no-tunnel) may come
+	// alone or after serve/start.
+	args, flags := splitRunFlags(os.Args[1:])
+	if flags.verbose {
+		os.Setenv("DEVSPACE_TUNNEL_VERBOSE", "1")
+	}
+	if flags.noTunnel {
+		os.Setenv("DEVSPACE_TUNNEL", "off")
+	}
+	if len(args) > 0 {
+		switch args[0] {
 		case "serve", "start":
 			runServer()
 		case "init":
@@ -24,7 +32,7 @@ func main() {
 		case "doctor":
 			runDoctor()
 		case "config":
-			if len(os.Args) > 2 && os.Args[2] == "get" {
+			if len(args) > 1 && args[1] == "get" {
 				runConfigShow()
 			} else {
 				fmt.Println("Usage: devspace config get")
@@ -32,7 +40,7 @@ func main() {
 		case "help", "--help", "-h":
 			printHelp()
 		default:
-			fmt.Printf("Unknown command: %s\n", os.Args[1])
+			fmt.Printf("Unknown command: %s\n", args[0])
 			fmt.Println("Run 'devspace help' for usage.")
 		}
 		return
@@ -234,6 +242,9 @@ Usage:
 
 Commands:
   serve       Start the MCP server (default)
+              --verbose    also show the raw cloudflared/ssh output
+                           (always saved in <stateDir>/logs/tunnel.log)
+              --no-tunnel  local only, no public URL
   init        Text-based interactive configuration
   doctor      Diagnostic checks
   config get  Show current configuration
@@ -247,10 +258,33 @@ Environment:
   DEVSPACE_PUBLIC_BASE_URL     Public base URL (default: http://127.0.0.1:7676)
   HOST                         Listen host (default: 127.0.0.1)
   PORT                         Listen port (default: 7676)
+  DEVSPACE_TUNNEL              auto (default) or off
+  DEVSPACE_TUNNEL_VERBOSE      1 = show raw tunnel program output
 `)
 }
 
 // helpers
+
+type runFlags struct {
+	verbose  bool
+	noTunnel bool
+}
+
+func splitRunFlags(all []string) ([]string, runFlags) {
+	var flags runFlags
+	args := make([]string, 0, len(all))
+	for _, arg := range all {
+		switch arg {
+		case "--verbose", "-v":
+			flags.verbose = true
+		case "--no-tunnel":
+			flags.noTunnel = true
+		default:
+			args = append(args, arg)
+		}
+	}
+	return args, flags
+}
 
 func splitAndTrim(s, sep string) []string {
 	parts := strings.Split(s, sep)
