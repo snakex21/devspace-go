@@ -1,0 +1,16 @@
+.{
+    .name = .devspace,
+    .version = "0.0.1-proof",
+    .minimum_zig_version = "0.15.2",
+    .dependencies = .{},
+    .fingerprint = 0xda26ca916de39447,
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "docs",
+        "tests",
+        "README.md",
+        "NOTICE.md",
+    },
+}
