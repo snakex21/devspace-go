@@ -195,17 +195,35 @@ For ChatGPT web version (HTTPS required), Dev Space Go auto-starts a tunnel:
 | Tunnel | URL type | Setup |
 |---|---|---|
 | **Cloudflare** | Random (auto) | `cloudflared.exe` included in `tools/` |
-| **Pinggy** | Stable | Needs SSH key (`ssh-keygen`) |
+| **Pinggy** (backup) | Random on the free plan | OpenSSH client (`ssh`) |
 
-Server auto-detects which one is available. Restart the server for a new Cloudflare URL, or use Pinggy for a permanent URL.
+Server auto-detects which one is available and falls back to Pinggy when Cloudflare does not connect.
 
 ### Connection readiness and troubleshooting
 
-The local server starts listening before the tunnel is launched. A URL printed by
-`cloudflared` is only an allocated address: wait for Dev Space Go's **TUNNEL ACTIVE**
-banner, which appears after the public `/healthz` endpoint reaches this server.
-Startup checks retry transient DNS and gateway errors within a bounded timeout.
-Ctrl+C also cancels an in-progress tunnel startup and reaps the child process.
+The console shows one short status line per step, in the configured language:
+local server running, starting the tunnel, tunnel connected, ready. When the
+tunnel is up, a block shows the exact URL to paste (ending in **`/mcp`**) and the
+ChatGPT steps: Developer mode, create a connector, MCP Server URL, Authentication
+**No authentication** (Dev Space Go has no token). The raw output of
+`cloudflared`/`ssh` goes to `<stateDir>/logs/tunnel.log` (path printed once at
+startup). To see it on screen as well, run `devspace serve --verbose`, set
+`DEVSPACE_TUNNEL_VERBOSE=1`, or `"logging": {"tunnelOutput": true}`.
+
+Readiness: a Cloudflare tunnel counts as connected when `cloudflared` reports
+`Registered tunnel connection` (up to 60 s; pinggy: its URL, up to 30 s). Dev
+Space Go then sends an MCP `initialize` request to the public `/mcp` URL, as
+ChatGPT will, retrying with backoff for up to 90 s. If the system resolver cannot
+resolve the brand-new host name (Windows caches a "not found" answer from a
+lookup made a moment too early), the check resolves it through public DNS
+(1.1.1.1, 8.8.8.8). A connected tunnel is never stopped because this check is
+slow: after 90 s it is announced as connected but not yet verified, and the check
+keeps running in the background. Only a tunnel that never connects is stopped,
+and then the next provider is tried (cloudflared twice, then pinggy).
+
+`devspace serve --no-tunnel` (or `DEVSPACE_TUNNEL=off`, or `"tunnel": "off"`)
+runs the server locally only, for example to test it at
+`http://127.0.0.1:7676/mcp`.
 
 Use **`/mcp`** with the default Cloudflare Quick Tunnel. Quick Tunnels
 [do not support SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
@@ -215,19 +233,14 @@ available locally or through a provider that supports SSE.
 If the tunnel process exits later (network loss, sleep/hibernation, a crash of
 `cloudflared`), Dev Space Go restarts it automatically with exponential backoff
 and jitter (5 s doubling up to 5 min). A restarted Quick Tunnel gets a **new
-URL**, announced in a new TUNNEL ACTIVE banner. If neither `cloudflared` nor
-`ssh` is installed, the server simply stays local and does not retry.
+URL**, announced in a new banner; edit the ChatGPT connector to use it. If
+neither `cloudflared` nor `ssh` is installed, the server stays local and does
+not retry.
 
-If the public connection fails, check `http://127.0.0.1:7676/healthz` locally
-(adjust the configured host/port) and keep the tunnel log visible. The local
-server remains usable if tunnel startup fails. A tunnel process that exits is
-reported explicitly; its old URL is no longer active. Restarting a Quick Tunnel
-changes the public hostname, so update the MCP client's URL as well.
-
-The readiness check needs outbound HTTPS access to the generated hostname from
-the server machine. A local proxy, DNS filter, or firewall blocking that check
-can prevent the active banner even if another machine could reach the tunnel.
-Quick Tunnels are for development and have no uptime guarantee.
+pinggy runs `ssh` with `BatchMode`, so it never waits for a password, key
+passphrase or host-key answer; if it cannot connect it fails within 30 s and the
+reason is in the tunnel log. Quick Tunnels and free pinggy tunnels are for
+development and have no uptime guarantee.
 
 ---
 
