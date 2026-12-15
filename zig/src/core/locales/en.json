@@ -26,5 +26,7 @@
  "tunnel.off": "off (provider = \"off\" in devspace.toml)",
  "tunnel.ngrok_no_domain": "ngrok runs without a fixed domain: the address changes at every start. Set your free static domain in devspace.toml ([tunnel.ngrok] domain).",
  "console.tunnel_auto": "automatic: permanent Cloudflare address, ngrok, Cloudflare quick tunnel, pinggy",
- "console.tunnel_one": "only %s (provider in devspace.toml)"
+ "console.tunnel_one": "only %s (provider in devspace.toml)",
+ "tunnel.dns_delayed": "Cloudflare is delaying addresses (a known problem on their side): waiting in the background, trying the others too",
+ "tunnel.delayed_ready": "The Cloudflare address works now."
 }

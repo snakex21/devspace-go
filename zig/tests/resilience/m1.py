@@ -453,7 +453,7 @@ SECRET = "resiliencesecret0123456789"
 
 
 def tunnel_server(exe, work, name, port, toml="", env=None, programs=("ngrok", "cloudflared", "ssh"), start=True):
-    """A server whose tools\ folder holds fake tunnel programs only, so the
+    r"""A server whose tools\ folder holds fake tunnel programs only, so the
     chain can never reach a real one (ssh.exe is on PATH in Windows)."""
     bindir = os.path.dirname(exe)
     fakes = {"ngrok": "fake-ngrok.exe", "cloudflared": "fake-cloudflared.exe", "ssh": "fake-cloudflared.exe"}
@@ -477,6 +477,15 @@ def tunnel_server(exe, work, name, port, toml="", env=None, programs=("ngrok", "
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     return s.start() if start else s
+
+
+def tunnel_programs(pid):
+    """Tunnel programs (fake ngrok/cloudflared/ssh) under pid, without the
+    console hosts Windows adds for console programs."""
+    kids = children(pid)
+    out = ps("Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }")
+    return [int(l.split()[0]) for l in out.splitlines()
+            if int(l.split()[0]) in kids and l.split()[1].lower() in ("ngrok.exe", "cloudflared.exe", "ssh.exe")]
 
 
 def wait_for(s, text, secs):
@@ -551,13 +560,18 @@ def t_tunnel(exe, work, port):
     finally:
         s.kill()
 
-    # The new name never appears in DNS: the attempt fails, the next one runs.
+    # The new name is not in DNS: it waits in the background (cloudflared#1835),
+    # the chain goes on, no box for an address that does not work.
     s = tunnel_server(exe, work, "tun-dns", port, "", env={"DEVSPACE_TEST_PROBE": "dns", "DEVSPACE_TEST_READY_MS": "2000"}, programs=("cloudflared",))
     try:
-        ok = wait_for(s, "did not start working within 2 s", 20)
-        check("N3 address not in DNS: attempt fails with the reason, no box", ok and "TUNNEL ACTIVE" not in s.output(), last_lines(s, 2))
+        ok = wait_for(s, "Cloudflare is delaying addresses", 20) and wait_for(s, "No tunnel works right now", 20)
+        waiting = tunnel_programs(s.proc.pid)
+        check("N3 address not in DNS: waits in the background, chain goes on, no box",
+              ok and "TUNNEL ACTIVE" not in s.output() and len(waiting) == 2, last_lines(s, 2))
     finally:
         s.kill()
+    time.sleep(1)
+    check("R0.3 tunnels waiting in the background die with DevSpace", waiting and not alive(waiting))
 
     # The check fails for another reason: warn, keep the tunnel, show the box.
     s = tunnel_server(exe, work, "tun-check", port, "", env={"DEVSPACE_TEST_PROBE": "fail", "DEVSPACE_TEST_READY_MS": "1500"}, programs=("cloudflared",))
@@ -603,6 +617,47 @@ def t_tunnel(exe, work, port):
         ok = wait_for(s, "The tunnel stopped. Restarting in", 15)
         again = ok and wait_for_count(s, "TUNNEL ACTIVE", 2, 20)
         check("N6 tunnel exits: 'stopped, restarting in Ns', then online again", again, last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # Cloudflare incident (cloudflared#1835): the name reaches DNS minutes
+    # late. The quick tunnels wait in the background; pinggy fails; the late
+    # Cloudflare address wins once it works, the other waiting one stops.
+    late = {"DEVSPACE_TEST_PROBE": "late", "DEVSPACE_TEST_READY_MS": "1500", "DEVSPACE_TEST_LATE_MS": "7000",
+            "DEVSPACE_TEST_PENDING_POLL_MS": "500"}
+    s = tunnel_server(exe, work, "tun-late", port, "", env=dict(late, FAKE_SSH_MODE="refused"), programs=("cloudflared", "ssh"))
+    try:
+        said = wait_for(s, "Cloudflare is delaying addresses", 15)
+        won = wait_for(s, "The Cloudflare address works now.", 25) and wait_for(s, "TUNNEL ACTIVE", 5)
+        out = s.output()
+        time.sleep(1)
+        cf = tunnel_programs(s.proc.pid)
+        check("N8 late DNS: one 'Cloudflare is delaying addresses' line, other providers tried, late address wins",
+              said and won and out.count("Cloudflare is delaying addresses") == 1 and "pinggy server closed" in out, last_lines(s, 3))
+        check("N8 late DNS: the other waiting tunnel is stopped (one tunnel program left)", len(cf) == 1, f"{len(cf)} children")
+    finally:
+        s.kill()
+
+    # Another provider works first: it wins, the waiting quick tunnels stop.
+    s = tunnel_server(exe, work, "tun-late2", port, "", env=dict(late, DEVSPACE_TEST_LATE_MS="600000"), programs=("cloudflared", "ssh"))
+    try:
+        won = wait_for(s, "pinggy.link/mcp/" + SECRET, 20)
+        time.sleep(1)
+        kids = tunnel_programs(s.proc.pid)
+        check("N8 late DNS: pinggy answers first and wins; the waiting quick tunnels are stopped",
+              won and len(kids) == 1 and "Cloudflare address works now" not in s.output(), f"{len(kids)} children; " + last_lines(s, 2))
+    finally:
+        s.kill()
+
+    # Nothing else works and the name never comes: give up after the wait.
+    s = tunnel_server(exe, work, "tun-late3", port, "",
+                      env=dict(late, DEVSPACE_TEST_LATE_MS="600000", DEVSPACE_TEST_PENDING_MAX_MS="4000", FAKE_SSH_MODE="refused"),
+                      programs=("cloudflared", "ssh"))
+    try:
+        time.sleep(14)
+        log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
+        check("N8 late DNS: a name that never comes is dropped after the wait, server keeps working",
+              "still not in DNS after the wait" in log and s.ping_ms() < 1000, last_lines(s, 2))
     finally:
         s.kill()
 

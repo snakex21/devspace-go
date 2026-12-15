@@ -22,10 +22,22 @@ const probe = @import("tunnel_probe.zig");
 const ngrok = @import("tunnel_ngrok.zig");
 const builtin = @import("builtin");
 
-/// Debug builds only (tests): DEVSPACE_TEST_PROBE=ok|dns|fail replaces the
-/// network check, DEVSPACE_TEST_READY_MS shortens its timeout.
-const TestProbe = enum { none, ok, dns, fail };
+/// Debug builds only (tests): DEVSPACE_TEST_PROBE=ok|dns|fail|late replaces
+/// the network check (late: "not in DNS" until DEVSPACE_TEST_LATE_MS after
+/// the tunnel connected, then ok); DEVSPACE_TEST_READY_MS,
+/// DEVSPACE_TEST_PENDING_MAX_MS and DEVSPACE_TEST_PENDING_POLL_MS shorten
+/// the waits.
+const TestProbe = enum { none, ok, dns, fail, late };
 var test_probe: TestProbe = .none;
+var test_late_ms: u64 = 0;
+
+fn envU64(name: []const u8, into: *u64) void {
+    var buf: [32]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&buf);
+    if (std.process.getEnvVarOwned(fba.allocator(), name)) |v| {
+        into.* = std.fmt.parseInt(u64, v, 10) catch into.*;
+    } else |_| {}
+}
 
 fn readTestHooks() void {
     if (builtin.mode != .Debug) return;
@@ -34,10 +46,10 @@ fn readTestHooks() void {
     if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_PROBE")) |v| {
         test_probe = std.meta.stringToEnum(TestProbe, v) orelse .none;
     } else |_| {}
-    fba.reset();
-    if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_READY_MS")) |v| {
-        ready_timeout_ms = std.fmt.parseInt(u64, v, 10) catch ready_timeout_ms;
-    } else |_| {}
+    envU64("DEVSPACE_TEST_READY_MS", &ready_timeout_ms);
+    envU64("DEVSPACE_TEST_LATE_MS", &test_late_ms);
+    envU64("DEVSPACE_TEST_PENDING_MAX_MS", &pending_max_ms);
+    envU64("DEVSPACE_TEST_PENDING_POLL_MS", &pending_poll_ms);
 }
 
 pub const Mode = enum { auto, ngrok, cloudflare, quick, pinggy };
@@ -73,6 +85,11 @@ pub const EventKind = enum {
     all_failed,
     local_only,
     named_invalid,
+    /// A quick tunnel is connected but Cloudflare has not published its
+    /// name yet: it waits in the background, the chain goes on.
+    dns_delayed,
+    /// A tunnel that waited in the background started to work.
+    delayed_ready,
     stopped,
 };
 
@@ -111,6 +128,13 @@ const cloudflared_connect_ms = 60_000;
 const pinggy_connect_ms = 30_000;
 const ngrok_connect_ms = 30_000;
 pub var ready_timeout_ms: u64 = 90_000;
+/// Cloudflare incident (cloudflared#1835): a quick tunnel registers but its
+/// name reaches DNS 4.5-22 minutes later. Such a tunnel is kept in the
+/// background this long while the chain tries the others; whichever answers
+/// first wins.
+pub var pending_max_ms: u64 = 25 * 60_000;
+pub var pending_poll_ms: u64 = 10_000;
+const max_pending = 2;
 const ring_bytes = 256 * 1024;
 const tail_lines = 12;
 
@@ -131,6 +155,17 @@ pub const Supervisor = struct {
     bundle: ?std.crypto.Certificate.Bundle = null,
     last_url_buf: [256]u8 = undefined,
     last_url_len: usize = 0,
+    /// Quick tunnels waiting for Cloudflare's DNS (see pending_max_ms).
+    /// Changed only by the supervisor thread, under `mutex` (stop reads it).
+    pendings: [max_pending]?*Pending = .{null} ** max_pending,
+    winner: ?*Pending = null,
+    last_poll_ms: i64 = 0,
+    delay_said: bool = false,
+
+    const Pending = struct {
+        arena: std.heap.ArenaAllocator,
+        run: Running,
+    };
 
     pub fn start(gpa: std.mem.Allocator, opts: Options) !*Supervisor {
         readTestHooks();
@@ -156,6 +191,8 @@ pub const Supervisor = struct {
         s.stopping.store(true, .release);
         s.mutex.lock();
         if (s.job) |j| j.cancel();
+        for (s.pendings) |pp| if (pp) |p| p.run.job.cancel();
+        if (s.winner) |w| w.run.job.cancel();
         s.mutex.unlock();
         if (WaitForSingleObject(s.done_event, 3000) != 0) {
             log.detail("tunnel: supervisor still busy (a check in flight); leaving it to the process exit", .{});
@@ -211,8 +248,11 @@ pub const Supervisor = struct {
             attempt += 1;
             s.emit(.{ .kind = if (result == .exited) .exited else .all_failed, .delay_ms = delay });
             log.detail("restarting tunnel in {d} ms (attempt {d})", .{ delay, attempt });
-            s.sleepUnlessStopping(delay);
+            s.waitPolling(delay);
         }
+        s.dropAllPending();
+        if (s.winner) |w| s.freePending(w);
+        s.winner = null;
         s.emit(.{ .kind = .stopped });
     }
 
@@ -250,38 +290,196 @@ pub const Supervisor = struct {
     }
 
     fn round(s: *Supervisor, a: std.mem.Allocator) RoundResult {
+        if (s.winner != null) return s.serveWinner();
         const chain = s.providers(a);
-        var installed = false;
-        for (chain, 0..) |p, i| {
+        var installed = s.pendingCount() > 0;
+        outer: for (chain, 0..) |p, i| {
+            if (p.kind == .quick and s.pendingCount() >= max_pending) {
+                log.detail("cloudflared: {d} quick tunnels already wait for DNS; not starting another", .{max_pending});
+                installed = true;
+                continue;
+            }
             var n: u8 = 1;
             while (n <= p.attempts) : (n += 1) {
                 if (s.stopped()) return .all_failed;
+                if (s.winner != null) break :outer;
                 s.emit(.{ .kind = .starting, .provider = p.kind, .label = p.label, .attempt = n, .attempts = p.attempts });
                 var why: Why = .{};
                 if (s.startProvider(a, p.kind, &why)) |r| {
                     installed = true;
                     var run_state = r;
-                    defer s.finishJob(run_state.job);
+                    var keep = false;
+                    defer if (!keep) s.finishJob(run_state.job);
                     if (s.announce(a, &run_state, p, &why)) {
+                        // Another tunnel works: the waiting ones are not needed.
+                        s.dropAllPending();
                         const started = std.time.milliTimestamp();
                         s.watch(a, &run_state);
                         if (s.stopped()) return .all_failed;
                         log.detail("tunnel exited; public URL is no longer active; server remains available locally", .{});
                         return .{ .exited = @intCast(@max(0, std.time.milliTimestamp() - started)) };
                     }
+                    if (why.kind == .not_in_dns and p.kind == .quick and s.pendingCount() < max_pending) {
+                        if (s.park(&run_state)) {
+                            keep = true;
+                            if (!s.delay_said) {
+                                s.delay_said = true;
+                                s.emit(.{ .kind = .dns_delayed, .provider = p.kind, .label = p.label });
+                            }
+                            log.detail("{s} waits in the background for Cloudflare's DNS (up to {d} min)", .{ run_state.url, pending_max_ms / 60_000 });
+                            continue;
+                        }
+                    }
                 } else |_| {
                     if (why.kind != .missing) installed = true;
                 }
                 if (s.stopped()) return .all_failed;
+                if (why.kind == .preempted) break :outer;
                 const reason = s.reasonText(a, p.kind, &why);
                 log.detail("{s} attempt {d} failed: {s}", .{ p.kind.name(), n, why.detail() });
                 s.emit(.{ .kind = .attempt_failed, .provider = p.kind, .label = p.label, .attempt = n, .attempts = p.attempts, .reason = reason });
                 if (why.kind == .missing) break;
             }
-            if (i + 1 < chain.len) s.emit(.{ .kind = .switching, .provider = chain[i + 1].kind, .label = chain[i + 1].label });
+            if (i + 1 < chain.len and s.winner == null) s.emit(.{ .kind = .switching, .provider = chain[i + 1].kind, .label = chain[i + 1].label });
         }
+        if (s.winner != null) return s.serveWinner();
         if (!installed) return .no_program;
         return .all_failed;
+    }
+
+    // ------------------------------------------------------------ waiting for DNS
+
+    fn pendingCount(s: *Supervisor) usize {
+        var n: usize = 0;
+        for (s.pendings) |p| if (p != null) {
+            n += 1;
+        };
+        return n;
+    }
+
+    /// Moves a connected quick tunnel to the background list; its memory
+    /// moves to its own arena (the round's arena ends with the round).
+    fn park(s: *Supervisor, r: *Running) bool {
+        const p = s.gpa.create(Pending) catch return false;
+        p.* = .{ .arena = .init(std.heap.page_allocator), .run = r.* };
+        const pa = p.arena.allocator();
+        p.run.url = pa.dupe(u8, r.url) catch {
+            p.arena.deinit();
+            s.gpa.destroy(p);
+            return false;
+        };
+        p.run.pending = .empty;
+        p.run.tail = .empty;
+        p.run.api_addr = null;
+        p.run.mask = "";
+        s.mutex.lock();
+        defer s.mutex.unlock();
+        for (&s.pendings) |*slot| if (slot.* == null) {
+            slot.* = p;
+            if (s.job == r.job) s.job = null;
+            return true;
+        };
+        p.arena.deinit();
+        s.gpa.destroy(p);
+        return false;
+    }
+
+    fn freePending(s: *Supervisor, p: *Pending) void {
+        const r = p.run.job.finish(.cancelled) catch null;
+        if (r) |res| s.gpa.free(res.output);
+        p.arena.deinit();
+        s.gpa.destroy(p);
+    }
+
+    fn dropAllPending(s: *Supervisor) void {
+        for (&s.pendings) |*slot| if (slot.*) |p| {
+            s.mutex.lock();
+            slot.* = null;
+            s.mutex.unlock();
+            log.detail("{s}: stopped (no longer needed)", .{p.run.url});
+            s.freePending(p);
+        };
+    }
+
+    /// Checks the waiting tunnels (every pending_poll_ms). True when one
+    /// works: it becomes `winner` and whatever runs now gives way.
+    fn pollPending(s: *Supervisor) bool {
+        if (s.winner != null) return true;
+        if (s.pendingCount() == 0) return false;
+        const now = std.time.milliTimestamp();
+        if (now - s.last_poll_ms < @as(i64, @intCast(pending_poll_ms))) return false;
+        s.last_poll_ms = now;
+        for (&s.pendings) |*slot| if (slot.*) |p| {
+            const pa = p.arena.allocator();
+            const exited = p.run.job.waitExit(0, null) != .timed_out;
+            s.pump(pa, &p.run) catch {};
+            const age: u64 = @intCast(@max(0, now - p.run.born_ms));
+            if (exited or age > pending_max_ms) {
+                log.detail("{s}: {s}; no longer waiting for it", .{ p.run.url, if (exited) "cloudflared exited" else "still not in DNS after the wait" });
+                s.mutex.lock();
+                slot.* = null;
+                s.mutex.unlock();
+                s.freePending(p);
+                continue;
+            }
+            var pr = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer pr.deinit();
+            var d: probe.Diag = .{};
+            if (s.checkOnce(pr.allocator(), &p.run, &d)) {
+                log.detail("{s} works now, {d} s after it connected", .{ p.run.url, age / 1000 });
+                s.mutex.lock();
+                slot.* = null;
+                s.winner = p;
+                s.mutex.unlock();
+                return true;
+            }
+        };
+        return false;
+    }
+
+    /// Sleeps `ms` (or until stop), checking the waiting tunnels.
+    fn waitPolling(s: *Supervisor, ms: u64) void {
+        var left = ms;
+        while (left > 0 and !s.stopped()) {
+            if (s.pollPending()) return;
+            const step: u64 = @min(left, 200);
+            std.Thread.sleep(step * std.time.ns_per_ms);
+            left -= step;
+        }
+    }
+
+    /// A tunnel that waited in the background works: stop the others, show
+    /// its address, keep it until it exits.
+    fn serveWinner(s: *Supervisor) RoundResult {
+        const w = s.winner.?;
+        s.dropAllPending();
+        s.emit(.{ .kind = .delayed_ready, .provider = w.run.kind, .url = w.run.url });
+        s.activate(&w.run);
+        const started = std.time.milliTimestamp();
+        s.watch(w.arena.allocator(), &w.run);
+        s.mutex.lock();
+        s.winner = null;
+        s.mutex.unlock();
+        s.freePending(w);
+        if (s.stopped()) return .all_failed;
+        return .{ .exited = @intCast(@max(0, std.time.milliTimestamp() - started)) };
+    }
+
+    /// One end-to-end check (or the test stand-in).
+    fn checkOnce(s: *Supervisor, a: std.mem.Allocator, r: *const Running, d: *probe.Diag) bool {
+        switch (test_probe) {
+            .ok => return true,
+            .dns => d.set(.not_in_dns, "lookup: no such host (test)", .{}) catch {},
+            .fail => d.set(.other, "POST /mcp: HTTP 502 (test)", .{}) catch {},
+            .late => {
+                if (std.mem.indexOf(u8, r.url, ".trycloudflare.com") == null) return true;
+                const age: u64 = @intCast(@max(0, std.time.milliTimestamp() - r.born_ms));
+                if (age >= test_late_ms) return true;
+                d.set(.not_in_dns, "lookup: no such host (test, late)", .{}) catch {};
+            },
+            .none => return if (probe.probeOnce(a, s.certs(), r.url, s.opts.public_path, d)) |_| true else |_| false,
+        }
+        return false;
     }
 
     // ------------------------------------------------------------ one program
@@ -301,6 +499,8 @@ pub const Supervisor = struct {
         conns: u32 = 0,
         watching: bool = false,
         down: bool = false,
+        /// When the program reported the tunnel connected.
+        born_ms: i64 = 0,
     };
 
     fn finishJob(s: *Supervisor, job: *proc.Job) void {
@@ -386,7 +586,11 @@ pub const Supervisor = struct {
                 why.exit_code = job.exitCode();
                 return why.fail(.exited, "exited (code {d})", .{job.exitCode() orelse 0});
             }
-            if (ready) return r;
+            if (ready) {
+                r.born_ms = std.time.milliTimestamp();
+                return r;
+            }
+            if (s.pollPending()) return why.fail(.preempted, "a waiting tunnel works now", .{});
             if (timer.read() / std.time.ns_per_ms > timeout_ms) {
                 why.tail = r.tail.items;
                 why.seconds = @intCast(timeout_ms / 1000);
@@ -460,7 +664,6 @@ pub const Supervisor = struct {
     fn announce(s: *Supervisor, a: std.mem.Allocator, r: *Running, p: Provider, why: *Why) bool {
         s.emit(.{ .kind = .connected, .provider = p.kind, .url = r.url, .permanent = r.permanent });
         s.emit(.{ .kind = .waiting, .provider = p.kind, .url = r.url, .total_s = @intCast(ready_timeout_ms / 1000) });
-        const bundle = if (test_probe == .none) s.certs() else std.crypto.Certificate.Bundle{};
         var d: probe.Diag = .{};
         var ok = false;
         var exited = false;
@@ -470,17 +673,13 @@ pub const Supervisor = struct {
             var pa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
             defer pa.deinit();
             d = .{};
-            switch (test_probe) {
-                .ok => {
-                    ok = true;
-                    break;
-                },
-                .dns => d.set(.not_in_dns, "lookup: no such host (test)", .{}) catch {},
-                .fail => d.set(.other, "POST /mcp: HTTP 502 (test)", .{}) catch {},
-                .none => if (probe.probeOnce(pa.allocator(), bundle, r.url, s.opts.public_path, &d)) |_| {
-                    ok = true;
-                    break;
-                } else |_| {},
+            if (s.checkOnce(pa.allocator(), r, &d)) {
+                ok = true;
+                break;
+            }
+            if (s.pollPending()) {
+                why.note(.preempted, "a waiting tunnel works now", .{});
+                return false;
             }
             if (r.job.waitExit(0, null) != .timed_out) {
                 exited = true;
@@ -511,13 +710,22 @@ pub const Supervisor = struct {
             log.detail("check through {s}/mcp did not pass (the tunnel stays up): {s}", .{ r.url, d.message() });
             s.emit(.{ .kind = .check_failed, .provider = p.kind, .url = r.url });
         }
+        s.activate(r);
+        return true;
+    }
+
+    /// Shows the address (Go StatusActive).
+    fn activate(s: *Supervisor, r: *Running) void {
         const changed = s.last_url_len > 0 and !std.mem.eql(u8, s.last_url_buf[0..s.last_url_len], r.url);
         const n = @min(r.url.len, s.last_url_buf.len);
         @memcpy(s.last_url_buf[0..n], r.url[0..n]);
         s.last_url_len = n;
         r.watching = true;
-        s.emit(.{ .kind = .active, .provider = p.kind, .url = r.url, .changed = changed, .permanent = r.permanent });
-        return true;
+        s.delay_said = false;
+        s.mutex.lock();
+        s.job = r.job;
+        s.mutex.unlock();
+        s.emit(.{ .kind = .active, .provider = r.kind, .url = r.url, .changed = changed, .permanent = r.permanent });
     }
 
     /// Keeps the running tunnel until its program exits or DevSpace stops.
@@ -550,6 +758,7 @@ pub const Supervisor = struct {
             .named_check => return i18n.t(a, "tunnel.reason.named_check", &.{s.opts.origin}),
             .no_url => return i18n.t(a, "tunnel.reason.no_url", &.{secs}),
             .no_connection => return i18n.t(a, "tunnel.reason.no_connection", &.{secs}),
+            .preempted => return "",
             .exited => {},
         }
         if (classifyOutput(a, kind, why.tail)) |key| return i18n.get(key);
@@ -564,7 +773,7 @@ pub const Supervisor = struct {
 
 /// Why an attempt failed (Go tunnelStartError plus the sentinel errors).
 const Why = struct {
-    kind: enum { missing, exited, no_url, no_connection, not_in_dns, named_check } = .exited,
+    kind: enum { missing, exited, no_url, no_connection, not_in_dns, named_check, preempted } = .exited,
     tail: []const []const u8 = &.{},
     exit_code: ?u32 = null,
     seconds: u32 = 0,
@@ -718,6 +927,8 @@ pub fn describe(a: std.mem.Allocator, ev: Event) []const u8 {
         .all_failed => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.all_failed", &.{delay})}) catch "",
         .local_only => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.local_only")}) catch "",
         .named_invalid => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.named_invalid", &.{ev.reason})}) catch "",
+        .dns_delayed => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.dns_delayed")}) catch "",
+        .delayed_ready => i18n.get("tunnel.delayed_ready"),
         .active, .stopped => "",
     };
 }
