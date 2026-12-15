@@ -19,6 +19,10 @@ under GPL-3.0-or-later). Copied on 2026-12-15 from
 | `overflow.zig` | `src/gui/overflow.zig` | none |
 | `ferrumscope-gui.manifest` | `src/gui/ferrumscope-gui.manifest` | none (to be renamed for DevSpace) |
 
+`src/gui/devspace-gui.manifest` is a renamed copy of `ferrumscope-gui.manifest`
+(identity, description and comments changed). The rest of `src/gui/` is DevSpace's own
+code that uses the files above.
+
 The license of DevSpace (Zig) is not decided yet. If FerrumScope is released
 under the GPL, these files carry that license, and DevSpace must either be
 released under a compatible license or replace them.

@@ -467,6 +467,74 @@ pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key
     try std.fs.cwd().rename(tmp, path);
 }
 
+/// One edit for `setValues`: a new value, or null to remove the key.
+pub const Change = struct {
+    table: []const u8,
+    key: []const u8,
+    value: ?toml.Value,
+};
+
+/// Applies several edits in one write (the settings view's Save), keeping
+/// comments, layout and unknown keys. Re-reads the file first, and checks
+/// the result parses as a valid config before replacing the file; on a
+/// problem nothing is written and `prob` says why.
+pub fn setValues(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8, changes: []const Change, prob: *Problem) !void {
+    {
+        const w = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, path);
+        defer gpa.free(w);
+        const attrs = GetFileAttributesW(w.ptr);
+        if (attrs != 0xFFFFFFFF and attrs & 1 != 0) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
+    }
+    const text = std.fs.cwd().readFileAlloc(gpa, path, 1 << 20) catch |e| switch (e) {
+        error.FileNotFound => try gpa.dupe(u8, ""),
+        else => return e,
+    };
+    defer gpa.free(text);
+    var diag: toml.Diagnostic = .{};
+    var doc = toml.Document.parseDiag(gpa, text, &diag) catch |e| switch (e) {
+        error.InvalidToml => return prob.set(diag.line, "{s} (fix the file first)", .{diag.message}),
+        else => return e,
+    };
+    defer doc.deinit();
+    for (changes) |c| {
+        if (c.value) |v| try doc.set(c.table, c.key, v, null) else _ = try doc.remove(c.table, c.key);
+    }
+    var check = try parse(gpa, doc.render(), path, base_dir, prob);
+    check.deinit();
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const tmp = try std.fmt.allocPrint(arena.allocator(), "{s}.tmp", .{path});
+    errdefer std.fs.cwd().deleteFile(tmp) catch {};
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render() });
+    try std.fs.cwd().rename(tmp, path);
+}
+
+test "setValues writes several keys at once and refuses invalid ones" {
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "devspace.toml", .data = "# keep me\n[server]\nport = 7676 # mine\nfuture_key = 1\n" });
+    const path = try tmp.dir.realpathAlloc(gpa, "devspace.toml");
+    defer gpa.free(path);
+    const dir = std.fs.path.dirname(path).?;
+    var prob: Problem = .{};
+    try setValues(gpa, path, dir, &.{
+        .{ .table = "server", .key = "port", .value = .{ .integer = 7700 } },
+        .{ .table = "workspaces", .key = "roots", .value = .{ .array = &.{.{ .string = "C:\\A" }} } },
+        .{ .table = "gui", .key = "theme", .value = .{ .string = "dark" } },
+    }, &prob);
+    const text = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
+    defer gpa.free(text);
+    try std.testing.expect(std.mem.indexOf(u8, text, "# keep me") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "port = 7700 # mine") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "future_key = 1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "theme = ") != null);
+    try std.testing.expectError(error.InvalidConfig, setValues(gpa, path, dir, &.{.{ .table = "server", .key = "port", .value = .{ .integer = 0 } }}, &prob));
+    const after = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
+    defer gpa.free(after);
+    try std.testing.expectEqualStrings(text, after);
+}
+
 test "template parses back to the defaults" {
     const gpa = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(gpa);

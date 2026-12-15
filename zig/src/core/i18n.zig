@@ -61,6 +61,17 @@ pub fn init(lang0: []const u8) void {
     }
 }
 
+/// Codes of every language with a translation file, sorted.
+pub fn languages(buf: [][]const u8) []const []const u8 {
+    var n: usize = 0;
+    for (go_locales.files) |f| {
+        if (n == buf.len) break;
+        buf[n] = f[0];
+        n += 1;
+    }
+    return buf[0..n];
+}
+
 pub fn activeLang() []const u8 {
     return current_lang;
 }

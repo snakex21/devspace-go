@@ -1,0 +1,1297 @@
+//! The "Ustawienia" view, inside the main window (the tab next to
+//! "Przegląd"): local address, folders and access, language, theme and
+//! activity lines, the tunnel and the secret path.
+//!
+//! The form edits devspace.toml in place (config.setValues: comments, layout
+//! and unknown keys stay; only changed keys are written; the result must
+//! parse as a valid config or nothing is written). Field problems are shown
+//! under the field. Language, theme and activity lines apply at once; the
+//! rest says when a restart is needed and offers it. Edits made to the file
+//! by hand show up here automatically (polled), unless the form has unsaved
+//! changes, in which case the footer says so.
+//!
+//! The permanent Cloudflare address lives in cloudflare-tunnel.json next to
+//! devspace.toml (as in Go); Save writes or removes that file.
+
+const std = @import("std");
+const core = @import("devspace_core");
+const wx = @import("wx.zig");
+const w = wx.w;
+const gdi = @import("ferrumscope/gdi.zig");
+const theme = @import("ferrumscope/theme.zig");
+const skin = @import("ferrumscope/skin.zig");
+const main = @import("main.zig");
+
+const config = core.config;
+const toml = core.toml;
+const i18n = core.i18n;
+const Mode = core.access.Mode;
+const Provider = config.TunnelProvider;
+const L = wx.L;
+const pal = theme.pal;
+const gpa = std.heap.page_allocator;
+
+pub const page_class = L("DevSpaceSettingsPage");
+const content_class = L("DevSpaceSettingsContent");
+const named_file = "cloudflare-tunnel.json";
+
+const C = enum(u16) {
+    host = 200,
+    port,
+    roots,
+    roots_add,
+    roots_remove,
+    roots_default,
+    mode_full,
+    mode_roots,
+    mode_off,
+    extra,
+    extra_add,
+    extra_remove,
+    lang,
+    theme_system,
+    theme_light,
+    theme_dark,
+    act_short,
+    act_off,
+    provider,
+    ngrok_domain,
+    ngrok_path,
+    ngrok_browse,
+    cf_host,
+    cf_token,
+    cf_copy,
+    cf_remove,
+    secret,
+    secret_copy,
+    secret_off,
+    secret_new,
+    save,
+    revert,
+    restart,
+};
+const n_c = @typeInfo(C).@"enum".fields.len;
+var ctls: [n_c]?w.HWND = @splat(null);
+
+fn hc(c: C) ?w.HWND {
+    return ctls[@intFromEnum(c) - 200];
+}
+
+const Field = enum { host, port, roots, extra, ngrok_domain, ngrok_path, cf_host, cf_token, secret };
+const n_fields = @typeInfo(Field).@"enum".fields.len;
+
+const Buf = struct {
+    b: [600]u8 = undefined,
+    n: usize = 0,
+    fn set(x: *Buf, s: []const u8) void {
+        const n = @min(s.len, x.b.len);
+        @memcpy(x.b[0..n], s[0..n]);
+        x.n = n;
+    }
+    fn get(x: *const Buf) []const u8 {
+        return x.b[0..x.n];
+    }
+};
+
+var errs: [n_fields]Buf = @splat(.{});
+var file_problem: Buf = .{};
+
+// ------------------------------------------------------------------ form state
+
+const Form = struct {
+    roots: std.ArrayList([]const u8) = .empty,
+    extra: std.ArrayList([]const u8) = .empty,
+    mode: Mode = .full,
+    provider: Provider = .auto,
+    theme: theme.Mode = .system,
+    activity_on: bool = true,
+    lang: Buf = .{},
+    secret: Buf = .{},
+};
+var form: Form = .{};
+/// Values as loaded (for writing only what changed).
+var snap_arena = std.heap.ArenaAllocator.init(gpa);
+var snapshot: [n_keys]toml.Value = undefined;
+var dirty = false;
+var loading = false;
+
+const Status = enum { none, unsaved, saved, file_changed, reloaded, failed };
+var status: Status = .none;
+var status_text: Buf = .{};
+
+var page: ?w.HWND = null;
+var content: ?w.HWND = null;
+var scroll: i32 = 0;
+var content_h: i32 = 0;
+
+const Stamp = struct { a: i128 = 0, b: u64 = 0, c: i128 = 0, d: u64 = 0 };
+var last_stamp: Stamp = .{};
+
+// ------------------------------------------------------------------ keys
+
+const Key = struct { table: []const u8, key: []const u8 };
+const keys = [_]Key{
+    .{ .table = "server", .key = "host" },
+    .{ .table = "server", .key = "port" },
+    .{ .table = "server", .key = "secret_path" },
+    .{ .table = "server", .key = "lang" },
+    .{ .table = "workspaces", .key = "roots" },
+    .{ .table = "access", .key = "mode" },
+    .{ .table = "access", .key = "read_write" },
+    .{ .table = "tunnel", .key = "provider" },
+    .{ .table = "tunnel.ngrok", .key = "domain" },
+    .{ .table = "tunnel.ngrok", .key = "path" },
+    .{ .table = "logging", .key = "activity" },
+    .{ .table = "gui", .key = "theme" },
+};
+const n_keys = keys.len;
+
+fn valueEq(a: toml.Value, b: toml.Value) bool {
+    if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
+    return switch (a) {
+        .string => |s| std.mem.eql(u8, s, b.string),
+        .integer => |i| i == b.integer,
+        .boolean => |x| x == b.boolean,
+        .array => |xs| blk: {
+            if (xs.len != b.array.len) break :blk false;
+            for (xs, b.array) |x, y| if (!valueEq(x, y)) break :blk false;
+            break :blk true;
+        },
+    };
+}
+
+fn strings(a: std.mem.Allocator, list: []const []const u8) toml.Value {
+    const out = a.alloc(toml.Value, list.len) catch return .{ .array = &.{} };
+    for (list, out) |s, *v| v.* = .{ .string = s };
+    return .{ .array = out };
+}
+
+/// The form as toml values, in `keys` order.
+fn current(a: std.mem.Allocator) [n_keys]toml.Value {
+    const port = std.fmt.parseInt(i64, std.mem.trim(u8, editText(a, .port), " "), 10) catch 0;
+    return .{
+        .{ .string = std.mem.trim(u8, editText(a, .host), " ") },
+        .{ .integer = port },
+        .{ .string = form.secret.get() },
+        .{ .string = form.lang.get() },
+        strings(a, form.roots.items),
+        .{ .string = @tagName(form.mode) },
+        strings(a, form.extra.items),
+        .{ .string = @tagName(form.provider) },
+        .{ .string = cleanDomain(editText(a, .ngrok_domain)) },
+        .{ .string = std.mem.trim(u8, editText(a, .ngrok_path), " \"") },
+        .{ .string = if (form.activity_on) "short" else "off" },
+        .{ .string = theme.modeName(form.theme) },
+    };
+}
+
+fn cleanDomain(s: []const u8) []const u8 {
+    var d = std.mem.trim(u8, s, " /");
+    for ([_][]const u8{ "https://", "http://" }) |p| if (std.ascii.startsWithIgnoreCase(d, p)) {
+        d = d[p.len..];
+    };
+    return std.mem.trimRight(u8, d, "/");
+}
+
+// ------------------------------------------------------------------ controls
+
+fn editText(a: std.mem.Allocator, c: C) []const u8 {
+    const h = hc(c) orelse return "";
+    var b: [2048]u16 = undefined;
+    const n: usize = @intCast(@max(0, w.GetWindowTextW(h, &b, b.len)));
+    return std.unicode.utf16LeToUtf8Alloc(a, b[0..n]) catch "";
+}
+
+fn setEdit(c: C, s: []const u8) void {
+    var b: [2048]u16 = undefined;
+    if (hc(c)) |h| _ = w.SetWindowTextW(h, wx.utf16z(&b, s).ptr);
+}
+
+fn check(c: C, on: bool) void {
+    if (hc(c)) |h| _ = w.SendMessageW(h, wx.BM_SETCHECK, @intFromBool(on), 0);
+}
+
+fn make(parent: w.HWND, c: C, class: [*:0]const u16, ex: u32, style: u32) void {
+    ctls[@intFromEnum(c) - 200] = w.CreateWindowExW(ex, class, null, w.WS_CHILD | w.WS_VISIBLE | style, 0, 0, 10, 10, parent, @ptrFromInt(@intFromEnum(c)), main.app.inst, null);
+}
+
+fn button(parent: w.HWND, c: C, style: u32) void {
+    make(parent, c, L("BUTTON"), 0, w.WS_TABSTOP | style);
+}
+
+fn edit(parent: w.HWND, c: C, style: u32) void {
+    make(parent, c, L("EDIT"), w.WS_EX_CLIENTEDGE, w.WS_TABSTOP | w.ES_AUTOHSCROLL | style);
+}
+
+const LBS_NOTIFY: u32 = 0x1;
+const LBS_NOINTEGRALHEIGHT: u32 = 0x100;
+const LB_ADDSTRING: u32 = 0x180;
+const LB_RESETCONTENT: u32 = 0x184;
+const LB_SETCURSEL: u32 = 0x186;
+const LB_GETCURSEL: u32 = 0x188;
+const LB_GETITEMHEIGHT: u32 = 0x1A1;
+const CB_SETITEMHEIGHT: u32 = 0x153;
+const WM_CTLCOLORLISTBOX: u32 = 0x134;
+
+const texts = [_]struct { C, []const u8 }{
+    .{ .roots_add, "settings.add_folder" },     .{ .roots_remove, "settings.remove" },       .{ .roots_default, "settings.make_default" },
+    .{ .mode_full, "settings.mode_full" },      .{ .mode_roots, "settings.mode_roots" },     .{ .mode_off, "settings.mode_off" },
+    .{ .extra_add, "settings.add_folder" },     .{ .extra_remove, "settings.remove" },       .{ .theme_system, "settings.theme_system" },
+    .{ .theme_light, "settings.theme_light" },  .{ .theme_dark, "settings.theme_dark" },     .{ .act_short, "settings.activity_short" },
+    .{ .act_off, "settings.activity_off" },     .{ .ngrok_browse, "settings.browse" },       .{ .cf_copy, "settings.copy" },
+    .{ .cf_remove, "settings.remove" },         .{ .secret_copy, "settings.copy" },          .{ .secret_off, "settings.secret_off_btn" },
+    .{ .secret_new, "settings.secret_new" },    .{ .save, "settings.save" },                 .{ .revert, "settings.revert" },
+    .{ .restart, "window.restart" },
+};
+
+const providers = [_]struct { Provider, []const u8 }{
+    .{ .auto, "settings.provider_auto" },
+    .{ .ngrok, "settings.provider_ngrok" },
+    .{ .cloudflare, "settings.provider_cloudflare" },
+    .{ .quick, "settings.provider_quick" },
+    .{ .pinggy, "settings.provider_pinggy" },
+    .{ .off, "settings.provider_off" },
+};
+
+/// Every language by its own name.
+const native = [_]struct { []const u8, []const u8 }{
+    .{ "af", "Afrikaans" },         .{ "ar", "العربية" },      .{ "bg", "Български" },   .{ "bn", "বাংলা" },
+    .{ "ca", "Català" },            .{ "cs", "Čeština" },       .{ "da", "Dansk" },        .{ "de", "Deutsch" },
+    .{ "el", "Ελληνικά" },          .{ "en", "English" },       .{ "es", "Español" },      .{ "et", "Eesti" },
+    .{ "fa", "فارسی" },             .{ "fi", "Suomi" },         .{ "fr", "Français" },     .{ "ga", "Gaeilge" },
+    .{ "he", "עברית" },             .{ "hi", "हिन्दी" },         .{ "hr", "Hrvatski" },     .{ "hu", "Magyar" },
+    .{ "id", "Bahasa Indonesia" },  .{ "it", "Italiano" },      .{ "ja", "日本語" },        .{ "ko", "한국어" },
+    .{ "lt", "Lietuvių" },          .{ "lv", "Latviešu" },      .{ "ms", "Bahasa Melayu" }, .{ "mt", "Malti" },
+    .{ "nl", "Nederlands" },        .{ "no", "Norsk" },         .{ "pl", "Polski" },       .{ "pt", "Português" },
+    .{ "ro", "Română" },            .{ "ru", "Русский" },       .{ "sk", "Slovenčina" },   .{ "sl", "Slovenščina" },
+    .{ "sr", "Српски" },            .{ "sv", "Svenska" },       .{ "sw", "Kiswahili" },    .{ "ta", "தமிழ்" },
+    .{ "th", "ไทย" },               .{ "tr", "Türkçe" },        .{ "uk", "Українська" },   .{ "ur", "اردو" },
+    .{ "vi", "Tiếng Việt" },        .{ "zh", "中文" },           .{ "zu", "isiZulu" },
+};
+
+var lang_codes: [64][]const u8 = undefined;
+var lang_count: usize = 0;
+
+fn nativeName(code: []const u8) []const u8 {
+    for (native) |n| if (std.mem.eql(u8, n[0], code)) return n[1];
+    return code;
+}
+
+fn addItem(h: w.HWND, msg: u32, s: []const u8) void {
+    var b: [600]u16 = undefined;
+    _ = w.SendMessageW(h, msg, 0, @bitCast(@intFromPtr(wx.utf16z(&b, s).ptr)));
+}
+
+fn fillCombos() void {
+    if (hc(.provider)) |h| {
+        _ = w.SendMessageW(h, w.CB_RESETCONTENT, 0, 0);
+        for (providers) |p| addItem(h, w.CB_ADDSTRING, i18n.get(p[1]));
+        for (providers, 0..) |p, i| if (p[0] == form.provider) {
+            _ = w.SendMessageW(h, w.CB_SETCURSEL, i, 0);
+        };
+    }
+    if (hc(.lang)) |h| {
+        _ = w.SendMessageW(h, w.CB_RESETCONTENT, 0, 0);
+        addItem(h, w.CB_ADDSTRING, i18n.get("settings.lang_system"));
+        lang_count = i18n.languages(&lang_codes).len;
+        for (lang_codes[0..lang_count]) |code| addItem(h, w.CB_ADDSTRING, nativeName(code));
+        var sel: usize = 0;
+        for (lang_codes[0..lang_count], 1..) |code, i| if (std.ascii.eqlIgnoreCase(code, form.lang.get())) {
+            sel = i;
+        };
+        _ = w.SendMessageW(h, w.CB_SETCURSEL, sel, 0);
+    }
+}
+
+fn fillList(c: C, items: []const []const u8, mark_first: bool) void {
+    const h = hc(c) orelse return;
+    _ = w.SendMessageW(h, LB_RESETCONTENT, 0, 0);
+    var b: [700]u8 = undefined;
+    for (items, 0..) |s, i| {
+        const t = if (mark_first and i == 0) std.fmt.bufPrint(&b, "{s}  {s}", .{ i18n.get("settings.default_mark"), s }) catch s else s;
+        addItem(h, LB_ADDSTRING, t);
+    }
+}
+
+/// Button texts after a language change.
+pub fn retext() void {
+    var b: [128]u16 = undefined;
+    for (texts) |t| if (hc(t[0])) |h| {
+        _ = w.SetWindowTextW(h, wx.utf16z(&b, i18n.get(t[1])).ptr);
+    };
+    const was = loading;
+    loading = true;
+    fillCombos();
+    fillList(.roots, form.roots.items, true);
+    loading = was;
+    layout();
+}
+
+fn syncChecks() void {
+    check(.mode_full, form.mode == .full);
+    check(.mode_roots, form.mode == .roots);
+    check(.mode_off, form.mode == .off);
+    check(.theme_system, form.theme == .system);
+    check(.theme_light, form.theme == .light);
+    check(.theme_dark, form.theme == .dark);
+    check(.act_short, form.activity_on);
+    check(.act_off, !form.activity_on);
+}
+
+pub fn create(parent: w.HWND) ?w.HWND {
+    const inst = main.app.inst;
+    inline for (.{ .{ page_class, pageProc }, .{ content_class, contentProc } }) |c| {
+        const wc: w.WNDCLASSEXW = .{ .lpfnWndProc = c[1], .hInstance = inst, .hCursor = w.LoadCursorW(null, @ptrFromInt(w.IDC_ARROW)), .lpszClassName = c[0] };
+        _ = w.RegisterClassExW(&wc);
+    }
+    const ex_control_parent: u32 = 0x0001_0000;
+    page = w.CreateWindowExW(ex_control_parent, page_class, null, w.WS_CHILD | w.WS_CLIPCHILDREN, 0, 0, 10, 10, parent, null, inst, null);
+    const p = page orelse return null;
+    content = w.CreateWindowExW(ex_control_parent, content_class, null, w.WS_CHILD | w.WS_VISIBLE | w.WS_CLIPCHILDREN | w.WS_VSCROLL, 0, 0, 10, 10, p, null, inst, null);
+    const ct = content orelse return null;
+
+    edit(ct, .host, 0);
+    edit(ct, .port, 0x2000); // ES_NUMBER
+    make(ct, .roots, L("LISTBOX"), 0, w.WS_TABSTOP | w.WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT);
+    button(ct, .roots_add, w.BS_PUSHBUTTON);
+    button(ct, .roots_remove, w.BS_PUSHBUTTON);
+    button(ct, .roots_default, w.BS_PUSHBUTTON);
+    button(ct, .mode_full, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
+    button(ct, .mode_roots, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    button(ct, .mode_off, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    make(ct, .extra, L("LISTBOX"), 0, wx.WS_GROUP | w.WS_TABSTOP | w.WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT);
+    button(ct, .extra_add, w.BS_PUSHBUTTON);
+    button(ct, .extra_remove, w.BS_PUSHBUTTON);
+    make(ct, .lang, L("COMBOBOX"), 0, w.WS_TABSTOP | w.CBS_DROPDOWNLIST | w.WS_VSCROLL);
+    button(ct, .theme_system, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
+    button(ct, .theme_light, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    button(ct, .theme_dark, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    button(ct, .act_short, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
+    button(ct, .act_off, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    make(ct, .provider, L("COMBOBOX"), 0, wx.WS_GROUP | w.WS_TABSTOP | w.CBS_DROPDOWNLIST);
+    edit(ct, .ngrok_domain, 0);
+    edit(ct, .ngrok_path, 0);
+    button(ct, .ngrok_browse, w.BS_PUSHBUTTON);
+    edit(ct, .cf_host, 0);
+    edit(ct, .cf_token, 0);
+    button(ct, .cf_copy, w.BS_PUSHBUTTON);
+    button(ct, .cf_remove, w.BS_PUSHBUTTON);
+    edit(ct, .secret, w.ES_READONLY);
+    button(ct, .secret_copy, w.BS_PUSHBUTTON);
+    button(ct, .secret_off, w.BS_PUSHBUTTON);
+    button(ct, .secret_new, w.BS_PUSHBUTTON);
+    button(p, .save, w.BS_PUSHBUTTON);
+    button(p, .revert, w.BS_PUSHBUTTON);
+    button(p, .restart, w.BS_PUSHBUTTON);
+
+    for ([_]struct { C, skin.Edge }{
+        .{ .mode_full, .first },    .{ .mode_roots, .middle }, .{ .mode_off, .last },
+        .{ .theme_system, .first }, .{ .theme_light, .middle }, .{ .theme_dark, .last },
+        .{ .act_short, .first },    .{ .act_off, .last },
+    }) |e| skin.setEdge(hc(e[0]), e[1]);
+    skin.setRole(hc(.save), .primary);
+    skin.setRole(hc(.cf_remove), .link);
+    skin.setRole(hc(.secret_off), .link);
+    for (ctls[0 .. @intFromEnum(C.secret_new) - 200 + 1]) |h| skin.setOnCard(h);
+    if (hc(.restart)) |h| _ = w.ShowWindow(h, w.SW_HIDE);
+    retext();
+    return page;
+}
+
+pub fn setFonts() void {
+    for (ctls) |h| if (h) |hh| {
+        _ = w.SendMessageW(hh, w.WM_SETFONT, @intFromPtr(main.app.font), 0);
+        skin.setBoldFont(hh, main.app.bold);
+    };
+    const dc = wx.GetDC(content);
+    defer _ = wx.ReleaseDC(content, dc);
+    const old = wx.SelectObject(dc, main.app.font);
+    const ch = wx.textHeight(dc) + px(12);
+    _ = wx.SelectObject(dc, old);
+    for ([_]C{ .lang, .provider }) |c| if (hc(c)) |h| {
+        _ = w.SendMessageW(h, CB_SETITEMHEIGHT, @bitCast(@as(isize, -1)), ch - px(6));
+    };
+    layout();
+}
+
+fn px(v: i32) i32 {
+    return @divTrunc(v * @as(i32, @intCast(main.app.dpi)) + 48, 96);
+}
+
+// ------------------------------------------------------------------ load
+
+fn statStamp() Stamp {
+    var s: Stamp = .{};
+    if (std.fs.cwd().statFile(main.app.cfg_path)) |st| {
+        s.a = st.mtime;
+        s.b = st.size;
+    } else |_| {}
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    if (namedPath(&buf)) |p| if (std.fs.cwd().statFile(p)) |st| {
+        s.c = st.mtime;
+        s.d = st.size;
+    } else |_| {};
+    return s;
+}
+
+/// cloudflare-tunnel.json: next to devspace.toml, or in .devspace\ (Go).
+fn namedPath(buf: []u8) ?[]const u8 {
+    const a = std.fmt.bufPrint(buf, "{s}\\.devspace\\{s}", .{ main.app.base_dir, named_file }) catch return null;
+    if (std.fs.cwd().access(a, .{})) |_| return a else |_| {}
+    return std.fmt.bufPrint(buf, "{s}\\{s}", .{ main.app.base_dir, named_file }) catch null;
+}
+
+const Named = struct { hostname: []const u8 = "", token: []const u8 = "" };
+
+fn readNamed(a: std.mem.Allocator) Named {
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const p = namedPath(&buf) orelse return .{};
+    const data = std.fs.cwd().readFileAlloc(a, p, 64 * 1024) catch return .{};
+    const text = if (std.mem.startsWith(u8, data, "\xEF\xBB\xBF")) data[3..] else data;
+    return std.json.parseFromSliceLeaky(Named, a, text, .{ .ignore_unknown_fields = true }) catch .{};
+}
+
+/// Fills the form from devspace.toml (defaults for missing keys).
+pub fn load() void {
+    loading = true;
+    defer loading = false;
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    last_stamp = statStamp();
+    file_problem.n = 0;
+    for (&errs) |*e| e.n = 0;
+    const text = std.fs.cwd().readFileAlloc(a, main.app.cfg_path, 1 << 20) catch "";
+    var doc = toml.Document.parse(gpa, text) catch toml.Document.parse(gpa, "") catch return;
+    defer doc.deinit();
+    {
+        var prob: config.Problem = .{};
+        if (config.parse(gpa, text, main.app.cfg_path, main.app.base_dir, &prob)) |c0| {
+            var c = c0;
+            c.deinit();
+        } else |_| file_problem.set(i18n.t(a, "settings.file_problem", &.{prob.format(a) catch "?"}));
+    }
+    setEdit(.host, doc.getString("server", "host") orelse "127.0.0.1");
+    var pb: [8]u8 = undefined;
+    setEdit(.port, std.fmt.bufPrint(&pb, "{d}", .{doc.getInt("server", "port") orelse config.default_port}) catch "");
+    form.secret.set(std.mem.trim(u8, doc.getString("server", "secret_path") orelse "", " /"));
+    form.lang.set(doc.getString("server", "lang") orelse "auto");
+    freeList(&form.roots);
+    freeList(&form.extra);
+    if (doc.getStringArray(a, "workspaces", "roots") catch null) |list| for (list) |s| addTo(&form.roots, s);
+    if (doc.getStringArray(a, "access", "read_write") catch null) |list| for (list) |s| addTo(&form.extra, s);
+    form.mode = std.meta.stringToEnum(Mode, doc.getString("access", "mode") orelse "full") orelse .full;
+    form.provider = std.meta.stringToEnum(Provider, doc.getString("tunnel", "provider") orelse "auto") orelse .auto;
+    setEdit(.ngrok_domain, doc.getString("tunnel.ngrok", "domain") orelse "");
+    setEdit(.ngrok_path, doc.getString("tunnel.ngrok", "path") orelse "");
+    form.activity_on = !std.mem.eql(u8, doc.getString("logging", "activity") orelse "short", "off");
+    form.theme = theme.parseMode(doc.getString("gui", "theme") orelse "system");
+    const named = readNamed(a);
+    setEdit(.cf_host, named.hostname);
+    setEdit(.cf_token, named.token);
+    showSecret();
+    fillCombos();
+    fillList(.roots, form.roots.items, true);
+    fillList(.extra, form.extra.items, false);
+    syncChecks();
+
+    _ = snap_arena.reset(.free_all);
+    const sa = snap_arena.allocator();
+    const cur = current(a);
+    for (cur, 0..) |v, i| snapshot[i] = dupeValue(sa, v);
+    named_snapshot = .{ .hostname = sa.dupe(u8, named.hostname) catch "", .token = sa.dupe(u8, named.token) catch "" };
+    dirty = false;
+    layout();
+}
+
+var named_snapshot: Named = .{};
+
+fn dupeValue(a: std.mem.Allocator, v: toml.Value) toml.Value {
+    return switch (v) {
+        .string => |s| .{ .string = a.dupe(u8, s) catch "" },
+        .array => |xs| blk: {
+            const out = a.alloc(toml.Value, xs.len) catch break :blk .{ .array = &.{} };
+            for (xs, out) |x, *o| o.* = dupeValue(a, x);
+            break :blk .{ .array = out };
+        },
+        else => v,
+    };
+}
+
+fn freeList(l: *std.ArrayList([]const u8)) void {
+    for (l.items) |s| gpa.free(s);
+    l.clearRetainingCapacity();
+}
+
+fn addTo(l: *std.ArrayList([]const u8), s: []const u8) void {
+    const t = std.mem.trim(u8, s, " \t");
+    if (t.len == 0) return;
+    for (l.items) |x| if (std.ascii.eqlIgnoreCase(x, t)) return;
+    l.append(gpa, gpa.dupe(u8, t) catch return) catch {};
+}
+
+fn showSecret() void {
+    setEdit(.secret, if (form.secret.n > 0) form.secret.get() else i18n.get("settings.secret_is_off"));
+    if (hc(.secret_copy)) |h| _ = w.EnableWindow(h, @intFromBool(form.secret.n > 0));
+    if (hc(.secret_off)) |h| _ = w.EnableWindow(h, @intFromBool(form.secret.n > 0));
+}
+
+/// Applies the settings that work without a restart.
+pub fn applyLive() void {
+    if (!main.app.theme_forced) main.setThemeMode(form.theme);
+    if (!main.app.lang_forced) main.setLanguage(form.lang.get());
+    main.setActivity(form.activity_on);
+}
+
+// ------------------------------------------------------------------ restart check
+
+/// A fingerprint of everything that needs a restart to take effect.
+pub fn signature(cfg: *const config.Config) u64 {
+    var hsh = std.hash.Wyhash.init(0);
+    hsh.update(cfg.host);
+    hsh.update(std.mem.asBytes(&cfg.port));
+    hsh.update(cfg.secret_path);
+    for (cfg.roots) |r| hsh.update(r);
+    hsh.update(@tagName(cfg.access_mode));
+    hsh.update(std.mem.asBytes(&cfg.access_remote));
+    for (cfg.read_write) |r| hsh.update(r);
+    for (cfg.read_only) |r| hsh.update(r);
+    for (cfg.deny) |r| hsh.update(r);
+    hsh.update(@tagName(cfg.tunnel));
+    hsh.update(cfg.ngrok_domain);
+    hsh.update(cfg.ngrok_path);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const n = readNamed(arena.allocator());
+    hsh.update(n.hostname);
+    hsh.update(n.token);
+    return hsh.final();
+}
+
+/// Signature of the file as it is now (null if it does not load).
+pub fn fileSignature() ?u64 {
+    var prob: config.Problem = .{};
+    var c = config.load(gpa, main.app.cfg_path, main.app.base_dir, &prob) catch return null;
+    defer c.deinit();
+    return signature(&c);
+}
+
+/// Timer: the file changed on disk?
+pub fn poll() void {
+    const s = statStamp();
+    if (std.meta.eql(s, last_stamp)) return;
+    last_stamp = s;
+    if (dirty) {
+        setStatus(.file_changed);
+    } else {
+        load();
+        applyLive();
+        setStatus(.reloaded);
+    }
+    main.updateRestartNeeded();
+}
+
+// ------------------------------------------------------------------ save
+
+fn setErr(f: Field, key: []const u8, arg: ?[]const u8) void {
+    var mem: [2048]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&mem);
+    errs[@intFromEnum(f)].set(if (arg) |x| i18n.t(fba.allocator(), key, &.{x}) else i18n.get(key));
+}
+
+fn validate(a: std.mem.Allocator) bool {
+    for (&errs) |*e| e.n = 0;
+    const host = std.mem.trim(u8, editText(a, .host), " ");
+    const host_ok = std.mem.eql(u8, host, "localhost") or (if (std.net.Address.parseIp(host, 0)) |_| true else |_| false);
+    if (!host_ok) setErr(.host, "settings.err_host", null);
+    const port_s = std.mem.trim(u8, editText(a, .port), " ");
+    const port = std.fmt.parseInt(u16, port_s, 10) catch 0;
+    if (port == 0) {
+        setErr(.port, "settings.err_port", null);
+    } else if (host_ok) {
+        if (portProblem(host, port)) |key| setErr(.port, key, port_s);
+    }
+    if (form.roots.items.len == 0) setErr(.roots, "settings.err_roots_empty", null);
+    for (form.roots.items) |r| if (!isDir(r)) {
+        setErr(.roots, "settings.err_folder_missing", r);
+        break;
+    };
+    if (form.mode == .roots) for (form.extra.items) |r| if (!isDir(r)) {
+        setErr(.extra, "settings.err_folder_missing", r);
+        break;
+    };
+    const dom = cleanDomain(editText(a, .ngrok_domain));
+    if (std.mem.indexOfAny(u8, dom, " \t/\\") != null or (dom.len > 0 and std.mem.indexOfScalar(u8, dom, '.') == null)) setErr(.ngrok_domain, "settings.err_domain", null);
+    const np = std.mem.trim(u8, editText(a, .ngrok_path), " \"");
+    if (np.len > 0) {
+        const full = if (std.fs.path.isAbsolute(np)) np else std.fs.path.join(a, &.{ main.app.base_dir, np }) catch np;
+        if (std.fs.cwd().access(full, .{})) |_| {} else |_| setErr(.ngrok_path, "settings.err_file_missing", np);
+    }
+    const ch = cleanDomain(editText(a, .cf_host));
+    const tok = tokenOf(editText(a, .cf_token));
+    if ((ch.len == 0) != (tok.len == 0)) {
+        setErr(if (ch.len == 0) .cf_host else .cf_token, "settings.err_cf_pair", null);
+    } else if (ch.len > 0) {
+        if (std.mem.indexOfScalar(u8, ch, '.') == null or std.mem.indexOfAny(u8, ch, " /\\") != null or std.ascii.endsWithIgnoreCase(ch, ".trycloudflare.com"))
+            setErr(.cf_host, "settings.err_cf_host", null);
+        if (!std.mem.startsWith(u8, tok, "eyJ") or tok.len < 40) setErr(.cf_token, "settings.err_cf_token", null);
+    }
+    for (errs) |e| if (e.n > 0) return false;
+    return true;
+}
+
+/// The token itself, also from a pasted "cloudflared service install <token>".
+fn tokenOf(s: []const u8) []const u8 {
+    const t = std.mem.trim(u8, s, " \t\r\n\"");
+    if (std.mem.lastIndexOfAny(u8, t, " \t")) |i| return std.mem.trim(u8, t[i + 1 ..], "\"");
+    return t;
+}
+
+fn isDir(p: []const u8) bool {
+    var d = std.fs.cwd().openDir(p, .{}) catch return false;
+    d.close();
+    return true;
+}
+
+/// "Port in use": only when it is not the port this window's server holds.
+fn portProblem(host: []const u8, port: u16) ?[]const u8 {
+    if (main.app.svc) |svc| if (svc.cfg.port == port and std.mem.eql(u8, svc.cfg.host, host)) return null;
+    const addr = std.net.Address.parseIp(if (std.mem.eql(u8, host, "localhost")) "127.0.0.1" else host, port) catch return null;
+    var srv = addr.listen(.{}) catch |e| {
+        if (e != error.AddressInUse) return null;
+        return if (core.service.isDevSpace(host, port)) "settings.err_port_devspace" else "settings.err_port_busy";
+    };
+    srv.deinit();
+    return null;
+}
+
+fn save() void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    if (!validate(a)) {
+        setStatus(.failed);
+        status_text.set(i18n.get("settings.fix_fields"));
+        layout();
+        return;
+    }
+    const cur = current(a);
+    var changes: std.ArrayList(config.Change) = .empty;
+    for (cur, 0..) |v, i| if (!valueEq(v, snapshot[i])) {
+        changes.append(a, .{ .table = keys[i].table, .key = keys[i].key, .value = v }) catch {};
+    };
+    var prob: config.Problem = .{};
+    if (changes.items.len > 0) config.setValues(gpa, main.app.cfg_path, main.app.base_dir, changes.items, &prob) catch |e| {
+        const why = if (e == error.InvalidConfig) (prob.format(a) catch "?") else @errorName(e);
+        status_text.set(i18n.t(a, "settings.not_saved", &.{why}));
+        setStatus(.failed);
+        return;
+    };
+    const host = cleanDomain(editText(a, .cf_host));
+    const tok = tokenOf(editText(a, .cf_token));
+    if (!std.mem.eql(u8, host, named_snapshot.hostname) or !std.mem.eql(u8, tok, named_snapshot.token)) writeNamed(a, host, tok) catch |e| {
+        status_text.set(i18n.t(a, "settings.not_saved", &.{@errorName(e)}));
+        setStatus(.failed);
+        return;
+    };
+    load();
+    applyLive();
+    setStatus(.saved);
+    main.updateRestartNeeded();
+}
+
+fn writeNamed(a: std.mem.Allocator, host: []const u8, token: []const u8) !void {
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const p = namedPath(&buf) orelse return error.NameTooLong;
+    if (host.len == 0) {
+        std.fs.cwd().deleteFile(p) catch |e| if (e != error.FileNotFound) return e;
+        return;
+    }
+    const text = try std.fmt.allocPrint(a, "{f}\n", .{std.json.fmt(Named{ .hostname = host, .token = token }, .{ .whitespace = .indent_2 })});
+    const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{p});
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text });
+    try std.fs.cwd().rename(tmp, p);
+}
+
+fn setStatus(s: Status) void {
+    status = s;
+    if (page) |p| {
+        layoutFooter();
+        _ = w.InvalidateRect(p, null, 0);
+    }
+}
+
+fn changed() void {
+    if (loading) return;
+    dirty = true;
+    setStatus(.unsaved);
+}
+
+// ------------------------------------------------------------------ pickers
+
+const BROWSEINFOW = extern struct {
+    hwndOwner: ?w.HWND,
+    pidlRoot: ?*anyopaque = null,
+    pszDisplayName: ?[*]u16 = null,
+    lpszTitle: ?[*:0]const u16 = null,
+    ulFlags: u32 = 0,
+    lpfn: ?*anyopaque = null,
+    lParam: isize = 0,
+    iImage: i32 = 0,
+};
+extern "shell32" fn SHBrowseForFolderW(*BROWSEINFOW) callconv(.winapi) ?*anyopaque;
+extern "shell32" fn SHGetPathFromIDListW(?*anyopaque, [*]u16) callconv(.winapi) w.BOOL;
+extern "ole32" fn CoTaskMemFree(?*anyopaque) callconv(.winapi) void;
+
+fn pickFolder(a: std.mem.Allocator) ?[]const u8 {
+    var name: [260]u16 = undefined;
+    var title: [128]u16 = undefined;
+    var bi: BROWSEINFOW = .{ .hwndOwner = main.app.hwnd, .pszDisplayName = &name, .lpszTitle = wx.utf16z(&title, i18n.get("settings.add_folder")).ptr, .ulFlags = 0x1 | 0x40 };
+    const pidl = SHBrowseForFolderW(&bi) orelse return null;
+    defer CoTaskMemFree(pidl);
+    var path: [1024]u16 = @splat(0);
+    if (SHGetPathFromIDListW(pidl, &path) == 0) return null;
+    const n = std.mem.indexOfScalar(u16, &path, 0) orelse 0;
+    if (n == 0) return null;
+    return std.unicode.utf16LeToUtf8Alloc(a, path[0..n]) catch null;
+}
+
+fn pickExe(a: std.mem.Allocator) ?[]const u8 {
+    var file: [1024]u16 = @splat(0);
+    const filter = L("ngrok.exe\x00ngrok.exe\x00*.exe\x00*.exe\x00\x00");
+    var ofn: w.OPENFILENAMEW = .{ .hwndOwner = main.app.hwnd, .lpstrFilter = filter.ptr, .lpstrFile = &file, .nMaxFile = file.len, .Flags = w.OFN_FILEMUSTEXIST | w.OFN_PATHMUSTEXIST | w.OFN_NOCHANGEDIR };
+    if (w.GetOpenFileNameW(&ofn) == 0) return null;
+    const n = std.mem.indexOfScalar(u16, &file, 0) orelse 0;
+    return std.unicode.utf16LeToUtf8Alloc(a, file[0..n]) catch null;
+}
+
+fn listSel(c: C) ?usize {
+    const h = hc(c) orelse return null;
+    const r = w.SendMessageW(h, LB_GETCURSEL, 0, 0);
+    return if (r < 0) null else @intCast(r);
+}
+
+fn command(id: u16, code: u32) void {
+    const c = std.meta.intToEnum(C, id) catch return;
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    switch (c) {
+        .host, .port, .ngrok_domain, .ngrok_path, .cf_host, .cf_token => if (code == wx.EN_CHANGE) changed(),
+        .roots_add, .extra_add => if (pickFolder(a)) |p| {
+            const list = if (c == .roots_add) &form.roots else &form.extra;
+            addTo(list, p);
+            fillList(if (c == .roots_add) .roots else .extra, list.items, c == .roots_add);
+            changed();
+        },
+        .roots_remove, .extra_remove => {
+            const lc: C = if (c == .roots_remove) .roots else .extra;
+            const list = if (c == .roots_remove) &form.roots else &form.extra;
+            if (listSel(lc)) |i| if (i < list.items.len) {
+                gpa.free(list.orderedRemove(i));
+                fillList(lc, list.items, lc == .roots);
+                changed();
+            };
+        },
+        .roots_default => if (listSel(.roots)) |i| if (i > 0 and i < form.roots.items.len) {
+            const s = form.roots.orderedRemove(i);
+            form.roots.insert(gpa, 0, s) catch {};
+            fillList(.roots, form.roots.items, true);
+            if (hc(.roots)) |h| _ = w.SendMessageW(h, LB_SETCURSEL, 0, 0);
+            changed();
+        },
+        .mode_full, .mode_roots, .mode_off => {
+            form.mode = switch (c) {
+                .mode_full => .full,
+                .mode_roots => .roots,
+                else => .off,
+            };
+            changed();
+            layout();
+        },
+        .theme_system, .theme_light, .theme_dark => {
+            form.theme = switch (c) {
+                .theme_light => .light,
+                .theme_dark => .dark,
+                else => .system,
+            };
+            main.setThemeMode(form.theme);
+            changed();
+        },
+        .act_short, .act_off => {
+            form.activity_on = c == .act_short;
+            main.setActivity(form.activity_on);
+            changed();
+        },
+        .lang => if (code == w.CBN_SELCHANGE and !loading) {
+            const sel: usize = @intCast(@max(0, w.SendMessageW(hc(.lang).?, w.CB_GETCURSEL, 0, 0)));
+            form.lang.set(if (sel == 0 or sel > lang_count) "auto" else lang_codes[sel - 1]);
+            changed();
+            main.setLanguage(form.lang.get());
+        },
+        .provider => if (code == w.CBN_SELCHANGE and !loading) {
+            const sel: usize = @intCast(@max(0, w.SendMessageW(hc(.provider).?, w.CB_GETCURSEL, 0, 0)));
+            if (sel < providers.len) form.provider = providers[sel][0];
+            changed();
+        },
+        .ngrok_browse => if (pickExe(a)) |p| setEdit(.ngrok_path, p),
+        .cf_copy => _ = wx.copyText(main.app.hwnd, tokenOf(editText(a, .cf_token))),
+        .cf_remove => {
+            setEdit(.cf_host, "");
+            setEdit(.cf_token, "");
+        },
+        .secret_copy => _ = wx.copyText(main.app.hwnd, form.secret.get()),
+        .secret_off => {
+            form.secret.n = 0;
+            showSecret();
+            changed();
+            layout();
+        },
+        .secret_new => {
+            const s = config.newSecret();
+            form.secret.set(&s);
+            showSecret();
+            changed();
+            layout();
+        },
+        .save => save(),
+        .revert => {
+            load();
+            applyLive();
+            setStatus(.none);
+            main.updateRestartNeeded();
+        },
+        .restart => main.restartService(),
+        .secret, .roots, .extra => {},
+    }
+}
+
+// ------------------------------------------------------------------ layout
+
+const Item = struct {
+    kind: enum { card, header, label, hint, err, frame },
+    r: w.RECT,
+    text: []const u8 = "",
+};
+var paint_items: [96]Item = undefined;
+var n_items: usize = 0;
+
+fn push(it: Item) void {
+    if (n_items < paint_items.len) {
+        paint_items[n_items] = it;
+        n_items += 1;
+    }
+}
+
+fn place(c: C, x: i32, y: i32, cw: i32, ch: i32) void {
+    if (hc(c)) |h| {
+        _ = w.MoveWindow(h, x, y, @max(cw, 1), @max(ch, 1), 1);
+        _ = w.ShowWindow(h, w.SW_SHOW);
+    }
+}
+
+fn hide(c: C) void {
+    if (hc(c)) |h| _ = w.ShowWindow(h, w.SW_HIDE);
+}
+
+fn bw(dc: wx.HDC, key: []const u8) i32 {
+    return wx.textWidth8(dc, i18n.get(key)) + px(28);
+}
+
+const footer_keys = [_][]const u8{ "settings.save", "settings.revert", "window.restart" };
+
+pub fn footerHeight() i32 {
+    const dc = wx.GetDC(page);
+    defer _ = wx.ReleaseDC(page, dc);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    return wx.textHeight(dc) + px(12) + px(24);
+}
+
+fn layoutFooter() void {
+    const p = page orelse return;
+    var rc: w.RECT = undefined;
+    _ = w.GetClientRect(p, &rc);
+    const dc = wx.GetDC(p);
+    defer _ = wx.ReleaseDC(p, dc);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    const ch = wx.textHeight(dc) + px(12);
+    const fh = footerHeight();
+    const y = rc.bottom - fh + px(12);
+    var x: i32 = 0;
+    for ([_]C{ .save, .revert }, footer_keys[0..2]) |c, k| {
+        const width = bw(dc, k);
+        place(c, x, y, width, ch);
+        x += width + px(8);
+    }
+    if (hc(.save)) |h| _ = w.EnableWindow(h, @intFromBool(dirty));
+    if (hc(.revert)) |h| _ = w.EnableWindow(h, @intFromBool(dirty or status == .file_changed));
+    if (main.app.restart_needed and main.app.svc != null) {
+        const width = bw(dc, "window.restart");
+        place(.restart, rc.right - width, y, width, ch);
+        skin.setRole(hc(.restart), .primary);
+    } else hide(.restart);
+    if (content) |ct| _ = w.MoveWindow(ct, 0, 0, rc.right, @max(10, rc.bottom - fh), 1);
+}
+
+pub fn layout() void {
+    const ct = content orelse return;
+    layoutFooter();
+    var rc: w.RECT = undefined;
+    _ = w.GetClientRect(ct, &rc);
+    const dc = wx.GetDC(ct);
+    defer _ = wx.ReleaseDC(ct, dc);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    n_items = 0;
+    const th = wx.textHeight(dc);
+    const ch = th + px(12);
+    const eh = th + px(8);
+    const W = rc.right;
+    const pad = px(16);
+    const gap = px(8);
+    const label_keys = [_][]const u8{ "settings.host", "settings.port", "settings.roots", "settings.access", "settings.extra", "settings.lang", "settings.theme", "settings.activity", "settings.provider", "settings.ngrok_domain", "settings.ngrok_path", "settings.cf_host", "settings.cf_token", "settings.secret" };
+    var label_w: i32 = 0;
+    for (label_keys) |k| label_w = @max(label_w, wx.textWidth8(dc, i18n.get(k)));
+    label_w = @min(label_w, @divTrunc(W, 3));
+    const xl = pad;
+    const xv = xl + label_w + px(20);
+    const vw = @max(px(120), W - pad - xv);
+    var y: i32 = px(4) - scroll;
+    var card_top: i32 = 0;
+
+    if (file_problem.n > 0) {
+        const hh = wx.wrappedHeight(dc, file_problem.get(), W);
+        push(.{ .kind = .err, .r = .{ .left = 0, .top = y, .right = W, .bottom = y + hh }, .text = file_problem.get() });
+        y += hh + px(12);
+    }
+
+    const S = struct {
+        fn section(yy: *i32, top: *i32, key: []const u8, hdr_h: i32, p: i32) void {
+            push(.{ .kind = .header, .r = .{ .left = 0, .top = yy.*, .right = 2000, .bottom = yy.* + hdr_h }, .text = i18n.get(key) });
+            yy.* += hdr_h + px(8);
+            top.* = yy.*;
+            yy.* += p;
+        }
+        fn end(yy: *i32, top: i32, w_: i32, p: i32) void {
+            push(.{ .kind = .card, .r = .{ .left = 0, .top = top, .right = w_, .bottom = yy.* - px(12) + p } });
+            yy.* += p - px(12) + px(24);
+        }
+        fn label(yy: i32, key: []const u8, x: i32, lw: i32, h: i32) void {
+            push(.{ .kind = .label, .r = .{ .left = x, .top = yy, .right = x + lw, .bottom = yy + h }, .text = i18n.get(key) });
+        }
+    };
+    var hdr_h: i32 = th;
+    {
+        const o = wx.SelectObject(dc, main.app.bold);
+        hdr_h = wx.textHeight(dc);
+        _ = wx.SelectObject(dc, o);
+    }
+
+    // Local address.
+    S.section(&y, &card_top, "settings.sec_server", hdr_h, pad);
+    S.label(y, "settings.host", xl, label_w, ch);
+    place(.host, xv, y + @divTrunc(ch - eh, 2), @min(vw, px(260)), eh);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, "settings.host_hint", .host);
+    S.label(y, "settings.port", xl, label_w, ch);
+    place(.port, xv, y + @divTrunc(ch - eh, 2), px(100), eh);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, null, .port);
+    S.end(&y, card_top, W, pad);
+
+    // Folders.
+    S.section(&y, &card_top, "settings.sec_folders", hdr_h, pad);
+    const list_btn_w = @max(bw(dc, "settings.add_folder"), @max(bw(dc, "settings.remove"), bw(dc, "settings.make_default")));
+    const list_h = 5 * (th + px(4)) + px(4);
+    S.label(y, "settings.roots", xl, label_w, ch);
+    const list_w = @max(px(120), vw - list_btn_w - gap);
+    push(.{ .kind = .frame, .r = .{ .left = xv - 1, .top = y - 1, .right = xv + list_w + 1, .bottom = y + list_h + 1 } });
+    place(.roots, xv, y, list_w, list_h);
+    place(.roots_add, xv + list_w + gap, y, list_btn_w, ch);
+    place(.roots_remove, xv + list_w + gap, y + ch + px(6), list_btn_w, ch);
+    place(.roots_default, xv + list_w + gap, y + 2 * (ch + px(6)), list_btn_w, ch);
+    y += @max(list_h, 3 * ch + 2 * px(6)) + px(6);
+    afterRow(dc, &y, xv, vw, "settings.roots_hint", .roots);
+    S.label(y, "settings.access", xl, label_w, ch);
+    var x = xv;
+    for ([_]C{ .mode_full, .mode_roots, .mode_off }, [_][]const u8{ "settings.mode_full", "settings.mode_roots", "settings.mode_off" }) |c, k| {
+        const sw = wx.textWidth8(dc, i18n.get(k)) + px(24);
+        place(c, x, y, sw, ch);
+        x += sw;
+    }
+    y += ch + px(6);
+    afterRow(dc, &y, xv, vw, switch (form.mode) {
+        .full => "settings.mode_full_hint",
+        .roots => "settings.mode_roots_hint",
+        .off => "settings.mode_off_hint",
+    }, null);
+    if (form.mode == .roots) {
+        S.label(y, "settings.extra", xl, label_w, ch);
+        const eh_list = 3 * (th + px(4)) + px(4);
+        push(.{ .kind = .frame, .r = .{ .left = xv - 1, .top = y - 1, .right = xv + list_w + 1, .bottom = y + eh_list + 1 } });
+        place(.extra, xv, y, list_w, eh_list);
+        place(.extra_add, xv + list_w + gap, y, list_btn_w, ch);
+        place(.extra_remove, xv + list_w + gap, y + ch + px(6), list_btn_w, ch);
+        y += @max(eh_list, 2 * ch + px(6)) + px(6);
+        afterRow(dc, &y, xv, vw, "settings.extra_hint", .extra);
+    } else {
+        hide(.extra);
+        hide(.extra_add);
+        hide(.extra_remove);
+    }
+    S.end(&y, card_top, W, pad);
+
+    // Appearance and language.
+    S.section(&y, &card_top, "settings.sec_look", hdr_h, pad);
+    S.label(y, "settings.lang", xl, label_w, ch);
+    place(.lang, xv, y, @min(vw, px(280)), px(360));
+    y += ch + px(16);
+    S.label(y, "settings.theme", xl, label_w, ch);
+    x = xv;
+    for ([_]C{ .theme_system, .theme_light, .theme_dark }, [_][]const u8{ "settings.theme_system", "settings.theme_light", "settings.theme_dark" }) |c, k| {
+        const sw = wx.textWidth8(dc, i18n.get(k)) + px(24);
+        place(c, x, y, sw, ch);
+        x += sw;
+    }
+    y += ch + px(16);
+    S.label(y, "settings.activity", xl, label_w, ch);
+    x = xv;
+    for ([_]C{ .act_short, .act_off }, [_][]const u8{ "settings.activity_short", "settings.activity_off" }) |c, k| {
+        const sw = wx.textWidth8(dc, i18n.get(k)) + px(24);
+        place(c, x, y, sw, ch);
+        x += sw;
+    }
+    y += ch + px(6);
+    afterRow(dc, &y, xv, vw, "settings.activity_hint", null);
+    S.end(&y, card_top, W, pad);
+
+    // Tunnel.
+    S.section(&y, &card_top, "settings.sec_tunnel", hdr_h, pad);
+    S.label(y, "settings.provider", xl, label_w, ch);
+    place(.provider, xv, y, @min(vw, px(560)), px(300));
+    y += ch + px(16);
+    S.label(y, "settings.ngrok_domain", xl, label_w, ch);
+    place(.ngrok_domain, xv, y + @divTrunc(ch - eh, 2), @min(vw, px(360)), eh);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, "settings.ngrok_domain_hint", .ngrok_domain);
+    S.label(y, "settings.ngrok_path", xl, label_w, ch);
+    const browse_w = bw(dc, "settings.browse");
+    place(.ngrok_path, xv, y + @divTrunc(ch - eh, 2), @max(px(100), vw - browse_w - gap), eh);
+    place(.ngrok_browse, xv + @max(px(100), vw - browse_w - gap) + gap, y, browse_w, ch);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, "settings.ngrok_path_hint", .ngrok_path);
+    S.label(y, "settings.cf_host", xl, label_w, ch);
+    place(.cf_host, xv, y + @divTrunc(ch - eh, 2), @min(vw, px(360)), eh);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, "settings.cf_host_hint", .cf_host);
+    S.label(y, "settings.cf_token", xl, label_w, ch);
+    const copy_w = bw(dc, "settings.copy");
+    const rm_w = bw(dc, "settings.remove");
+    const tok_w = @max(px(100), vw - copy_w - rm_w - 2 * gap);
+    place(.cf_token, xv, y + @divTrunc(ch - eh, 2), tok_w, eh);
+    place(.cf_copy, xv + tok_w + gap, y, copy_w, ch);
+    place(.cf_remove, xv + tok_w + gap + copy_w + gap, y, rm_w, ch);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, null, .cf_token);
+    S.label(y, "settings.secret", xl, label_w, ch);
+    const off_w = bw(dc, "settings.secret_off_btn");
+    const new_w = bw(dc, "settings.secret_new");
+    const sec_w = @max(px(100), vw - copy_w - off_w - new_w - 3 * gap);
+    place(.secret, xv, y + @divTrunc(ch - eh, 2), sec_w, eh);
+    place(.secret_copy, xv + sec_w + gap, y, copy_w, ch);
+    place(.secret_new, xv + sec_w + gap + copy_w + gap, y, new_w, ch);
+    place(.secret_off, xv + sec_w + gap + copy_w + gap + new_w + gap, y, off_w, ch);
+    y += ch + px(4);
+    afterRow(dc, &y, xv, vw, "settings.secret_hint", null);
+    S.end(&y, card_top, W, pad);
+
+    content_h = y + scroll;
+    const page_h = rc.bottom;
+    const max_scroll = @max(0, content_h - page_h);
+    if (scroll > max_scroll) {
+        scroll = max_scroll;
+        return layout();
+    }
+    const si: wx.SCROLLINFO = .{ .fMask = wx.SIF_RANGE | wx.SIF_PAGE | wx.SIF_POS, .nMin = 0, .nMax = @max(content_h - 1, 0), .nPage = @intCast(@max(page_h, 0)), .nPos = scroll };
+    _ = wx.SetScrollInfo(ct, wx.SB_VERT, &si, 1);
+    _ = w.InvalidateRect(ct, null, 0);
+}
+
+fn addText(d: wx.HDC, yy: *i32, x: i32, width: i32, text: []const u8, kind: @TypeOf(paint_items[0].kind)) void {
+    if (text.len == 0) return;
+    const hh = wx.wrappedHeight(d, text, width);
+    push(.{ .kind = kind, .r = .{ .left = x, .top = yy.*, .right = x + width, .bottom = yy.* + hh }, .text = text });
+    yy.* += hh + px(4);
+}
+
+/// Under a row: the field's problem (red), then the hint (grey).
+fn afterRow(d: wx.HDC, yy: *i32, x: i32, width: i32, hint_key: ?[]const u8, field: ?Field) void {
+    if (field) |fl| if (errs[@intFromEnum(fl)].n > 0) addText(d, yy, x, width, errs[@intFromEnum(fl)].get(), .err);
+    if (hint_key) |k| addText(d, yy, x, width, i18n.get(k), .hint);
+    yy.* += px(12);
+}
+
+fn scrollTo(v: i32) void {
+    const ct = content orelse return;
+    var rc: w.RECT = undefined;
+    _ = w.GetClientRect(ct, &rc);
+    const next = std.math.clamp(v, 0, @max(0, content_h - rc.bottom));
+    if (next == scroll) return;
+    scroll = next;
+    layout();
+}
+
+// ------------------------------------------------------------------ paint and procs
+
+fn paintContent(hwnd: w.HWND) void {
+    var b = wx.Buffer.begin(hwnd);
+    defer b.finish();
+    const dc = b.dc;
+    gdi.fillRect(dc, b.rc, pal.bg);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    for (paint_items[0..n_items]) |it| if (it.kind == .card) {
+        var r = it.r;
+        r.right = b.rc.right;
+        skin.roundBox(dc, r, px(8), pal.card_bg, pal.rule);
+    };
+    for (paint_items[0..n_items]) |it| switch (it.kind) {
+        .card => {},
+        .frame => gdi.frameRect(dc, it.r, pal.edge, 1),
+        .header => {
+            _ = wx.SelectObject(dc, main.app.bold);
+            wx.drawText(dc, it.text, it.r, pal.text, wx.DT_SINGLELINE | wx.DT_VCENTER);
+            _ = wx.SelectObject(dc, main.app.font);
+        },
+        .label => wx.drawText(dc, it.text, it.r, pal.muted, wx.DT_SINGLELINE | wx.DT_VCENTER | wx.DT_END_ELLIPSIS),
+        .hint => wx.drawText(dc, it.text, it.r, pal.muted, wx.DT_WORDBREAK),
+        .err => wx.drawText(dc, it.text, it.r, pal.bad, wx.DT_WORDBREAK),
+    };
+}
+
+fn paintPage(hwnd: w.HWND) void {
+    var b = wx.Buffer.begin(hwnd);
+    defer b.finish();
+    const dc = b.dc;
+    gdi.fillRect(dc, b.rc, pal.bg);
+    const fh = footerHeight();
+    const top = b.rc.bottom - fh;
+    gdi.fillRect(dc, .{ .left = 0, .top = top, .right = b.rc.right, .bottom = top + 1 }, pal.rule);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    const text: []const u8, const tone: u32 = switch (status) {
+        .none => if (main.app.restart_needed and main.app.svc != null) .{ i18n.get("settings.restart_needed"), pal.warn } else .{ "", pal.muted },
+        .unsaved => .{ i18n.get("settings.unsaved"), pal.muted },
+        .saved => .{ if (main.app.restart_needed and main.app.svc != null) i18n.get("settings.restart_needed") else i18n.get("settings.saved"), if (main.app.restart_needed and main.app.svc != null) pal.warn else pal.good },
+        .file_changed => .{ i18n.get("settings.file_changed"), pal.warn },
+        .reloaded => .{ i18n.get("settings.reloaded"), pal.muted },
+        .failed => .{ status_text.get(), pal.bad },
+    };
+    var x: i32 = 0;
+    for ([_]C{ .save, .revert }) |c| if (hc(c)) |h| {
+        var r: w.RECT = undefined;
+        _ = wx.GetWindowRect(h, &r);
+        x += r.right - r.left + px(8);
+    };
+    var right = b.rc.right;
+    if (hc(.restart)) |h| if (wx.IsWindowVisible(h) != 0) {
+        var r: w.RECT = undefined;
+        _ = wx.GetWindowRect(h, &r);
+        right -= r.right - r.left + px(12);
+    };
+    wx.drawText(dc, text, .{ .left = x + px(8), .top = top + 1, .right = right, .bottom = b.rc.bottom }, tone, wx.DT_SINGLELINE | wx.DT_VCENTER | wx.DT_END_ELLIPSIS);
+}
+
+fn colors(wp: w.WPARAM, bg: u32) w.LRESULT {
+    const hdc: ?*anyopaque = @ptrFromInt(wp);
+    _ = w.SetTextColor(hdc, pal.text);
+    _ = w.SetBkColor(hdc, bg);
+    return @bitCast(@intFromPtr(gdi.brush(bg)));
+}
+
+fn contentProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.LRESULT {
+    switch (msg) {
+        wx.WM_PAINT => {
+            paintContent(hwnd);
+            return 0;
+        },
+        wx.WM_ERASEBKGND => return 1,
+        w.WM_SIZE => {
+            layout();
+            return 0;
+        },
+        w.WM_NOTIFY => if (skin.onNotify(lp)) |r| return r,
+        w.WM_COMMAND => {
+            command(@truncate(wp & 0xFFFF), @truncate((wp >> 16) & 0xFFFF));
+            return 0;
+        },
+        w.WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, w.WM_CTLCOLORSTATIC => return colors(wp, pal.value_bg),
+        wx.WM_CTLCOLORBTN => return colors(wp, pal.card_bg),
+        wx.WM_VSCROLL => {
+            var si: wx.SCROLLINFO = .{ .fMask = wx.SIF_ALL };
+            _ = wx.GetScrollInfo(hwnd, wx.SB_VERT, &si);
+            const line = px(40);
+            const pg: i32 = @intCast(si.nPage);
+            scrollTo(switch (wp & 0xFFFF) {
+                0 => scroll - line,
+                1 => scroll + line,
+                2 => scroll - pg,
+                3 => scroll + pg,
+                4, 5 => si.nTrackPos,
+                6 => 0,
+                7 => content_h,
+                else => scroll,
+            });
+            return 0;
+        },
+        wx.WM_MOUSEWHEEL => {
+            const delta: i16 = @bitCast(@as(u16, @truncate(wp >> 16)));
+            scrollTo(scroll - @divTrunc(@as(i32, delta) * px(48), 120));
+            return 0;
+        },
+        else => {},
+    }
+    return w.DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+fn pageProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.LRESULT {
+    switch (msg) {
+        wx.WM_PAINT => {
+            paintPage(hwnd);
+            return 0;
+        },
+        wx.WM_ERASEBKGND => return 1,
+        w.WM_SIZE => {
+            layout();
+            _ = w.InvalidateRect(hwnd, null, 0);
+            return 0;
+        },
+        w.WM_NOTIFY => if (skin.onNotify(lp)) |r| return r,
+        w.WM_COMMAND => {
+            command(@truncate(wp & 0xFFFF), @truncate((wp >> 16) & 0xFFFF));
+            return 0;
+        },
+        wx.WM_CTLCOLORBTN, w.WM_CTLCOLORSTATIC => return colors(wp, pal.bg),
+        else => {},
+    }
+    return w.DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+/// Theme changed: scrollbars and list colours.
+pub fn themeChanged() void {
+    for ([_]?w.HWND{ content, hc(.roots), hc(.extra) }) |h| if (h) |hh| {
+        _ = w.SetWindowTheme(hh, if (theme.is_dark) L("DarkMode_Explorer") else L("Explorer"), null);
+    };
+    if (page) |p| _ = wx.RedrawWindow(p, null, null, 0x0001 | 0x0004 | 0x0080);
+}
+
+/// Screenshots of the lower sections.
+pub fn scrollBy(v: i32) void {
+    scrollTo(scroll + v);
+}
+
+pub fn isDirty() bool {
+    return dirty;
+}

@@ -91,6 +91,7 @@ pub extern "user32" fn PrintWindow(w.HWND, HDC, u32) callconv(.winapi) w.BOOL;
 pub extern "user32" fn RedrawWindow(w.HWND, ?*const w.RECT, ?*anyopaque, u32) callconv(.winapi) w.BOOL;
 pub extern "user32" fn SystemParametersInfoW(u32, u32, ?*anyopaque, u32) callconv(.winapi) w.BOOL;
 pub extern "user32" fn EnumChildWindows(w.HWND, *const fn (w.HWND, w.LPARAM) callconv(.winapi) w.BOOL, w.LPARAM) callconv(.winapi) w.BOOL;
+pub extern "user32" fn IsWindowVisible(w.HWND) callconv(.winapi) w.BOOL;
 pub extern "user32" fn IsZoomed(w.HWND) callconv(.winapi) w.BOOL;
 pub extern "user32" fn SetForegroundWindow(w.HWND) callconv(.winapi) w.BOOL;
 pub extern "user32" fn GetWindowTextLengthW(w.HWND) callconv(.winapi) i32;

@@ -22,7 +22,15 @@ pub const Texts = struct {
     empty_filtered: []const u8 = "",
     copy: []const u8 = "Copy",
     copy_all: []const u8 = "Copy all",
+    copy_hint: []const u8 = "",
 };
+
+pub fn setTexts(labels: model.Labels, texts: Texts) void {
+    s.labels = labels;
+    s.texts = texts;
+    computeDetail();
+    if (s.hwnd) |h| _ = w.InvalidateRect(h, null, 0);
+}
 
 const State = struct {
     hwnd: ?w.HWND = null,
@@ -42,6 +50,8 @@ const State = struct {
     query: [256]u8 = undefined,
     query_len: usize = 0,
     row_h: i32 = 20,
+    /// Height of the strip under the rows with the whole selected line.
+    detail_h: i32 = 0,
 };
 
 var s: State = .{};
@@ -75,6 +85,7 @@ pub fn setFonts(font: ?w.HFONT, bold: ?w.HFONT, dpi: u32) void {
     const old = wx.SelectObject(dc, font);
     s.row_h = wx.textHeight(dc) + px(6);
     _ = wx.SelectObject(dc, old);
+    computeDetail();
     update();
 }
 
@@ -103,7 +114,7 @@ fn pageRows() usize {
     const h = s.hwnd orelse return 1;
     var rc: w.RECT = undefined;
     _ = w.GetClientRect(h, &rc);
-    const inner = rc.bottom - 2 * px(4);
+    const inner = rc.bottom - 2 * px(4) - s.detail_h;
     return @intCast(@max(1, @divTrunc(inner, s.row_h)));
 }
 
@@ -159,8 +170,51 @@ fn scrollTo(top: isize) void {
     if (s.hwnd) |h| _ = w.InvalidateRect(h, null, 0);
 }
 
+/// One line selected: the strip shows all of it, wrapped (long errors are
+/// readable and copyable without widening the window).
+fn selectedText(buf: []u8) ?struct { text: []const u8, kind: model.Kind } {
+    const a = s.sel_a orelse return null;
+    if (s.sel_b != null and s.sel_b.? != a) return null;
+    s.ring.mutex.lock();
+    defer s.ring.mutex.unlock();
+    const e = s.ring.get(a) orelse return null;
+    const t = std.fmt.bufPrint(buf, "{s}  {s}", .{ e.time, e.slice() }) catch return null;
+    return .{ .text = t, .kind = e.kind };
+}
+
+fn computeDetail() void {
+    const h = s.hwnd orelse return;
+    var buf: [model.max_text + 16]u8 = undefined;
+    const sel = selectedText(&buf) orelse {
+        s.detail_h = 0;
+        return;
+    };
+    var rc: w.RECT = undefined;
+    _ = w.GetClientRect(h, &rc);
+    const dc = wx.GetDC(h);
+    defer _ = wx.ReleaseDC(h, dc);
+    const old = wx.SelectObject(dc, s.font);
+    defer _ = wx.SelectObject(dc, old);
+    const th = wx.textHeight(dc);
+    const text_h = @min(wx.wrappedHeight(dc, sel.text, rc.right - 2 * px(8)), 6 * th);
+    s.detail_h = text_h + th + px(20);
+}
+
+fn selectionChanged() void {
+    computeDetail();
+    if (s.follow) scrollTo(std.math.maxInt(i32)) else scrollTo(@intCast(s.top));
+    if (s.hwnd) |h| _ = w.InvalidateRect(h, null, 0);
+}
+
+fn rowsBottom() i32 {
+    const h = s.hwnd orelse return 0;
+    var rc: w.RECT = undefined;
+    _ = w.GetClientRect(h, &rc);
+    return rc.bottom - s.detail_h;
+}
+
 fn rowAt(y: i32) ?usize {
-    if (y < px(4)) return null;
+    if (y < px(4) or y >= rowsBottom()) return null;
     const i = s.top + @as(usize, @intCast(@divTrunc(y - px(4), s.row_h)));
     return if (i < s.rows.items.len) i else null;
 }
@@ -209,6 +263,7 @@ fn proc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.
         },
         wx.WM_ERASEBKGND => return 1,
         w.WM_SIZE => {
+            computeDetail();
             if (s.follow) scrollTo(std.math.maxInt(i32)) else scrollTo(@intCast(s.top));
             return 0;
         },
@@ -247,11 +302,20 @@ fn proc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.
                     s.sel_a = seq;
                     s.sel_b = seq;
                 }
-            } else {
+            } else if (y < rowsBottom()) {
                 s.sel_a = null;
                 s.sel_b = null;
             }
-            _ = w.InvalidateRect(hwnd, null, 0);
+            selectionChanged();
+            return 0;
+        },
+        0x0204 => { // WM_RBUTTONDOWN: the row under the mouse becomes the selection
+            const y: i32 = @as(i16, @bitCast(@as(u16, @truncate(@as(usize, @bitCast(lp)) >> 16))));
+            if (rowAt(y)) |i| if (!isSelected(s.rows.items[i])) {
+                s.sel_a = s.rows.items[i];
+                s.sel_b = s.sel_a;
+                selectionChanged();
+            };
             return 0;
         },
         wx.WM_RBUTTONUP => {
@@ -268,7 +332,12 @@ fn proc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.
                 'A' => if (ctrl and s.rows.items.len > 0) {
                     s.sel_a = s.rows.items[0];
                     s.sel_b = s.rows.items[s.rows.items.len - 1];
-                    _ = w.InvalidateRect(hwnd, null, 0);
+                    selectionChanged();
+                },
+                0x1B => { // Esc
+                    s.sel_a = null;
+                    s.sel_b = null;
+                    selectionChanged();
                 },
                 0x26 => scrollTo(top - 1), // up
                 0x28 => scrollTo(top + 1), // down
@@ -365,4 +434,24 @@ fn paint(hwnd: w.HWND) void {
         }
         y += s.row_h;
     }
+    paintDetail(dc, rc);
+}
+
+fn paintDetail(dc: wx.HDC, rc: w.RECT) void {
+    if (s.detail_h == 0) return;
+    var buf: [model.max_text + 16]u8 = undefined;
+    const sel = selectedText(&buf) orelse return;
+    const top = rc.bottom - s.detail_h;
+    gdi.fillRect(dc, .{ .left = rc.left, .top = top, .right = rc.right, .bottom = rc.bottom }, pal.card_bg);
+    gdi.fillRect(dc, .{ .left = rc.left, .top = top, .right = rc.right, .bottom = top + 1 }, pal.rule);
+    const th = wx.textHeight(dc);
+    const color: u32 = switch (sel.kind) {
+        .err, .tool_fail => pal.bad,
+        .tool_warn => pal.warn,
+        .detail => pal.muted,
+        else => pal.text,
+    };
+    const pad = px(8);
+    wx.drawText(dc, sel.text, .{ .left = rc.left + pad, .top = top + pad, .right = rc.right - pad, .bottom = rc.bottom - th - pad }, color, wx.DT_WORDBREAK | wx.DT_END_ELLIPSIS);
+    wx.drawText(dc, s.texts.copy_hint, .{ .left = rc.left + pad, .top = rc.bottom - th - px(6), .right = rc.right - pad, .bottom = rc.bottom - px(6) }, pal.muted, wx.DT_SINGLELINE | wx.DT_END_ELLIPSIS);
 }

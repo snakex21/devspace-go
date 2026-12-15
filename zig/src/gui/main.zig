@@ -21,6 +21,7 @@ const skin = @import("ferrumscope/skin.zig");
 const dpi_api = @import("ferrumscope/dpi.zig");
 const model = @import("model.zig");
 const logview = @import("logview.zig");
+const settings = @import("settings.zig");
 
 const config = core.config;
 const log = core.log;
@@ -36,10 +37,14 @@ const WM_STOPPED = wx.WM_APP + 4;
 
 const timer_copied: usize = 1;
 const timer_shot: usize = 2;
+const timer_poll: usize = 3;
 
 const State = enum { stopped, starting, running, stopping, failed };
 
-const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search };
+const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search, tab_overview, tab_settings };
+const n_ids = @typeInfo(Id).@"enum".fields.len;
+
+pub const View = enum { overview, settings };
 
 /// A text shared between threads (guarded by `info_mutex`).
 const Buf = struct {
@@ -74,11 +79,13 @@ const Geo = struct {
     values: [4]w.RECT = undefined,
     notice: w.RECT = undefined,
     log_label: w.RECT = undefined,
+    tabs_left: i32 = 0,
+    tabs_right: i32 = 0,
     min_w: i32 = 0,
     min_h: i32 = 0,
 };
 
-var app: struct {
+pub var app: struct {
     inst: ?w.HINSTANCE = null,
     hwnd: ?w.HWND = null,
     dpi: u32 = 96,
@@ -87,7 +94,15 @@ var app: struct {
     font: ?w.HFONT = null,
     bold: ?w.HFONT = null,
     title: ?w.HFONT = null,
-    ctl: [12]?w.HWND = @splat(null),
+    ctl: [n_ids]?w.HWND = @splat(null),
+    settings_page: ?w.HWND = null,
+    view: View = .overview,
+    theme_forced: bool = false,
+    lang_forced: bool = false,
+    show_activity: bool = true,
+    restart_needed: bool = false,
+    running_sig: ?u64 = null,
+    settings_scroll: i32 = 0,
     log_view: ?w.HWND = null,
     state: State = .stopped,
     svc: ?*core.service.Service = null,
@@ -149,6 +164,7 @@ fn sink(_: *anyopaque, level: log.Level, line: []const u8) void {
     log.GetLocalTime(&st);
     var t: [8]u8 = undefined;
     _ = std.fmt.bufPrint(&t, "{d:0>2}:{d:0>2}:{d:0>2}", .{ st.wHour, st.wMinute, st.wSecond }) catch {};
+    if (level == .activity and !app.show_activity) return;
     ring.push(t, model.classify(levelOf(level), line, labels), line);
     if (!log_posted.swap(true, .acq_rel)) _ = wx.PostMessageW(app.hwnd, WM_LOG, 0, 0);
 }
@@ -228,6 +244,7 @@ fn startWorker() void {
     }
     info_mutex.unlock();
     log.status("{s}", .{tr("console.ready")});
+    app.running_sig = settings.signature(&svc.cfg);
     app.started_svc = svc;
     ok = true;
     if (!app.demo) svc.startTunnel(.{ .func = onTunnel }) catch |e| log.err("tunnel: {s}", .{@errorName(e)});
@@ -311,6 +328,7 @@ fn makeFonts() void {
         skin.setBoldFont(hh, app.bold);
     };
     logview.setFonts(app.font, app.bold, app.dpi);
+    if (app.settings_page != null) settings.setFonts();
     for (old) |f| if (f) |ff| {
         _ = w.DeleteObject(ff);
     };
@@ -325,7 +343,89 @@ fn applyTheme() void {
     if (wx.DwmSetWindowAttribute(hwnd, 20, &on, 4) != 0) _ = wx.DwmSetWindowAttribute(hwnd, 19, &on, 4);
     skin.applyTree(hwnd);
     logview.themeChanged();
+    settings.themeChanged();
     _ = wx.RedrawWindow(hwnd, null, null, 0x0001 | 0x0004 | 0x0080 | 0x0400);
+}
+
+// ------------------------------------------------------------------ live settings
+
+pub fn setThemeMode(mode: theme.Mode) void {
+    if (mode == app.theme_mode and app.hwnd != null and theme.is_dark == (mode == .dark or (mode == .system and theme.systemDark()))) return;
+    app.theme_mode = mode;
+    applyTheme();
+}
+
+pub fn setActivity(on: bool) void {
+    app.show_activity = on;
+}
+
+/// Switches the window's language at once (no restart).
+pub fn setLanguage(code: []const u8) void {
+    var cur: [8]u8 = undefined;
+    const before = std.fmt.bufPrint(&cur, "{s}", .{i18n.activeLang()}) catch "";
+    i18n.init(code);
+    if (std.mem.eql(u8, before, i18n.activeLang())) return;
+    retext();
+}
+
+fn retext() void {
+    const pairs = [_]struct { Id, []const u8 }{
+        .{ .start, "window.start" },                 .{ .stop, "window.stop" },               .{ .restart, "window.restart" },
+        .{ .copy, "window.copy" },                   .{ .open_folder, "window.open_folder" }, .{ .seg_all, "window.filter_all" },
+        .{ .seg_tools, "window.filter_tools" },      .{ .seg_conn, "window.filter_connection" }, .{ .seg_err, "window.filter_errors" },
+        .{ .details, "window.details" },             .{ .tab_overview, "settings.tab_overview" }, .{ .tab_settings, "settings.tab_settings" },
+    };
+    for (pairs) |p| setText(p[0], tr(p[1]));
+    syncAddressButtons();
+    var cue: [64]u16 = undefined;
+    if (ctl(.search)) |h| _ = w.SendMessageW(h, wx.EM_SETCUEBANNER, 1, @bitCast(@intFromPtr(wx.utf16z(&cue, tr("window.search")).ptr)));
+    labels = makeLabels();
+    logview.setTexts(labels, logTexts());
+    if (app.settings_page != null) settings.retext();
+    layout();
+    if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0080);
+}
+
+fn logTexts() logview.Texts {
+    return .{
+        .empty = tr("window.log_empty"),
+        .empty_filtered = tr("window.log_empty_filtered"),
+        .copy = tr("window.copy_rows"),
+        .copy_all = tr("window.copy_all"),
+        .copy_hint = tr("window.log_copy_hint"),
+    };
+}
+
+/// Saved settings differ from what the running server uses?
+pub fn updateRestartNeeded() void {
+    const was = app.restart_needed;
+    app.restart_needed = if (app.svc != null and app.running_sig != null) (if (settings.fileSignature()) |sig| sig != app.running_sig.? else false) else false;
+    if (was != app.restart_needed) {
+        if (app.settings_page != null) settings.layout();
+        if (app.settings_page) |sp| _ = w.InvalidateRect(sp, null, 0);
+        layout();
+        if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0080);
+    }
+}
+
+pub fn restartService() void {
+    if (app.state != .running) return startService();
+    app.restart_pending = true;
+    stopService();
+}
+
+fn showView(v: View) void {
+    app.view = v;
+    _ = w.SendMessageW(ctl(.tab_overview).?, wx.BM_SETCHECK, @intFromBool(v == .overview), 0);
+    _ = w.SendMessageW(ctl(.tab_settings).?, wx.BM_SETCHECK, @intFromBool(v == .settings), 0);
+    const show: i32 = if (v == .overview) w.SW_SHOW else w.SW_HIDE;
+    for ([_]Id{ .start, .stop, .restart, .copy, .show, .open_folder, .seg_all, .seg_tools, .seg_conn, .seg_err, .details, .search }) |id| if (ctl(id)) |h| {
+        _ = w.ShowWindow(h, show);
+    };
+    if (app.log_view) |h| _ = w.ShowWindow(h, show);
+    if (app.settings_page) |h| _ = w.ShowWindow(h, if (v == .settings) w.SW_SHOW else w.SW_HIDE);
+    layout();
+    if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0004 | 0x0080);
 }
 
 // ------------------------------------------------------------------ controls
@@ -353,6 +453,11 @@ fn createControls() void {
     makeButton(.seg_conn, "window.filter_connection", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
     makeButton(.seg_err, "window.filter_errors", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
     makeButton(.details, "window.details", w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    makeButton(.tab_overview, "settings.tab_overview", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
+    makeButton(.tab_settings, "settings.tab_settings", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    skin.setEdge(ctl(.tab_overview), .first);
+    skin.setEdge(ctl(.tab_settings), .last);
+    _ = w.SendMessageW(ctl(.tab_overview).?, wx.BM_SETCHECK, 1, 0);
     skin.setEdge(ctl(.seg_all), .first);
     skin.setEdge(ctl(.seg_tools), .middle);
     skin.setEdge(ctl(.seg_conn), .middle);
@@ -366,12 +471,8 @@ fn createControls() void {
     app.ctl[@intFromEnum(Id.search) - 100] = search;
     var cue: [64]u16 = undefined;
     if (search) |s| _ = w.SendMessageW(s, wx.EM_SETCUEBANNER, 1, @bitCast(@intFromPtr(wx.utf16z(&cue, tr("window.search")).ptr)));
-    app.log_view = logview.create(app.hwnd.?, app.inst, &ring, labels, .{
-        .empty = tr("window.log_empty"),
-        .empty_filtered = tr("window.log_empty_filtered"),
-        .copy = tr("window.copy_rows"),
-        .copy_all = tr("window.copy_all"),
-    });
+    app.log_view = logview.create(app.hwnd.?, app.inst, &ring, labels, logTexts());
+    app.settings_page = settings.create(app.hwnd.?);
 }
 
 fn enable(id: Id, on: bool) void {
@@ -492,7 +593,27 @@ fn layout() void {
     const st = stateText();
     const pill_w = wx.textWidth8(dc, st.text) + px(10) + px(8) + px(24);
     g.pill = .{ .left = W - m - pill_w, .top = y + @divTrunc(title_h - ch, 2), .right = W - m, .bottom = y + @divTrunc(title_h - ch, 2) + ch };
+    // Tabs: after the name and version.
+    {
+        _ = wx.SelectObject(dc, app.title);
+        var tx = m + wx.textWidth8(dc, "DevSpace") + px(10);
+        _ = wx.SelectObject(dc, app.font);
+        tx += wx.textWidth8(dc, core.mcp.server_version) + px(28);
+        g.tabs_left = tx;
+        for ([_]Id{ .tab_overview, .tab_settings }, [_][]const u8{ "settings.tab_overview", "settings.tab_settings" }) |id, k| {
+            const tw = wx.textWidth8(dc, tr(k)) + px(28);
+            place(id, tx, g.pill.top, tw, ch);
+            tx += tw;
+        }
+        g.tabs_right = tx;
+    }
     y += title_h + px(12);
+    if (app.view == .settings) {
+        if (app.settings_page) |sp| _ = w.MoveWindow(sp, m, y, @max(10, W - 2 * m), @max(10, rc.bottom - y - px(4)), 1);
+        g.min_w = g.tabs_right + pill_w + px(24) + m;
+        g.min_h = y + px(320);
+        return;
+    }
 
     // Card with the four rows.
     var label_w: i32 = 0;
@@ -528,8 +649,8 @@ fn layout() void {
 
     // Why it is not running.
     g.notice = .{ .left = m, .top = y, .right = W - m, .bottom = y };
-    if (app.state == .failed and app.problem.n > 0) {
-        const nh = wx.wrappedHeight(dc, app.problem.get(), W - 2 * m);
+    if (noticeText()) |nt| {
+        const nh = wx.wrappedHeight(dc, nt.text, W - 2 * m);
         g.notice.bottom = y + nh;
         y += nh + px(12);
     }
@@ -570,7 +691,7 @@ fn layout() void {
 
     if (app.log_view) |lv| _ = w.MoveWindow(lv, m, y, @max(10, W - 2 * m), @max(10, rc.bottom - m - y), 1);
 
-    g.min_w = @max(toolbar_w, @max(buttons_w + 2 * m, val_l + px(160) + show_w + copy_w + pad + m));
+    g.min_w = @max(g.tabs_right + pill_w + px(24) + m, @max(toolbar_w, @max(buttons_w + 2 * m, val_l + px(160) + show_w + copy_w + pad + m)));
     g.min_h = y + px(140);
 }
 
@@ -590,7 +711,7 @@ fn paint(hwnd: w.HWND) void {
     wx.drawText(dc, "DevSpace", g.title, pal.text, one);
     const tw = wx.textWidth8(dc, "DevSpace");
     _ = wx.SelectObject(dc, app.font);
-    wx.drawText(dc, core.mcp.server_version, .{ .left = g.title.left + tw + px(10), .top = g.title.top + px(3), .right = g.pill.left, .bottom = g.title.bottom }, pal.muted, one);
+    wx.drawText(dc, core.mcp.server_version, .{ .left = g.title.left + tw + px(10), .top = g.title.top + px(3), .right = g.tabs_left, .bottom = g.title.bottom }, pal.muted, one);
 
     // State pill: dot and word.
     const st = stateText();
@@ -605,6 +726,8 @@ fn paint(hwnd: w.HWND) void {
     _ = wx.SelectObject(dc, ob);
     _ = wx.SelectObject(dc, op);
     wx.drawText(dc, st.text, .{ .left = dx + dot + px(8), .top = g.pill.top, .right = g.pill.right - px(8), .bottom = g.pill.bottom }, pal.text, one);
+
+    if (app.view == .settings) return;
 
     // Card.
     skin.roundBox(dc, g.card, px(8), pal.card_bg, pal.rule);
@@ -628,10 +751,18 @@ fn paint(hwnd: w.HWND) void {
     }
     wx.drawMiddle(dc, app.cfg_path, g.values[3], pal.text, one);
 
-    if (g.notice.bottom > g.notice.top) wx.drawText(dc, app.problem.get(), g.notice, pal.bad, wx.DT_WORDBREAK);
+    if (g.notice.bottom > g.notice.top) if (noticeText()) |nt| wx.drawText(dc, nt.text, g.notice, theme.toneColor(nt.tone), wx.DT_WORDBREAK);
 
     _ = wx.SelectObject(dc, app.bold);
     wx.drawText(dc, tr("window.log"), g.log_label, pal.text, one);
+}
+
+/// Under the card: why it is not running, or that saved settings wait for
+/// a restart.
+fn noticeText() ?struct { text: []const u8, tone: theme.Tone } {
+    if (app.state == .failed and app.problem.n > 0) return .{ .text = app.problem.get(), .tone = .bad };
+    if (app.restart_needed and app.state == .running) return .{ .text = tr("window.restart_needed"), .tone = .warn };
+    return null;
 }
 
 fn dupe(buf: []u8, s: []const u8) []const u8 {
@@ -672,6 +803,8 @@ fn command(id: u16, code: u32) void {
         },
         .details => readFilter(),
         .search => if (code == wx.EN_CHANGE) readFilter(),
+        .tab_overview => showView(.overview),
+        .tab_settings => showView(.settings),
     }
 }
 
@@ -717,6 +850,8 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             if (wp == timer_copied) {
                 _ = w.KillTimer(hwnd, timer_copied);
                 setText(.copy, tr("window.copy"));
+            } else if (wp == timer_poll) {
+                settings.poll();
             } else if (wp == timer_shot) {
                 _ = w.KillTimer(hwnd, timer_shot);
                 if (app.shot) |p| wx.saveWindowBmp(hwnd, p) catch |e| log.err("screenshot: {s}", .{@errorName(e)});
@@ -739,6 +874,7 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
                 app.svc = app.started_svc;
                 app.started_svc = null;
                 setState(.running);
+                updateRestartNeeded();
                 if (app.demo) demo();
                 if (app.closing) stopService();
             } else {
@@ -748,7 +884,9 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             return 0;
         },
         WM_STOPPED => {
+            app.running_sig = null;
             setState(.stopped);
+            updateRestartNeeded();
             if (app.closing) {
                 _ = wx.DestroyWindow(hwnd);
             } else if (app.restart_pending) {
@@ -833,10 +971,16 @@ fn run(inst: w.HINSTANCE) !i32 {
             app.demo = true;
         } else if (argValue(a, "--theme")) |v| {
             app.theme_mode = theme.parseMode(v);
+            app.theme_forced = true;
         } else if (argValue(a, "--dpi")) |v| {
             app.dpi_override = std.fmt.parseInt(u32, v, 10) catch null;
         } else if (argValue(a, "--lang")) |v| {
             lang_override = v;
+            app.lang_forced = true;
+        } else if (argValue(a, "--view")) |v| {
+            if (std.mem.eql(u8, v, "settings")) app.view = .settings;
+        } else if (argValue(a, "--settings-scroll")) |v| {
+            app.settings_scroll = std.fmt.parseInt(i32, v, 10) catch 0;
         } else if (argValue(a, "--shot-after")) |v| {
             app.shot_after_ms = std.fmt.parseInt(u32, v, 10) catch 2500;
         } else if (argValue(a, "--shot")) |v| {
@@ -888,10 +1032,17 @@ fn run(inst: w.HINSTANCE) !i32 {
     app.hwnd = hwnd;
     app.dpi = app.dpi_override orelse dpi_api.forWindow(hwnd);
     if (app.dpi == 0) app.dpi = 96;
+    _ = CoInitializeEx(null, 0x2); // COINIT_APARTMENTTHREADED (folder picker)
     createControls();
     makeFonts();
+    settings.load();
+    settings.applyLive();
     applyTheme();
     setState(.stopped);
+    if (app.view == .settings) {
+        showView(.settings);
+        settings.scrollBy(px(app.settings_scroll));
+    }
     layout();
     {
         const size = app.size_override orelse .{ 860, 680 };
@@ -902,6 +1053,7 @@ fn run(inst: w.HINSTANCE) !i32 {
     _ = w.ShowWindow(hwnd, w.SW_SHOW);
     _ = w.UpdateWindow(hwnd);
     if (app.autostart) startService();
+    _ = w.SetTimer(hwnd, timer_poll, 1500, null);
     if (app.shot != null) _ = w.SetTimer(hwnd, timer_shot, app.shot_after_ms, null);
 
     var msg: w.MSG = undefined;
@@ -913,6 +1065,7 @@ fn run(inst: w.HINSTANCE) !i32 {
     return 0;
 }
 
+extern "ole32" fn CoInitializeEx(?*anyopaque, u32) callconv(.winapi) i32;
 extern "user32" fn IsDialogMessageW(w.HWND, *w.MSG) callconv(.winapi) w.BOOL;
 
 /// Tab between controls.

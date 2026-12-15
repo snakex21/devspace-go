@@ -144,9 +144,128 @@ provider = 'off'
     finally:
         if proc.poll() is None:
             proc.kill()
+    settings_test()
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
     return 1 if failed else 0
+
+
+# ---------------------------------------------------------------- settings view
+
+S_HOST, S_PORT, S_LANG, S_DOMAIN, S_SAVE, S_RESTART = 200, 201, 212, 219, 230, 232
+TAB_SETTINGS, TAB_OVERVIEW = 113, 112
+WM_SETTEXT, WM_GETTEXT, BM_CLICK = 0x000C, 0x000D, 0x00F5
+CB_SETCURSEL, CB_FINDSTRINGEXACT, CBN_SELCHANGE = 0x014E, 0x0158, 1
+
+
+def descendants(root):
+    found = {}
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(h, _):
+        found.setdefault(user32.GetDlgCtrlID(ctypes.c_void_p(h)), h)
+        return True
+    user32.EnumChildWindows(ctypes.c_void_p(root), proto(cb), 0)
+    return found
+
+
+def get_text(h):
+    buf = ctypes.create_unicode_buffer(512)
+    user32.SendMessageW(ctypes.c_void_p(h), WM_GETTEXT, 512, buf)
+    return buf.value
+
+
+def set_text(h, text):
+    user32.SendMessageW(ctypes.c_void_p(h), WM_SETTEXT, 0, ctypes.c_wchar_p(text))
+
+
+def click(h):
+    user32.SendMessageW(ctypes.c_void_p(h), BM_CLICK, 0, 0)
+
+
+def pick_language(ctl, name):
+    i = user32.SendMessageW(ctypes.c_void_p(ctl), CB_FINDSTRINGEXACT, -1, ctypes.c_wchar_p(name))
+    user32.SendMessageW(ctypes.c_void_p(ctl), CB_SETCURSEL, i, 0)
+    parent = user32.GetParent(ctypes.c_void_p(ctl))
+    user32.SendMessageW(ctypes.c_void_p(parent), WM_COMMAND, (CBN_SELCHANGE << 16) | S_LANG, ctypes.c_void_p(ctl))
+
+
+def settings_test():
+    import socket
+    work = os.path.join(WORK, "settings")
+    ws = os.path.join(work, "ws")
+    os.makedirs(ws, exist_ok=True)
+    cfg = os.path.join(work, "devspace.toml")
+    p1, busy, p2 = PORT + 1, PORT + 2, PORT + 3
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"""# komentarz użytkownika
+[server]
+host = '127.0.0.1'
+port = {p1} # mój port
+secret_path = '{SECRET}'
+lang = 'pl'
+future_key = 'zostaje'
+[workspaces]
+roots = ['{ws}']
+[tunnel]
+provider = 'off'
+""")
+    shot = os.path.join(WORK, "settings-real.bmp")
+    if os.path.exists(shot):
+        os.remove(shot)
+
+    def up_on(port):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2).read()
+            return True
+        except Exception:
+            return False
+
+    def file_text():
+        return open(cfg, encoding="utf-8").read()
+
+    blocker = socket.socket()
+    blocker.bind(("127.0.0.1", busy))
+    blocker.listen(1)
+    proc = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", f"--shot={shot}", "--shot-after=16000"])
+    try:
+        wait_for(lambda: up_on(p1), 15)
+        wait_for(lambda: window_of(proc.pid) is not None, 5)
+        hwnd = window_of(proc.pid)
+        user32.SendMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, TAB_SETTINGS, 0)
+        c = descendants(hwnd)
+        before = file_text()
+        set_text(c[S_PORT], "0")
+        click(c[S_SAVE])
+        check("G11 invalid port is refused, file unchanged", file_text() == before)
+        set_text(c[S_PORT], str(busy))
+        click(c[S_SAVE])
+        check("G12 port in use is refused, file unchanged", file_text() == before)
+        set_text(c[S_PORT], str(p2))
+        click(c[S_SAVE])
+        text = file_text()
+        check("G13 save writes the port, keeps comments and unknown keys",
+              f"port = {p2} # mój port" in text and "# komentarz użytkownika" in text and "future_key = 'zostaje'" in text, text.replace("\n", " | ")[:200])
+        check("G14 restart is offered", wait_for(lambda: user32.IsWindowVisible(ctypes.c_void_p(c[S_RESTART])) != 0, 3))
+        click(c[S_RESTART])
+        check("G15 restart serves on the new port", wait_for(lambda: up_on(p2), 15) and not up_on(p1))
+        with open(cfg, "a", encoding="utf-8") as f:
+            f.write("[tunnel.ngrok]\ndomain = 'reczna-edycja.ngrok-free.app'\n")
+        check("G16 a hand edit of the file shows up", wait_for(lambda: get_text(c[S_DOMAIN]) == "reczna-edycja.ngrok-free.app", 6))
+        pick_language(c[S_LANG], "English")
+        check("G17 language switches at once", wait_for(lambda: get_text(c[TAB_OVERVIEW]) == "Overview", 3), get_text(c[TAB_OVERVIEW]))
+        pick_language(c[S_LANG], "Polski")
+        set_text(c[S_PORT], "70000")
+        click(c[S_SAVE])
+        try:
+            proc.wait(40)
+        except subprocess.TimeoutExpired:
+            pass
+        check("G18 settings picture saved, window closed", os.path.exists(shot) and proc.poll() == 0 and not up_on(p2))
+    finally:
+        blocker.close()
+        if proc.poll() is None:
+            proc.kill()
 
 
 if __name__ == "__main__":
