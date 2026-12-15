@@ -175,7 +175,6 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 	s.console = console
 	localOrigin := tunnelOrigin(listener.Addr().String())
 	log.Info().Str("address", listener.Addr().String()).Msg(locales.T("server.listening"))
-	console.status(markOK, locales.T("tunnel.local_ready", localOrigin+"/mcp"))
 
 	tunnelDone := make(chan struct{})
 	policy := s.tunnelBackoff
@@ -183,12 +182,9 @@ func (s *Server) start(ctx context.Context, startTunnel tunnelStarter) error {
 		policy = defaultTunnelBackoff
 	}
 	if s.cfg.TunnelDisabled() {
-		console.status(markInfo, locales.T("tunnel.disabled"))
+		log.Info().Msg("public tunnel is off (--no-tunnel)")
 		close(tunnelDone)
 	} else {
-		if path := console.LogPath(); path != "" {
-			console.status(markInfo, locales.T("tunnel.log_file", path))
-		}
 		go func() {
 			defer close(tunnelDone)
 			superviseTunnel(ctx, localOrigin, startTunnel, policy, console)

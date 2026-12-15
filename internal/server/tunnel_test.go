@@ -108,19 +108,17 @@ func helperSpec(mode, marker string, command **exec.Cmd, timeout time.Duration, 
 		command:        helperCommand(mode, marker, command),
 		urlPattern:     cloudflaredURLPattern,
 		connectTimeout: timeout,
-		readyTimeout:   timeout,
 		probe:          probe,
 	}
 }
 
 // cloudflaredSpec describes a fake cloudflared that must also register.
-func cloudflaredSpec(mode, marker string, command **exec.Cmd, connect, ready time.Duration, probe func(context.Context, string) error, output func(string)) tunnelSpec {
+func cloudflaredSpec(mode, marker string, command **exec.Cmd, connect time.Duration, probe func(context.Context, string) error, output func(string)) tunnelSpec {
 	return tunnelSpec{
 		command:          helperCommand(mode, marker, command),
 		urlPattern:       cloudflaredURLPattern,
 		connectedPattern: cloudflaredConnectedPattern,
 		connectTimeout:   connect,
-		readyTimeout:     ready,
 		probe:            probe,
 		output:           output,
 	}
@@ -174,8 +172,13 @@ func TestTunnelDrainsBothStreamsAfterURLAndReapsOnStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(process.stop)
-	if process.url != "https://fixture.trycloudflare.com" || !process.verified {
-		t.Fatalf("URL = %q verified = %v", process.url, process.verified)
+	if process.url != "https://fixture.trycloudflare.com" {
+		t.Fatalf("URL = %q", process.url)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := process.verify(ctx); err != nil {
+		t.Fatal(err)
 	}
 	process.stop()
 	// stop is safe to call twice, and does not return before Wait finishes.
@@ -192,11 +195,18 @@ func TestTunnelOversizedLogDoesNotStopURLDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := process.verify(ctx); err != nil {
+		t.Fatal(err)
+	}
 	process.stop()
 }
 
 func TestTunnelStartupFailureAlwaysReapsProcess(t *testing.T) {
-	for _, mode := range []string{"exit", "url-exit", "hang"} {
+	// "url-exit" is left out: a tunnel that dies right after it connected is
+	// announced and then restarted by the supervisor.
+	for _, mode := range []string{"exit", "hang"} {
 		t.Run(mode, func(t *testing.T) {
 			var cmd *exec.Cmd
 			timeout := 5 * time.Second
@@ -218,79 +228,85 @@ func TestTunnelStartupFailureAlwaysReapsProcess(t *testing.T) {
 	}
 }
 
-func TestTunnelCancellationBeforeURLAndDuringReadiness(t *testing.T) {
-	for _, mode := range []string{"hang", "ready"} {
-		t.Run(mode, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			marker := filepath.Join(t.TempDir(), "marker")
-			var cmd *exec.Cmd
-			finished := make(chan error, 1)
-			startedProbe := make(chan struct{})
-			go func() {
-				_, err := startTunnelProcess(ctx, helperSpec(mode, marker, &cmd, time.Minute, func(ctx context.Context, _ string) error {
-					close(startedProbe)
-					<-ctx.Done()
-					return ctx.Err()
-				}))
-				finished <- err
-			}()
-			if mode == "ready" {
-				select {
-				case <-startedProbe:
-				case <-time.After(5 * time.Second):
-					t.Fatal("readiness probe never started")
-				}
-			}
-			cancel()
-			select {
-			case err := <-finished:
-				if err == nil {
-					t.Fatal("canceled startup succeeded")
-				}
-				if cmd.Process != nil && cmd.ProcessState == nil {
-					t.Fatal("canceled child was not reaped")
-				}
-			case <-time.After(3 * time.Second):
-				t.Fatal("cancel did not interrupt startup")
-			}
-		})
+func TestTunnelCancellationBeforeURLStopsStartup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var cmd *exec.Cmd
+	finished := make(chan error, 1)
+	go func() {
+		_, err := startTunnelProcess(ctx, helperSpec("hang", filepath.Join(t.TempDir(), "marker"), &cmd, time.Minute, nil))
+		finished <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-finished:
+		if err == nil {
+			t.Fatal("canceled startup succeeded")
+		}
+		if cmd.Process != nil && cmd.ProcessState == nil {
+			t.Fatal("canceled child was not reaped")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancel did not interrupt startup")
+	}
+}
+
+func TestCancelingContextStopsConnectedTunnel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var cmd *exec.Cmd
+	process, err := startTunnelProcess(ctx, helperSpec("ready", filepath.Join(t.TempDir(), "marker"), &cmd, 10*time.Second, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case <-process.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("tunnel kept running after cancellation")
 	}
 }
 
 // The user's log: cloudflared registered its connection within a second,
 // but the old 30 s budget (URL + check) ran out while this computer could
-// not reach the new host name, and the working tunnel was killed. A
-// connected tunnel must survive a check that does not pass in time.
+// not reach the new host name, and the working tunnel was killed. Now the
+// tunnel is returned once connected and the box is shown; a check that
+// never passes does not stop it.
 func TestConnectedTunnelIsKeptWhenReadinessCheckTimesOut(t *testing.T) {
+	original := tunnelReadyTimeout
+	tunnelReadyTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { tunnelReadyTimeout = original })
 	marker := filepath.Join(t.TempDir(), "marker")
 	var cmd *exec.Cmd
-	var probes atomic.Int32
-	process, err := startTunnelProcess(context.Background(), cloudflaredSpec("cloudflared", marker, &cmd, 10*time.Second, 200*time.Millisecond, func(ctx context.Context, _ string) error {
-		probes.Add(1)
+	checked := make(chan struct{})
+	process, err := startTunnelProcess(context.Background(), cloudflaredSpec("cloudflared", marker, &cmd, 10*time.Second, func(ctx context.Context, _ string) error {
 		<-ctx.Done()
+		close(checked)
 		return fmt.Errorf("%w (last check: lookup fixture.trycloudflare.com: no such host)", ctx.Err())
 	}, nil))
 	if err != nil {
 		t.Fatalf("connected tunnel was dropped: %v", err)
 	}
 	defer process.stop()
-	if process.verified || process.verify == nil || process.probeErr == nil {
-		t.Fatalf("verified=%v verify=%v probeErr=%v", process.verified, process.verify != nil, process.probeErr)
+	s := &Server{console: quietConsole(t)}
+	captureStdout(t, func() { s.announceTunnel(context.Background(), process) })
+	select {
+	case <-checked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("background check did not run")
 	}
+	time.Sleep(100 * time.Millisecond)
 	select {
 	case <-process.done:
-		t.Fatal("tunnel process was stopped")
+		t.Fatal("tunnel process was stopped by the failed check")
 	default:
-	}
-	if probes.Load() != 1 {
-		t.Fatalf("probe ran %d times", probes.Load())
 	}
 }
 
 func TestTunnelWithURLButNoConnectionIsStoppedAfterConnectTimeout(t *testing.T) {
 	var cmd *exec.Cmd
-	process, err := startTunnelProcess(context.Background(), cloudflaredSpec("never-registers", filepath.Join(t.TempDir(), "marker"), &cmd, 300*time.Millisecond, time.Minute, func(context.Context, string) error {
+	process, err := startTunnelProcess(context.Background(), cloudflaredSpec("never-registers", filepath.Join(t.TempDir(), "marker"), &cmd, 300*time.Millisecond, func(context.Context, string) error {
 		t.Error("probed a tunnel that never connected")
 		return nil
 	}, nil))
@@ -566,68 +582,97 @@ func TestFindCloudflaredExecutableUsesPlatformBinary(t *testing.T) {
 	}
 }
 
-// End to end with a fake cloudflared: the screen shows short status lines
-// and the paste instructions; the raw cloudflared output goes to the log.
-func TestMockCloudflaredShowsStatusAndKeepsRawOutputInLog(t *testing.T) {
+// captureStdout returns what fn prints to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	original := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = writer
+	output := make(chan string, 1)
+	go func() {
+		var buffer bytes.Buffer
+		_, _ = buffer.ReadFrom(reader)
+		output <- buffer.String()
+	}()
+	defer func() { os.Stdout = original }()
+	fn()
+	writer.Close()
+	os.Stdout = original
+	return <-output
+}
+
+// End to end with a fake cloudflared: the screen shows only the old box,
+// as before 0f39108; cloudflared's raw output goes to the log file (and to
+// the screen only with verbose).
+func TestMockCloudflaredShowsOnlyTheBoxAndKeepsRawOutputInLog(t *testing.T) {
 	for _, verbose := range []bool{false, true} {
 		t.Run(fmt.Sprintf("verbose=%v", verbose), func(t *testing.T) {
-			locales.Init("en")
-			screen := &syncBuffer{}
+			locales.Init("pl")
+			t.Cleanup(func() { locales.Init("en") })
 			stateDir := t.TempDir()
-			console := newTunnelConsole(screen, stateDir, verbose)
-			s := &Server{console: console}
+			var console *tunnelConsole
 			origin := mcpOrigin(t)
 			marker := filepath.Join(t.TempDir(), "marker")
 			var cmd *exec.Cmd
 			var dnsFailures atomic.Int32
-			cloudflared := func(ctx context.Context, _ string) (*tunnelProcess, error) {
-				return startTunnelProcess(ctx, tunnelSpec{
-					command:          helperCommand("cloudflared", marker, &cmd),
-					urlPattern:       cloudflaredURLPattern,
-					connectedPattern: cloudflaredConnectedPattern,
-					connectTimeout:   10 * time.Second,
-					readyTimeout:     10 * time.Second,
-					// The public name does not resolve for the first checks,
-					// then the check reaches the real MCP handler.
-					probe: func(ctx context.Context, _ string) error {
-						client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-							if dnsFailures.Add(1) <= 3 {
-								return nil, &net.DNSError{Err: "no such host", Name: "fixture.trycloudflare.com", IsNotFound: true}
-							}
-							return http.DefaultTransport.RoundTrip(req)
-						})}
-						return waitForTunnelHealthWithClient(ctx, origin.URL, client, time.Millisecond)
-					},
-					output:      console.raw("cloudflared"),
-					onConnected: func(string) { console.status(markWork, locales.T("tunnel.connected")) },
-				})
-			}
-			pinggy := func(context.Context, string) (*tunnelProcess, error) {
-				t.Error("pinggy started although cloudflared connected")
-				return nil, nil
-			}
-			tunnel, err := s.startTunnelWithProviders(context.Background(), origin.URL, cloudflared, pinggy)
-			if err != nil {
-				t.Fatal(err)
+			checked := make(chan struct{})
+			var tunnel *tunnelProcess
+			text := captureStdout(t, func() {
+				console = newTunnelConsole(os.Stdout, stateDir, verbose)
+				s := &Server{console: console}
+				cloudflared := func(ctx context.Context, _ string) (*tunnelProcess, error) {
+					return startTunnelProcess(ctx, tunnelSpec{
+						command:          helperCommand("cloudflared", marker, &cmd),
+						urlPattern:       cloudflaredURLPattern,
+						connectedPattern: cloudflaredConnectedPattern,
+						connectTimeout:   10 * time.Second,
+						// The public name does not resolve for the first checks,
+						// then the check reaches the real MCP handler.
+						probe: func(ctx context.Context, _ string) error {
+							defer close(checked)
+							client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+								if dnsFailures.Add(1) <= 3 {
+									return nil, &net.DNSError{Err: "no such host", Name: "fixture.trycloudflare.com", IsNotFound: true}
+								}
+								return http.DefaultTransport.RoundTrip(req)
+							})}
+							return waitForTunnelHealthWithClient(ctx, origin.URL, client, time.Millisecond)
+						},
+						output: console.raw("cloudflared"),
+					})
+				}
+				pinggy := func(context.Context, string) (*tunnelProcess, error) {
+					t.Error("pinggy started although cloudflared connected")
+					return nil, nil
+				}
+				var err error
+				tunnel, err = s.startTunnelWithProviders(context.Background(), origin.URL, cloudflared, pinggy)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				select {
+				case <-checked:
+				case <-time.After(10 * time.Second):
+					t.Error("background check did not finish")
+				}
+				time.Sleep(50 * time.Millisecond)
+			})
+			if tunnel == nil {
+				t.Fatal("no tunnel")
 			}
 			defer tunnel.stop()
-			if !tunnel.verified {
-				t.Fatalf("tunnel not verified: %v", tunnel.probeErr)
-			}
 			console.Close()
-			text := screen.String()
-			for _, want := range []string{
-				"Starting the public tunnel: cloudflared",
-				"Tunnel connected",
-				"Ready: the MCP server answers through the tunnel.",
-				"no uptime guarantee",
-				"\nhttps://fixture.trycloudflare.com/mcp\n",
-				"No authentication",
-				"Developer mode",
-			} {
+			for _, want := range []string{"TUNEL AKTYWNY", "Wklej w ChatGPT jako adres serwera MCP:", "║  https://fixture.trycloudflare.com/mcp"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("screen lacks %q:\n%s", want, text)
 				}
+			}
+			if strings.Contains(text, "/sse") {
+				t.Errorf("Quick Tunnel box offers /sse:\n%s", text)
 			}
 			for _, raw := range []string{"Thank you for trying", "ICMP proxy", "curve preferences", "Registered tunnel connection"} {
 				if got := strings.Contains(text, raw); got != verbose {
@@ -638,48 +683,28 @@ func TestMockCloudflaredShowsStatusAndKeepsRawOutputInLog(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, raw := range []string{"Thank you for trying", "ICMP proxy", "Registered tunnel connection"} {
-				if !strings.Contains(string(logData), raw) {
-					t.Errorf("log lacks %q", raw)
+			for _, want := range []string{"Thank you for trying", "Registered tunnel connection", "check passed"} {
+				if !strings.Contains(string(logData), want) {
+					t.Errorf("log lacks %q:\n%s", want, logData)
 				}
 			}
 		})
 	}
 }
 
-func TestUnverifiedTunnelIsAnnouncedAndCheckedInBackground(t *testing.T) {
-	locales.Init("en")
-	screen := &syncBuffer{}
-	s := &Server{console: newTunnelConsole(screen, t.TempDir(), false)}
-	defer s.console.Close()
-	done := make(chan struct{})
-	defer close(done)
-	verified := make(chan struct{})
-	tunnel := &tunnelProcess{
-		url: "https://fixture.trycloudflare.com", done: done, cancel: func() {},
-		probeErr: errors.New("context deadline exceeded (last check: no such host)"),
-		verify: func(context.Context) error {
-			defer close(verified)
-			return nil
-		},
+func TestAllProvidersFailingPrintsTheOldWarningOnly(t *testing.T) {
+	locales.Init("pl")
+	t.Cleanup(func() { locales.Init("en") })
+	s := &Server{console: quietConsole(t)}
+	fail := func(context.Context, string) (*tunnelProcess, error) {
+		return nil, errors.New("tunnel program exited: exit status 1")
 	}
-	tunnel, err := s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1",
-		func(context.Context, string) (*tunnelProcess, error) { return tunnel, nil },
-		func(context.Context, string) (*tunnelProcess, error) { return nil, nil })
-	if err != nil || tunnel == nil {
-		t.Fatal(err)
+	var err error
+	text := captureStdout(t, func() { _, err = s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1", fail, fail) })
+	if err == nil {
+		t.Fatal("no error")
 	}
-	select {
-	case <-verified:
-	case <-time.After(3 * time.Second):
-		t.Fatal("background check never ran")
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for !strings.Contains(screen.String(), "Ready: the MCP server") && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	text := screen.String()
-	if !strings.Contains(text, "this computer could not reach it yet") || !strings.Contains(text, "https://fixture.trycloudflare.com/mcp") || !strings.Contains(text, "Ready: the MCP server") {
-		t.Fatalf("screen:\n%s", text)
+	if text != "⚠️  cloudflared nie zwrócił URL — serwer działa tylko lokalnie\n" {
+		t.Fatalf("screen = %q", text)
 	}
 }

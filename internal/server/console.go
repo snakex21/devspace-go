@@ -10,20 +10,9 @@ import (
 	"time"
 )
 
-// Status markers are plain ASCII: the Windows console does not draw emoji
-// with its default fonts.
-const (
-	markWork = "[..]"
-	markOK   = "[OK]"
-	markWarn = "[!]"
-	markFail = "[X]"
-	markInfo = "[i]"
-)
-
-// tunnelConsole shows short, translated status lines on screen and sends
-// the raw output of cloudflared and ssh to a log file. With verbose set, the
-// raw output is shown on screen as well. A nil *tunnelConsole prints status
-// lines to stdout and drops raw output.
+// tunnelConsole sends the raw output of cloudflared and ssh, and details of
+// tunnel failures, to a log file instead of the screen. With verbose set,
+// the raw output is shown on screen as well. A nil *tunnelConsole drops it.
 type tunnelConsole struct {
 	mu      sync.Mutex
 	out     io.Writer
@@ -84,30 +73,6 @@ func (c *tunnelConsole) writer() io.Writer {
 	return c.out
 }
 
-// status prints one short line, and records it in the log file.
-func (c *tunnelConsole) status(mark, text string) {
-	line := mark + " " + text
-	if c == nil {
-		fmt.Fprintln(os.Stdout, line)
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	fmt.Fprintln(c.writer(), line)
-	c.writeLogLocked("devspace", line)
-}
-
-// print writes a block of text to the screen only.
-func (c *tunnelConsole) print(text string) {
-	if c == nil {
-		fmt.Fprint(os.Stdout, text)
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	fmt.Fprint(c.writer(), text)
-}
-
 // logf records a detail in the log file only (on screen with verbose).
 func (c *tunnelConsole) logf(format string, args ...any) {
 	if c == nil {
@@ -118,7 +83,7 @@ func (c *tunnelConsole) logf(format string, args ...any) {
 	defer c.mu.Unlock()
 	c.writeLogLocked("devspace", line)
 	if c.verbose {
-		fmt.Fprintln(c.writer(), "     | "+line)
+		fmt.Fprintln(c.writer(), line)
 	}
 }
 
@@ -133,7 +98,7 @@ func (c *tunnelConsole) raw(source string) func(string) {
 		defer c.mu.Unlock()
 		c.writeLogLocked(source, line)
 		if c.verbose {
-			fmt.Fprintln(c.writer(), "     | "+source+": "+line)
+			fmt.Fprintln(c.writer(), line)
 		}
 	}
 }

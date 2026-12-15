@@ -142,17 +142,15 @@ Serwer automatycznie wykrywa, który jest dostępny. Uruchom ponownie serwer, ab
 
 ### Gotowość połączenia i diagnostyka
 
-Serwer lokalny zaczyna nasłuchiwać przed uruchomieniem tunelu. Konsola pokazuje
-krótkie komunikaty (serwer lokalny, start tunelu, połączono, gotowe), a potem
-dokładny adres do wklejenia, zakończony `/mcp`, z krokami w ChatGPT
-(Uwierzytelnianie: Brak uwierzytelniania). Surowe wyjście `cloudflared`/`ssh`
+Serwer lokalny zaczyna nasłuchiwać przed uruchomieniem tunelu. Ramka
+**TUNEL AKTYWNY** z adresem do wklejenia (zakończonym `/mcp`) pojawia się, gdy
+`cloudflared` wypisze `Registered tunnel connection`; w ChatGPT wybierz
+Uwierzytelnianie: Brak uwierzytelniania. Surowe wyjście `cloudflared`/`ssh`
 trafia do `<stateDir>/logs/tunnel.log`; `devspace serve --verbose` pokazuje je
-także na ekranie. Tunel jest połączony, gdy `cloudflared` wypisze `Registered
-tunnel connection`; potem Dev Space Go wysyła MCP `initialize` na publiczny
-`/mcp` przez maks. 90 s (z publicznym DNS, jeśli lokalna pamięć DNS wciąż twierdzi,
-że nowej nazwy nie ma). Połączonego tunelu nie zamyka wolne sprawdzenie: zostaje
-ogłoszony jako jeszcze niezweryfikowany i sprawdzany w tle.
-`devspace serve --no-tunnel` uruchamia serwer tylko lokalnie.
+także na ekranie. Potem Dev Space Go wysyła MCP `initialize` na publiczny `/mcp`
+przez maks. 90 s (z publicznym DNS, jeśli lokalna pamięć DNS wciąż twierdzi, że
+nowej nazwy nie ma) i zapisuje wynik w logu; to sprawdzenie nigdy nie zamyka
+połączonego tunelu. `devspace serve --no-tunnel` uruchamia serwer tylko lokalnie.
 Ctrl+C przerywa również uruchamianie tunelu i kończy jego proces potomny.
 
 Z domyślnym Cloudflare Quick Tunnel używaj **`/mcp`**. Quick Tunnels

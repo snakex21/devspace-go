@@ -142,17 +142,15 @@ Server auto-detects which one is available. Restart the server for a new Cloudfl
 
 ### Connection readiness and troubleshooting
 
-The local server starts listening before the tunnel is launched. The console
-shows short status lines (local server, starting, connected, ready) and then the
-exact URL to paste, ending in `/mcp`, with the ChatGPT steps (Authentication:
-No authentication). Raw `cloudflared`/`ssh` output is saved to
+The local server starts listening before the tunnel is launched. The TUNNEL
+ACTIVE box with the URL to paste (ending in `/mcp`) appears as soon as
+`cloudflared` reports `Registered tunnel connection`; in ChatGPT choose
+Authentication: No authentication. Raw `cloudflared`/`ssh` output is saved to
 `<stateDir>/logs/tunnel.log`; `devspace serve --verbose` also shows it on screen.
-A tunnel counts as connected when `cloudflared` reports `Registered tunnel
-connection`; Dev Space Go then sends an MCP `initialize` to the public `/mcp`
-for up to 90 s (falling back to public DNS if the local DNS cache still says the
-new host does not exist). A connected tunnel is never stopped because that check
-is slow; it is announced as not yet verified and checked in the background.
-`devspace serve --no-tunnel` runs locally only.
+Then Dev Space Go sends an MCP `initialize` to the public `/mcp` for up to 90 s
+(falling back to public DNS if the local DNS cache still says the new host does
+not exist) and writes the result to the log; this check never stops a connected
+tunnel. `devspace serve --no-tunnel` runs locally only.
 Ctrl+C also cancels an in-progress tunnel startup and reaps the child process.
 
 Use **`/mcp`** with the default Cloudflare Quick Tunnel. Quick Tunnels

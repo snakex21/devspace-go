@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 	"github.com/snakex21/devspace-go/internal/locales"
@@ -31,20 +32,17 @@ const (
 	cloudflaredConnectTimeout = 60 * time.Second
 	// pinggyConnectTimeout bounds the wait for pinggy's URL. ssh runs with
 	// BatchMode, so it never waits for a password or host-key prompt.
-	pinggyConnectTimeout = 30 * time.Second
-	// tunnelReadyTimeout is how long a connected tunnel is checked end to end
-	// (an MCP initialize through the public URL) before it is announced
-	// anyway as connected but not yet verified. A slow check never stops a
-	// connected tunnel.
-	tunnelReadyTimeout = 90 * time.Second
-	// tunnelBackgroundCheck bounds the background check that keeps running
-	// after an unverified tunnel has been announced.
-	tunnelBackgroundCheck  = 10 * time.Minute
+	pinggyConnectTimeout   = 30 * time.Second
 	cloudflaredMaxAttempts = 2
 	tunnelProbeInterval    = 500 * time.Millisecond
 	tunnelProbeMaxInterval = 5 * time.Second
 	maxTunnelLogLine       = 64 * 1024
 )
+
+// tunnelReadyTimeout bounds the end-to-end check (an MCP initialize through
+// the public URL) after a tunnel is announced. A slow check never stops a
+// connected tunnel. A variable so tests can shorten it.
+var tunnelReadyTimeout = 90 * time.Second
 
 var (
 	cloudflaredURLPattern = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.com\b`)
@@ -63,11 +61,10 @@ var (
 type tunnelProcess struct {
 	url      string
 	provider string
-	// verified reports that an MCP initialize through url succeeded. A
-	// connected but unverified tunnel is kept; verify re-runs the check.
-	verified bool
-	probeErr error
+	// verify checks url end to end (an MCP initialize through /mcp);
+	// verified records a passed check. Neither ever stops the tunnel.
 	verify   func(context.Context) error
+	verified bool
 	done     chan struct{}
 	cancel   context.CancelFunc
 	err      error
@@ -100,16 +97,17 @@ type namedProvider struct {
 }
 
 // startTunnelWithProviders tries cloudflared (twice) and then pinggy. A
-// provider returns (nil, nil) when its program is not installed.
+// provider returns (nil, nil) when its program is not installed. The console
+// looks as before 0f39108: a "starting" line per attempt, the box with the
+// URL once the tunnel is connected, or one warning when none could start.
+// Failure details go to the tunnel log.
 func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cloudflared, pinggy tunnelProvider) (*tunnelProcess, error) {
-	console := s.console
 	providers := []namedProvider{}
 	for attempt := 0; attempt < cloudflaredMaxAttempts; attempt++ {
 		providers = append(providers, namedProvider{"cloudflared", cloudflared})
 	}
 	providers = append(providers, namedProvider{"pinggy", pinggy})
 	missing := map[string]bool{}
-	failed := false
 	var lastErr error
 	for _, provider := range providers {
 		if ctx.Err() != nil {
@@ -117,11 +115,6 @@ func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cl
 		}
 		if missing[provider.name] {
 			continue
-		}
-		if provider.name == "pinggy" && failed {
-			console.status(markWarn, locales.T("tunnel.fallback", provider.name))
-		} else {
-			console.status(markWork, locales.T("tunnel.starting", provider.name))
 		}
 		tunnel, err := provider.start(ctx, origin)
 		if err == nil && tunnel != nil {
@@ -135,45 +128,36 @@ func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cl
 		}
 		if err == nil {
 			missing[provider.name] = true
-			console.status(markWarn, locales.T("tunnel.missing", provider.name))
+			s.console.logf("%s is not installed", provider.name)
 			continue
 		}
 		lastErr = err
-		failed = true
 		if ctx.Err() == nil {
-			console.status(markFail, locales.T("tunnel.failed", provider.name, err))
+			s.console.logf("%s did not start: %v", provider.name, err)
+			log.Debug().Err(err).Str("provider", provider.name).Msg("tunnel startup failed")
 		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	fmt.Printf("⚠️  %s\n", locales.T("tunnel.cloudflared_timeout"))
 	if lastErr == nil {
 		return nil, errNoTunnelProvider
 	}
 	return nil, lastErr
 }
 
-// announceTunnel prints the result and the text to paste into ChatGPT. An
-// unverified tunnel is announced too (it is connected; only this computer's
-// check through it has not passed yet) and checked again in the background.
+// announceTunnel prints the box as soon as the tunnel is connected. The
+// end-to-end check through <url>/mcp then runs in the background for up to
+// tunnelReadyTimeout; its result goes to the tunnel log. It never stops the
+// tunnel: a failure here is often only this computer's DNS cache.
 func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) {
-	console := s.console
-	if tunnel.verified {
-		console.status(markOK, locales.T("tunnel.ready"))
-	} else {
-		if tunnel.probeErr != nil {
-			console.logf("readiness check did not pass: %v", tunnel.probeErr)
-		}
-		console.status(markWarn, locales.T("tunnel.unverified"))
-	}
-	if tunnel.provider == "cloudflared" {
-		console.status(markInfo, locales.T("tunnel.quick_warning"))
-	}
-	console.print(tunnelBanner(tunnel.url))
-	if tunnel.verified || tunnel.verify == nil || tunnel.done == nil {
+	printTunnelURL(tunnel.url)
+	if tunnel.verify == nil || tunnel.done == nil {
 		return
 	}
-	checkCtx, cancel := context.WithTimeout(ctx, tunnelBackgroundCheck)
+	console := s.console
+	checkCtx, cancel := context.WithTimeout(ctx, tunnelReadyTimeout)
 	go func() {
 		select {
 		case <-tunnel.done:
@@ -183,12 +167,13 @@ func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) {
 	}()
 	go func() {
 		defer cancel()
-		err := tunnel.verify(checkCtx)
-		if err == nil {
-			console.status(markOK, locales.T("tunnel.ready"))
+		if err := tunnel.verify(checkCtx); err != nil {
+			console.logf("check through %s/mcp did not pass (the tunnel stays up): %v", tunnel.url, err)
+			log.Debug().Err(err).Msg("tunnel readiness check did not pass")
 			return
 		}
-		console.logf("background readiness check stopped: %v", err)
+		tunnel.verified = true
+		console.logf("check passed: the MCP server answers through %s/mcp", tunnel.url)
 	}()
 }
 
@@ -222,7 +207,7 @@ func (p backoffPolicy) delay(attempt int, random func(int64) int64) time.Duratio
 // superviseTunnel keeps a public tunnel running until ctx is canceled. When
 // the tunnel process exits (network loss, sleep/hibernation, a crash of the
 // tunnel program) it is restarted with backoff. A restarted Quick Tunnel gets
-// a new URL, which is printed in a new banner.
+// a new URL, which is printed in a new box.
 func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, policy backoffPolicy, console *tunnelConsole) {
 	attempt := 0
 	for {
@@ -234,10 +219,9 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 			return
 		}
 		if errors.Is(err, errNoTunnelProvider) {
-			console.status(markFail, locales.T("tunnel.no_program"))
+			console.logf("no tunnel program found; server is available locally only")
 			return
 		}
-		exited := false
 		if tunnel != nil {
 			startedAt := time.Now()
 			select {
@@ -246,8 +230,8 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 				return
 			case <-tunnel.done:
 				tunnel.stop()
-				exited = true
 				console.logf("tunnel exited: %v", tunnel.err)
+				log.Error().Err(tunnel.err).Msg("tunnel exited; public URL is no longer active; server remains available locally")
 			}
 			if time.Since(startedAt) >= policy.resetAfter {
 				attempt = 0
@@ -255,12 +239,7 @@ func superviseTunnel(ctx context.Context, origin string, start tunnelStarter, po
 		}
 		delay := policy.delay(attempt, rand.Int64N)
 		attempt++
-		if exited {
-			console.status(markFail, locales.T("tunnel.exited", roundDelay(delay)))
-		} else {
-			console.status(markFail, locales.T("tunnel.none", roundDelay(delay)))
-		}
-		log.Debug().Dur("retry_in", delay).Int("attempt", attempt).Msg("restarting tunnel")
+		console.logf("restarting tunnel in %s (attempt %d)", roundDelay(delay), attempt)
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -284,7 +263,7 @@ func (s *Server) startCloudflared(ctx context.Context, origin string) (*tunnelPr
 		return nil, nil
 	}
 	console := s.console
-	console.logf("cloudflared: %s", executable)
+	fmt.Printf("\n🔗  %s\n    %s\n\n", locales.T("tunnel.starting_cloudflared"), executable)
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			return exec.CommandContext(ctx, executable, "tunnel", "--no-autoupdate", "--url", origin)
@@ -292,12 +271,8 @@ func (s *Server) startCloudflared(ctx context.Context, origin string) (*tunnelPr
 		urlPattern:       cloudflaredURLPattern,
 		connectedPattern: cloudflaredConnectedPattern,
 		connectTimeout:   cloudflaredConnectTimeout,
-		readyTimeout:     tunnelReadyTimeout,
 		probe:            waitForTunnelHealth,
 		output:           console.raw("cloudflared"),
-		onConnected: func(string) {
-			console.status(markWork, locales.T("tunnel.connected"))
-		},
 	})
 }
 
@@ -313,6 +288,7 @@ func (s *Server) startPinggy(ctx context.Context, origin string) (*tunnelProcess
 	// Forward to the actual bound address, including an ephemeral port or IPv6.
 	target := "0:" + net.JoinHostPort(originURL.Hostname(), originURL.Port())
 	console := s.console
+	fmt.Printf("\n🔗  %s\n\n", locales.T("tunnel.starting_pinggy"))
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			// -T: no terminal, so pinggy prints plain URL lines instead of a
@@ -328,12 +304,8 @@ func (s *Server) startPinggy(ctx context.Context, origin string) (*tunnelProcess
 		},
 		urlPattern:     pinggyURLPattern,
 		connectTimeout: pinggyConnectTimeout,
-		readyTimeout:   tunnelReadyTimeout,
 		probe:          waitForTunnelHealth,
 		output:         console.raw("pinggy"),
-		onConnected: func(string) {
-			console.status(markWork, locales.T("tunnel.connected"))
-		},
 	})
 }
 
@@ -348,19 +320,17 @@ type tunnelSpec struct {
 	// connectTimeout bounds the wait for the URL and the connection. A
 	// program that is not connected by then is stopped.
 	connectTimeout time.Duration
-	// readyTimeout bounds the end-to-end check of a connected tunnel. When it
-	// passes without success the tunnel is kept and returned unverified.
-	readyTimeout time.Duration
-	probe        func(context.Context, string) error
-	output       func(string)
-	onConnected  func(string)
+	// probe checks the public URL end to end; it runs after the tunnel is
+	// announced (see announceTunnel) and never stops it.
+	probe  func(context.Context, string) error
+	output func(string)
 }
 
 // startTunnelProcess continuously drains both output streams. A URL only
-// means it was allocated; the tunnel must also report a connection. It is
-// then checked end to end; a connected tunnel is never stopped because that
-// check is slow or blocked on this computer (for example by a cached
-// NXDOMAIN for the brand-new host name).
+// means it was allocated; the tunnel must also report a connection, and is
+// returned as soon as it does. The end-to-end check (verify) runs later and
+// never stops a connected tunnel, which may be slow or blocked on this
+// computer, for example by a cached NXDOMAIN for the brand-new host name.
 func startTunnelProcess(parent context.Context, spec tunnelSpec) (*tunnelProcess, error) {
 	ctx, cancel := context.WithCancel(parent)
 	p := &tunnelProcess{cancel: cancel, done: make(chan struct{})}
@@ -436,32 +406,8 @@ func startTunnelProcess(parent context.Context, spec tunnelSpec) (*tunnelProcess
 	if err := parent.Err(); err != nil {
 		return nil, err
 	}
-	connectCancel()
-	if spec.onConnected != nil {
-		spec.onConnected(p.url)
-	}
-	readyCtx, readyCancel := context.WithTimeout(ctx, spec.readyTimeout)
-	defer readyCancel()
-	ready := make(chan error, 1)
-	go func() { ready <- spec.probe(readyCtx, p.url) }()
-	var probeErr error
-	select {
-	case probeErr = <-ready:
-	case <-p.done:
-		return nil, tunnelExitError(p.err)
-	}
-	select {
-	case <-p.done:
-		return nil, tunnelExitError(p.err)
-	default:
-	}
-	if err := parent.Err(); err != nil {
-		return nil, err
-	}
-	p.verified = probeErr == nil
-	if !p.verified {
-		p.probeErr = probeErr
-		publicURL, probe := p.url, spec.probe
+	publicURL, probe := p.url, spec.probe
+	if probe != nil {
 		p.verify = func(ctx context.Context) error { return probe(ctx, publicURL) }
 	}
 	keep = true
@@ -697,30 +643,33 @@ func findCloudflaredExecutable() string {
 	return ""
 }
 
-// tunnelBanner returns the block with the exact text to paste into ChatGPT.
-// It has no right border: a long translated line or URL may wrap in a narrow
-// console window without breaking the frame, and the URL sits alone on its
-// line so it can be selected and copied whole.
-func tunnelBanner(publicURL string) string {
-	mcpURL := publicURL + "/mcp"
-	supportsSSE := !strings.HasSuffix(strings.TrimPrefix(publicURL, "https://"), ".trycloudflare.com")
-	rule := strings.Repeat("=", 64)
-	var b strings.Builder
-	b.WriteString("\n" + rule + "\n")
-	b.WriteString("  " + locales.T("tunnel.active") + "\n\n")
-	b.WriteString("  " + locales.T("tunnel.paste_chatgpt") + "\n\n")
-	b.WriteString(mcpURL + "\n\n")
+// printTunnelURL prints the box as it looked before 0f39108. Cloudflare
+// Quick Tunnels do not support SSE, so the /sse lines are left out for them.
+func printTunnelURL(url string) {
+	mcpURL := url + "/mcp"
+	sseURL := url + "/sse"
+	supportsSSE := !strings.HasSuffix(strings.TrimPrefix(url, "https://"), ".trycloudflare.com")
+	lines := []string{"🌐 " + locales.T("tunnel.active"), mcpURL}
 	if supportsSSE {
-		b.WriteString("  " + locales.T("tunnel.try_sse") + "\n")
-		b.WriteString(publicURL + "/sse\n\n")
+		lines = append(lines, sseURL)
 	}
-	for _, line := range strings.Split(locales.T("tunnel.steps"), "\n") {
-		b.WriteString("  " + line + "\n")
+	lines = append(lines, "", locales.T("tunnel.paste_chatgpt"), mcpURL)
+	if supportsSSE {
+		lines = append(lines, locales.T("tunnel.try_sse"))
 	}
-	b.WriteString(rule + "\n\n")
-	return b.String()
-}
+	width := 54
+	for _, line := range lines {
+		if lineWidth := utf8.RuneCountInString(line); lineWidth > width {
+			width = lineWidth
+		}
+	}
 
-func printTunnelURL(publicURL string) {
-	fmt.Print(tunnelBanner(publicURL))
+	fmt.Println()
+	fmt.Printf("╔%s╗\n", strings.Repeat("═", width+4))
+	for _, line := range lines {
+		padding := strings.Repeat(" ", width-utf8.RuneCountInString(line))
+		fmt.Printf("║  %s%s  ║\n", line, padding)
+	}
+	fmt.Printf("╚%s╝\n", strings.Repeat("═", width+4))
+	fmt.Println()
 }

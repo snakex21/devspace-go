@@ -9,9 +9,8 @@ import (
 
 var formatVerb = regexp.MustCompile(`%[sdv]`)
 
-// Every language must carry the same tunnel status lines and ChatGPT
-// instructions as English, with the same format verbs and the same number
-// of instruction lines.
+// Every language must carry the tunnel texts the console prints, with the
+// same format verbs as English.
 func TestTunnelStringsCompleteInEveryLanguage(t *testing.T) {
 	files := map[string]map[string]string{}
 	entries, err := localeFS.ReadDir(".")
@@ -36,8 +35,10 @@ func TestTunnelStringsCompleteInEveryLanguage(t *testing.T) {
 			keys = append(keys, key)
 		}
 	}
-	if len(keys) < 15 {
-		t.Fatalf("English has only %d tunnel strings", len(keys))
+	for _, used := range []string{"tunnel.starting_cloudflared", "tunnel.starting_pinggy", "tunnel.active", "tunnel.paste_chatgpt", "tunnel.try_sse", "tunnel.cloudflared_timeout"} {
+		if english[used] == "" {
+			t.Fatalf("English lacks %s", used)
+		}
 	}
 	for lang, table := range files {
 		for key := range table {
@@ -54,12 +55,6 @@ func TestTunnelStringsCompleteInEveryLanguage(t *testing.T) {
 			if got, want := strings.Join(formatVerb.FindAllString(value, -1), ""), strings.Join(formatVerb.FindAllString(english[key], -1), ""); got != want {
 				t.Errorf("%s: %s has verbs %q, want %q", lang, key, got, want)
 			}
-		}
-		if got, want := strings.Count(table["tunnel.steps"], "\n"), strings.Count(english["tunnel.steps"], "\n"); got != want {
-			t.Errorf("%s: tunnel.steps has %d lines, want %d", lang, got+1, want+1)
-		}
-		if !strings.Contains(table["tunnel.steps"], "/mcp") {
-			t.Errorf("%s: tunnel.steps does not mention /mcp", lang)
 		}
 	}
 }
