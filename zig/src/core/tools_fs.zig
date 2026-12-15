@@ -223,7 +223,7 @@ pub fn move(c: *const Ctx, args: Args) !Result {
     const root = try paths.clean(c.a, s.root);
     if (paths.isInsideRoot(c.a, root, s.path) or paths.isInsideRoot(c.a, root, t.path))
         return common.fail(c, z, "cannot move the workspace root or one of its parents", .{});
-    if (paths.isInsideRoot(c.a, s.path, t.path) and !paths.samePath(c.a, t.path, s.path))
+    if (paths.isInsideRoot(c.a, t.path, s.path) and !paths.samePath(c.a, t.path, s.path))
         return common.fail(c, z, "cannot move {s} into itself", .{src_in});
     if (paths.lstat(c.a, s.path).kind == .missing) return common.fail(c, z, "source not found: {s}", .{src_in});
     if (paths.lstat(c.a, t.path).kind != .missing) {
@@ -295,19 +295,40 @@ pub fn ls(c: *const Ctx, args: Args) !Result {
     for (names.items) |e| {
         if (hide and c.guard().hidden(c.a, try std.fs.path.join(c.a, &.{ r.path, e.name }))) continue;
         if (out.items.len > 0) try out.append(c.a, '\n');
-        const st = dir.statFile(e.name) catch {
+        const st = lstatInfo(c.a, try std.fs.path.join(c.a, &.{ r.path, e.name })) orelse {
             try out.appendSlice(c.a, e.name);
             continue;
         };
-        const is_dir = st.kind == .directory or e.kind == .directory;
-        const size: u64 = if (is_dir) 0 else st.size;
         try out.print(c.a, "{s} {s: >8} {s} {s}{s}", .{
-            if (is_dir) "d" else "-", try formatSize(c.a, size), try formatMtime(c.a, st.mtime), e.name, if (is_dir) "/" else "",
+            if (st.is_dir) "d" else "-", try formatSize(c.a, st.size), try formatMtime(c.a, st.mtime_ns), e.name, if (st.is_dir) "/" else "",
         });
     }
     var text = try common.truncateOutput(c.a, out.items);
     if (text.len == 0) text = "Empty directory";
     return common.ok(c, text);
+}
+
+const WIN32_FILE_ATTRIBUTE_DATA = extern struct {
+    attrs: u32,
+    created: FILETIME,
+    accessed: FILETIME,
+    written: FILETIME,
+    size_high: u32,
+    size_low: u32,
+};
+extern "kernel32" fn GetFileAttributesExW([*:0]const u16, c_int, *WIN32_FILE_ATTRIBUTE_DATA) callconv(.winapi) i32;
+
+/// Go's Lstat as ls shows it: a junction or symlink is not a directory and
+/// has size 0; directories have size 0.
+fn lstatInfo(a: std.mem.Allocator, p: []const u8) ?struct { is_dir: bool, size: u64, mtime_ns: i128 } {
+    const w = std.unicode.wtf8ToWtf16LeAllocZ(a, p) catch return null;
+    var d: WIN32_FILE_ATTRIBUTE_DATA = undefined;
+    if (GetFileAttributesExW(w.ptr, 0, &d) == 0) return null;
+    const reparse = d.attrs & 0x400 != 0;
+    const is_dir = d.attrs & 0x10 != 0 and !reparse;
+    const size: u64 = if (is_dir or reparse) 0 else (@as(u64, d.size_high) << 32) | d.size_low;
+    const ticks: i128 = (@as(i128, d.written.hi) << 32) | d.written.lo;
+    return .{ .is_dir = is_dir, .size = size, .mtime_ns = (ticks - 116444736000000000) * 100 };
 }
 
 /// Go formatSize: "512 B", "1.5 KB" (base 1024).

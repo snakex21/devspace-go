@@ -11,6 +11,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    if (target.result.os.tag == .windows) {
+        core.linkSystemLibrary("user32", .{}); // CharLowerBuffW (path case folding)
+        core.linkSystemLibrary("ws2_32", .{});
+    }
 
     const exe = b.addExecutable(.{
         .name = "devspace",

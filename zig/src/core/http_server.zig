@@ -20,8 +20,16 @@ const windows = std.os.windows;
 
 pub const max_body_bytes = 10 * 1024 * 1024;
 pub const max_connections = 64;
-/// Idle keep-alive and slow-client limit for reading a request.
-pub const receive_timeout_ms = 120_000;
+/// Limit for each read phase (idle keep-alive + headers, body) and for
+/// sending the reply. A reaper thread closes connections past it, so a
+/// client that trickles one byte per second cannot hold a slot forever.
+pub const phase_deadline_ms = 120_000;
+
+const Slot = struct {
+    sock: std.atomic.Value(usize) = .init(0),
+    /// Milliseconds timestamp; 0 = no deadline (a tool is running).
+    deadline: std.atomic.Value(i64) = .init(0),
+};
 
 pub const Options = struct {
     host: []const u8 = "127.0.0.1",
@@ -41,6 +49,33 @@ pub const Server = struct {
     stopping: std.atomic.Value(bool) = .init(false),
     active: std.atomic.Value(u32) = .init(0),
     thread: ?std.Thread = null,
+    reaper: ?std.Thread = null,
+    slots: [max_connections]Slot = [_]Slot{.{}} ** max_connections,
+
+    fn claimSlot(self: *Server, sock: std.net.Stream.Handle) ?*Slot {
+        for (&self.slots) |*sl| {
+            if (sl.sock.cmpxchgStrong(0, @intFromPtr(sock), .acq_rel, .acquire) == null) {
+                sl.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
+                return sl;
+            }
+        }
+        return null;
+    }
+
+    fn reap(self: *Server) void {
+        while (!self.stopping.load(.acquire)) {
+            std.Thread.sleep(500 * std.time.ns_per_ms);
+            const now = std.time.milliTimestamp();
+            for (&self.slots) |*sl| {
+                const sock = sl.sock.load(.acquire);
+                const dl = sl.deadline.load(.acquire);
+                if (sock != 0 and dl != 0 and now > dl) {
+                    sl.deadline.store(0, .release);
+                    _ = ws2.shutdown(@ptrFromInt(sock), ws2.SD_BOTH);
+                }
+            }
+        }
+    }
 
     pub fn listen(gpa: std.mem.Allocator, app: *const mcp.App, opts: Options) (ListenError || error{OutOfMemory})!*Server {
         const addr = std.net.Address.parseIp(opts.host, opts.port) catch return error.AddressUnavailable;
@@ -60,6 +95,7 @@ pub const Server = struct {
 
     pub fn start(self: *Server) !void {
         self.thread = try std.Thread.spawn(.{ .stack_size = 256 * 1024 }, serveForever, .{self});
+        self.reaper = try std.Thread.spawn(.{ .stack_size = 64 * 1024 }, reap, .{self});
     }
 
     /// Stops accepting, waits (bounded) for active requests, frees the server.
@@ -67,6 +103,12 @@ pub const Server = struct {
         self.stopping.store(true, .release);
         self.listener.deinit(); // unblocks accept
         if (self.thread) |t| t.join();
+        if (self.reaper) |t| t.join();
+        // Unblock connections waiting for their next request.
+        for (&self.slots) |*sl| {
+            const sock = sl.sock.load(.acquire);
+            if (sock != 0) _ = ws2.shutdown(@ptrFromInt(sock), ws2.SD_BOTH);
+        }
         var waited: u32 = 0;
         while (self.active.load(.acquire) > 0 and waited < 5000) : (waited += 50) std.Thread.sleep(50 * std.time.ns_per_ms);
         if (self.active.load(.acquire) > 0) {
@@ -87,16 +129,17 @@ pub const Server = struct {
                 std.Thread.sleep(10 * std.time.ns_per_ms);
                 continue;
             };
-            if (self.active.load(.acquire) >= max_connections) {
+            const slot = self.claimSlot(conn.stream.handle);
+            if (slot == null) {
                 const msg = "HTTP/1.1 503 Service Unavailable\r\ncontent-type: text/plain\r\ncontent-length: 12\r\nconnection: close\r\n\r\nserver busy\n";
                 _ = conn.stream.write(msg) catch {};
                 conn.stream.close();
                 continue;
             }
-            setReceiveTimeout(conn.stream.handle, receive_timeout_ms);
             _ = self.active.fetchAdd(1, .acq_rel);
-            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self, conn }) catch {
+            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self, conn, slot.? }) catch {
                 _ = self.active.fetchSub(1, .acq_rel);
+                slot.?.sock.store(0, .release);
                 conn.stream.close();
                 continue;
             };
@@ -105,13 +148,9 @@ pub const Server = struct {
     }
 };
 
-fn setReceiveTimeout(sock: std.net.Stream.Handle, ms: u32) void {
-    const v: u32 = ms;
-    _ = ws2.setsockopt(sock, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&v), @sizeOf(u32));
-}
-
-fn handleConnection(server: *Server, conn: std.net.Server.Connection) void {
+fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slot) void {
     defer _ = server.active.fetchSub(1, .acq_rel);
+    defer slot.sock.store(0, .release);
     defer conn.stream.close();
     var rbuf: [16 * 1024]u8 = undefined;
     var wbuf: [16 * 1024]u8 = undefined;
@@ -119,10 +158,11 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection) void {
     var sw = conn.stream.writer(&wbuf);
     var http = std.http.Server.init(sr.interface(), &sw.interface);
     while (http.reader.state == .ready and !server.stopping.load(.acquire)) {
+        slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
         var req = http.receiveHead() catch return;
         var arena_state = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
         defer arena_state.deinit();
-        handleRequest(server, conn, arena_state.allocator(), &req) catch return;
+        handleRequest(server, conn, slot, arena_state.allocator(), &req) catch return;
     }
 }
 
@@ -225,7 +265,7 @@ fn constEql(a: []const u8, b: []const u8) bool {
     return d == 0;
 }
 
-fn handleRequest(server: *Server, conn: std.net.Server.Connection, arena: std.mem.Allocator, req: *std.http.Server.Request) !void {
+fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, arena: std.mem.Allocator, req: *std.http.Server.Request) !void {
     const target = req.head.target;
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
@@ -277,8 +317,10 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, arena: std.me
         return respondText(req, .payload_too_large, "request body too large\n", &.{});
     var body_buf: [8192]u8 = undefined;
     const body_reader = try req.readerExpectContinue(&body_buf);
+    slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
     const body = body_reader.allocRemaining(arena, .limited(max_body_bytes)) catch
         return respondText(req, .bad_request, "cannot read request body\n", &.{});
+    slot.deadline.store(0, .release); // the tool may run as long as it needs
 
     const event = CreateEventW(null, 1, 0, null) orelse return error.EventFailed;
     defer windows.CloseHandle(event);
@@ -288,6 +330,7 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, arena: std.me
     watch.done.store(true, .release);
     if (watcher) |w| w.join();
     const r = try reply;
+    slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
 
     var sid_buf: [26]u8 = undefined;
     var headers: [3]std.http.Header = undefined;

@@ -291,7 +291,10 @@ fn findAvailableAgentsFiles(a: std.mem.Allocator, root: []const u8, loaded: []co
             if (timer.read() >= walk_timeout_ns) break :walk;
             const rel = if (rel_dir.len == 0) e.name else try std.fmt.allocPrint(a, "{s}/{s}", .{ rel_dir, e.name });
             if (e.kind == .directory) {
-                if (!isSkippedWorkspaceDir(e.name)) try subdirs.append(a, rel);
+                // Zig reports junctions as directories; Go's walk does not
+                // follow them (a junction to a parent would loop).
+                const link = paths.lstat(a, try std.fs.path.join(a, &.{ root, rel })).link;
+                if (!link and !isSkippedWorkspaceDir(e.name)) try subdirs.append(a, rel);
                 continue;
             }
             files_seen += 1;

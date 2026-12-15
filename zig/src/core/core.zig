@@ -1,14 +1,30 @@
 //! DevSpace core library: shared by the CLI (`devspace serve`) and the GUI.
+pub const config = @import("config.zig");
+pub const service = @import("service.zig");
 pub const http_server = @import("http_server.zig");
 pub const mcp = @import("mcp.zig");
-pub const tools = @import("tools.zig");
-pub const pathguard = @import("pathguard.zig");
+pub const log = @import("log.zig");
+pub const access = @import("access.zig");
+pub const workspaces = @import("workspaces.zig");
 pub const proc = @import("proc_windows.zig");
+pub const toml = @import("toml.zig");
+pub const regex = @import("regex.zig");
 
 test {
+    _ = config;
+    _ = service;
     _ = http_server;
     _ = mcp;
-    _ = tools;
-    _ = pathguard;
+    _ = log;
+    _ = access;
+    _ = workspaces;
     _ = proc;
+    _ = toml;
+    _ = regex;
+    _ = @import("paths.zig");
+    _ = @import("validate.zig");
+    _ = @import("tool_common.zig");
+    _ = @import("tools_fs.zig");
+    _ = @import("tools_search.zig");
+    _ = @import("tools_shell.zig");
 }

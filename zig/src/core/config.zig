@@ -282,6 +282,7 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\# Empty: the folder DevSpace was started from.
         \\roots =
     );
+    try o.append(a, ' ');
     try tomlList(&o, a, v.roots);
     try o.appendSlice(a,
         \\
@@ -295,6 +296,7 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\# own settings are always blocked.
         \\mode =
     );
+    try o.append(a, ' ');
     try tomlString(&o, a, v.mode);
     try o.print(a, "\n# Give the same access to clients that come through the tunnel.\nremote = {}\n", .{v.remote});
     try o.appendSlice(a, "# Folders for mode = \"roots\".\nread_write = ");
@@ -316,6 +318,7 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\#   or one of: ngrok, cloudflare, quick, pinggy, off (local only)
         \\provider =
     );
+    try o.append(a, ' ');
     try tomlString(&o, a, v.tunnel);
     try o.appendSlice(a,
         \\
@@ -326,6 +329,7 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\# own settings ("ngrok config add-authtoken ...").
         \\domain =
     );
+    try o.append(a, ' ');
     try tomlString(&o, a, v.ngrok_domain);
     try o.appendSlice(a,
         \\

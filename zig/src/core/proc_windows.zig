@@ -117,6 +117,10 @@ pub const Options = struct {
     /// Named job object (`Local\...`), so a surviving job can be re-opened
     /// after a restart.
     job_name: ?[]const u8 = null,
+    /// Send stdout+stderr to this file instead of a pipe (survivors: the
+    /// output stays readable after DevSpace restarts, and the child never
+    /// writes into a closed pipe). `output` is ignored.
+    output_file: ?[]const u8 = null,
 };
 
 /// Output buffer shared by the reader thread and readers.
@@ -155,7 +159,7 @@ const Output = struct {
     }
 
     /// Ring read from absolute `offset`: data, the next offset, bytes lost.
-    fn readFrom(o: *Output, a: std.mem.Allocator, offset: u64, max: usize) !struct { data: []u8, next: u64, dropped: u64 } {
+    fn readFrom(o: *Output, a: std.mem.Allocator, offset: u64, max: usize) !OutputChunk {
         o.mutex.lock();
         defer o.mutex.unlock();
         const cap: u64 = o.buf.len;
@@ -201,7 +205,8 @@ pub const Job = struct {
     reader: std.Thread,
     out: Output,
     kill_on_close: bool,
-    finished: bool = false,
+    /// Owned path when output goes to a file.
+    out_path: ?[]u8 = null,
 
     /// Starts the command. Finish with `wait`, or `waitExit` + `finish`.
     pub fn start(gpa: std.mem.Allocator, opts: Options) !*Job {
@@ -217,13 +222,21 @@ pub const Job = struct {
         }
 
         const sa: windows.SECURITY_ATTRIBUTES = .{ .nLength = @sizeOf(windows.SECURITY_ATTRIBUTES), .lpSecurityDescriptor = null, .bInheritHandle = 1 };
-        var out_r: HANDLE = undefined;
+        var out_r: HANDLE = windows.INVALID_HANDLE_VALUE;
         var out_w: HANDLE = undefined;
-        if (CreatePipe(&out_r, &out_w, &sa, 0) == 0) return error.PipeFailed;
-        errdefer windows.CloseHandle(out_r);
+        if (opts.output_file) |path| {
+            const pw = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, path);
+            defer gpa.free(pw);
+            // FILE_APPEND_DATA | SYNCHRONIZE; shared so readers can follow it.
+            out_w = CreateFileW(pw.ptr, 0x0004 | 0x00100000, 0x7, &sa, 2, 0x80, null);
+            if (out_w == windows.INVALID_HANDLE_VALUE) return error.OutputFileFailed;
+        } else {
+            if (CreatePipe(&out_r, &out_w, &sa, 0) == 0) return error.PipeFailed;
+            try windows.SetHandleInformation(out_r, windows.HANDLE_FLAG_INHERIT, 0);
+        }
+        errdefer if (out_r != windows.INVALID_HANDLE_VALUE) windows.CloseHandle(out_r);
         var out_w_open = true;
         defer if (out_w_open) windows.CloseHandle(out_w);
-        try windows.SetHandleInformation(out_r, windows.HANDLE_FLAG_INHERIT, 0);
         // stdin: a pipe whose write end is closed at once -> immediate EOF.
         var in_r: HANDLE = undefined;
         var in_w: HANDLE = undefined;
@@ -267,6 +280,13 @@ pub const Job = struct {
             windows.CloseHandle(pi.hProcess);
             return error.AssignJobFailed;
         }
+        if (!opts.kill_on_close and opts.job_name != null) {
+            // A job object (and its name) lives only while someone holds a
+            // handle. Give the survivor's main process one, so a later
+            // DevSpace run can open the job by name and stop the tree.
+            var dup: HANDLE = undefined;
+            _ = DuplicateHandle(windows.GetCurrentProcess(), job, pi.hProcess, &dup, 0, 0, 2); // DUPLICATE_SAME_ACCESS
+        }
         _ = ResumeThread(pi.hThread);
         windows.CloseHandle(out_w); // only the child holds the write end now
         out_w_open = false;
@@ -289,10 +309,18 @@ pub const Job = struct {
             .reader = undefined,
             .out = .{ .mode = opts.output, .buf = try gpa.alloc(u8, cap) },
             .kill_on_close = opts.kill_on_close,
+            .out_path = if (opts.output_file) |p| try gpa.dupe(u8, p) else null,
         };
-        self.reader = try std.Thread.spawn(.{ .stack_size = 64 * 1024 }, readLoop, .{self});
+        if (opts.output_file != null) {
+            _ = SetEvent(reader_done);
+            self.reader = try std.Thread.spawn(.{ .stack_size = 16 * 1024 }, noop, .{});
+        } else {
+            self.reader = try std.Thread.spawn(.{ .stack_size = 64 * 1024 }, readLoop, .{self});
+        }
         return self;
     }
+
+    fn noop() void {}
 
     fn readLoop(self: *Job) void {
         defer _ = SetEvent(self.reader_done);
@@ -350,15 +378,30 @@ pub const Job = struct {
     }
 
     /// Reads ring output from an absolute offset (background jobs).
-    pub fn readOutput(self: *Job, a: std.mem.Allocator, offset: u64, max: usize) !struct { data: []u8, next: u64, dropped: u64 } {
+    pub fn readOutput(self: *Job, a: std.mem.Allocator, offset: u64, max: usize) !OutputChunk {
+        if (self.out_path) |p| return readOutputFile(a, p, offset, max);
         const r = try self.out.readFrom(a, offset, max);
         return .{ .data = r.data, .next = r.next, .dropped = r.dropped };
     }
 
     pub fn totalOutput(self: *Job) u64 {
+        if (self.out_path) |p| return (std.fs.cwd().statFile(p) catch return 0).size;
         self.out.mutex.lock();
         defer self.out.mutex.unlock();
         return self.out.total;
+    }
+
+    /// Waits until every process holding the output pipe has exited (the
+    /// shell and anything it left running). False on timeout.
+    pub fn waitOutputClosed(self: *Job, timeout_ms: u32) bool {
+        return WaitForSingleObject(self.reader_done, timeout_ms) == WAIT_OBJECT_0;
+    }
+
+    /// Number of processes still in the job.
+    pub fn activeProcesses(self: *Job) u32 {
+        var info: extern struct { assigned: u32, listed: u32, ids: [1]usize } = undefined;
+        if (QueryInformationJobObject(self.job, JobObjectBasicProcessIdList, &info, @sizeOf(@TypeOf(info)), null) == 0) return 0;
+        return info.assigned;
     }
 
     /// Ends the job: kills leftovers (unless it is a survivor that is still
@@ -407,7 +450,8 @@ pub const Job = struct {
     }
 
     fn release(self: *Job) void {
-        windows.CloseHandle(self.out_read);
+        if (self.out_read != windows.INVALID_HANDLE_VALUE) windows.CloseHandle(self.out_read);
+        if (self.out_path) |p| self.gpa.free(p);
         windows.CloseHandle(self.cancel_event);
         windows.CloseHandle(self.reader_done);
         windows.CloseHandle(self.process);
@@ -423,6 +467,22 @@ pub const Job = struct {
     }
 };
 
+pub const OutputChunk = struct { data: []u8, next: u64, dropped: u64 };
+
+/// Reads job output from a file (survivors, also after a restart).
+pub fn readOutputFile(a: std.mem.Allocator, path: []const u8, offset: u64, max: usize) !OutputChunk {
+    var f = std.fs.cwd().openFile(path, .{}) catch return .{ .data = &.{}, .next = offset, .dropped = 0 };
+    defer f.close();
+    const size = (try f.stat()).size;
+    if (offset >= size) return .{ .data = &.{}, .next = offset, .dropped = 0 };
+    const n: usize = @intCast(@min(size - offset, max));
+    const buf = try a.alloc(u8, n);
+    const got = try f.preadAll(buf, offset);
+    return .{ .data = buf[0..got], .next = offset + got, .dropped = 0 };
+}
+
+extern "kernel32" fn CreateFileW([*:0]const u16, DWORD, DWORD, ?*const windows.SECURITY_ATTRIBUTES, DWORD, DWORD, ?HANDLE) callconv(.winapi) HANDLE;
+extern "kernel32" fn DuplicateHandle(HANDLE, HANDLE, HANDLE, *HANDLE, DWORD, BOOL, DWORD) callconv(.winapi) BOOL;
 extern "kernel32" fn CancelSynchronousIo(HANDLE) callconv(.winapi) BOOL;
 
 /// Kills the tree of a surviving job from a previous run (named job object).
@@ -595,4 +655,32 @@ test "external cancel event" {
     try testing.expectEqual(Outcome.cancelled, o);
     const r = try job.finish(o);
     testing.allocator.free(r.output);
+}
+
+test "survivor: output file, not killed on close, found again by name" {
+    if (!isWindows()) return error.SkipZigTest;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realpathAlloc(testing.allocator, ".");
+    defer testing.allocator.free(dir);
+    const log_path = try std.fs.path.join(testing.allocator, &.{ dir, "out.log" });
+    defer testing.allocator.free(log_path);
+    const name = "Local\\DevSpace-test-survivor";
+    const job = try Job.start(testing.allocator, .{
+        .command_line = "cmd.exe /d /c \"echo hello & ping -n 60 127.0.0.1 >nul\"",
+        .kill_on_close = false,
+        .job_name = name,
+        .output_file = log_path,
+    });
+    var tries: usize = 0;
+    while (job.totalOutput() == 0 and tries < 100) : (tries += 1) std.Thread.sleep(50 * std.time.ns_per_ms);
+    job.detach(); // all our handles closed; the tree keeps running
+    try testing.expect(namedJobAlive(testing.allocator, name));
+    const chunk = try readOutputFile(testing.allocator, log_path, 0, 1024);
+    defer testing.allocator.free(chunk.data);
+    try testing.expect(std.mem.startsWith(u8, chunk.data, "hello"));
+    try testing.expect(killNamedJob(testing.allocator, name));
+    tries = 0;
+    while (namedJobAlive(testing.allocator, name) and tries < 100) : (tries += 1) std.Thread.sleep(50 * std.time.ns_per_ms);
+    try testing.expect(!namedJobAlive(testing.allocator, name));
 }
