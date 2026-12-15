@@ -34,7 +34,7 @@ pub fn boolean(args: Args, key: []const u8) bool {
 
 /// "<op> <path>: <message>" like Go's *fs.PathError.
 fn pathErr(c: *const Ctx, op: []const u8, p: []const u8, e: anyerror) ![]const u8 {
-    return std.fmt.allocPrint(c.a, "{s} {s}: {s}", .{ op, p, common.osError(e) });
+    return std.fmt.allocPrint(c.a, "{s} {s}: {s}", .{ op, p, common.osErrorAt(c.a, e, p) });
 }
 
 // --------------------------------------------------------------- workspace
@@ -234,7 +234,7 @@ pub fn move(c: *const Ctx, args: Args) !Result {
     if (std.fs.path.dirname(t.path)) |dir| std.fs.cwd().makePath(dir) catch |e|
         return common.fail(c, z, "failed to create target parent directory: {s}", .{try pathErr(c, "mkdir", dir, e)});
     std.fs.cwd().rename(s.path, t.path) catch |e|
-        return common.fail(c, z, "failed to move path: rename {s} {s}: {s}", .{ s.path, t.path, common.osError(e) });
+        return common.fail(c, z, "failed to move path: rename {s} {s}: {s}", .{ s.path, t.path, common.osErrorAt(c.a, e, s.path) });
     return common.ok(c, try std.fmt.allocPrint(c.a, "Moved {s} to {s}.", .{ src_in, dst_in }));
 }
 
@@ -321,7 +321,7 @@ extern "kernel32" fn GetFileAttributesExW([*:0]const u16, c_int, *WIN32_FILE_ATT
 /// Go's Lstat as ls shows it: a junction or symlink is not a directory and
 /// has size 0; directories have size 0.
 fn lstatInfo(a: std.mem.Allocator, p: []const u8) ?struct { is_dir: bool, size: u64, mtime_ns: i128 } {
-    const w = std.unicode.wtf8ToWtf16LeAllocZ(a, p) catch return null;
+    const w = paths.toW(a, p) catch return null;
     var d: WIN32_FILE_ATTRIBUTE_DATA = undefined;
     if (GetFileAttributesExW(w.ptr, 0, &d) == 0) return null;
     const reparse = d.attrs & 0x400 != 0;

@@ -80,7 +80,6 @@ const STARTF_USESTDHANDLES: DWORD = 0x100;
 const PROC_THREAD_ATTRIBUTE_HANDLE_LIST: usize = 0x20002;
 const WAIT_OBJECT_0: DWORD = 0;
 const WAIT_TIMEOUT: DWORD = 258;
-const INFINITE: DWORD = 0xFFFFFFFF;
 const SYNCHRONIZE: DWORD = 0x00100000;
 const PROCESS_QUERY_LIMITED_INFORMATION: DWORD = 0x1000;
 
@@ -418,7 +417,7 @@ pub const Job = struct {
             _ = CancelSynchronousIo(self.reader.getHandle());
             _ = WaitForSingleObject(self.reader_done, 5_000);
         }
-        self.reader.join();
+        self.reader.join(); // bounded: reader_done was awaited (5 s + CancelSynchronousIo) above
         const kept = switch (self.out.mode) {
             .capped => self.out.len,
             .ring => @min(self.out.total, self.out.buf.len),
@@ -445,7 +444,7 @@ pub const Job = struct {
             _ = CancelSynchronousIo(self.reader.getHandle());
             _ = WaitForSingleObject(self.reader_done, 5_000);
         }
-        self.reader.join();
+        self.reader.join(); // bounded: reader_done was awaited (5 s + CancelSynchronousIo) above
         self.release();
     }
 

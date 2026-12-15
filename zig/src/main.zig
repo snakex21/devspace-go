@@ -36,16 +36,36 @@ fn writeCrashLog(msg: []const u8, addr: usize) void {
     var w = f.writer(&buf);
     const out = &w.interface;
     out.print("DevSpace {s} crashed.\nMessage: {s}\nAddress: 0x{x}\n\nStack:\n", .{ version, msg, addr }) catch {};
-    var it = std.debug.StackIterator.init(addr, null);
-    var n: usize = 0;
-    while (it.next()) |ret| : (n += 1) {
-        if (n > 64) break;
-        out.print("  0x{x}\n", .{ret}) catch {};
-    }
-    out.print("\nThe last lines of the log are in devspace.log next to this file.\n", .{}) catch {};
+    if (std.debug.getSelfDebugInfo()) |di| {
+        std.debug.writeCurrentStackTrace(out, di, .no_color, addr) catch {};
+    } else |_| out.print("  (no debug information)\n", .{}) catch {};
+    appendLogTail(out);
     out.flush() catch {};
     // Tell the user where it is (stderr is the console in console mode).
     std.debug.print("\nDevSpace crashed. Details were saved to {s}\n", .{path});
+}
+
+/// The last 200 lines of devspace.log (read without allocating).
+fn appendLogTail(out: *std.Io.Writer) void {
+    var pbuf: [std.fs.max_path_bytes]u8 = undefined;
+    const p = std.fmt.bufPrint(&pbuf, "{s}\\devspace.log", .{crash_dir}) catch return;
+    const f = std.fs.cwd().openFile(p, .{}) catch return;
+    defer f.close();
+    var tail: [32 * 1024]u8 = undefined;
+    const size = (f.stat() catch return).size;
+    const start = if (size > tail.len) size - tail.len else 0;
+    const n = f.preadAll(&tail, start) catch return;
+    var text: []const u8 = tail[0..n];
+    var lines: usize = 0;
+    var i: usize = text.len;
+    while (i > 0) : (i -= 1) {
+        if (text[i - 1] == '\n') {
+            lines += 1;
+            if (lines > 200) break;
+        }
+    }
+    text = text[i..];
+    out.print("\nLast log lines:\n{s}\n", .{text}) catch {};
 }
 
 extern "kernel32" fn GetLocalTime(*log.SYSTEMTIME) callconv(.winapi) void;
@@ -212,6 +232,7 @@ pub fn main() !u8 {
     std.debug.print("{s}\n  Close this window or press Ctrl+C to stop.\n\n", .{line});
     log.status("ready", .{});
 
+    // waits-forever: the server runs until the user closes the window or presses Ctrl+C.
     if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF);
     log.status("stopping", .{});
     svc.stop();

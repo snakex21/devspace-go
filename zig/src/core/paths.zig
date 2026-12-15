@@ -163,8 +163,20 @@ const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFFFFFF;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-fn toW(a: std.mem.Allocator, p: []const u8) ![:0]u16 {
-    return std.unicode.utf8ToUtf16LeAllocZ(a, p) catch error.OutOfMemory;
+/// UTF-16 for Win32 calls. Accepts WTF-8 (names with unpaired surrogates).
+/// Long absolute paths get the `\\?\` prefix, which Win32 needs past
+/// MAX_PATH; the path is cleaned first because the prefix turns off
+/// normalisation.
+pub fn toW(a: std.mem.Allocator, p: []const u8) ![:0]u16 {
+    var path = p;
+    if (p.len >= 240 and isAbs(p) and !std.mem.startsWith(u8, p, "\\\\?\\")) {
+        const c = try clean(a, p);
+        path = if (std.mem.startsWith(u8, c, "\\\\"))
+            try std.mem.concat(a, u8, &.{ "\\\\?\\UNC\\", c[2..] })
+        else
+            try std.mem.concat(a, u8, &.{ "\\\\?\\", c });
+    }
+    return std.unicode.wtf8ToWtf16LeAllocZ(a, path) catch error.OutOfMemory;
 }
 
 pub const Kind = enum { missing, file, dir };

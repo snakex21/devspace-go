@@ -12,6 +12,7 @@
 //!   disconnects.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const mcp = @import("mcp.zig");
 const access = @import("access.zig");
 const log = @import("log.zig");
@@ -24,6 +25,9 @@ pub const max_connections = 64;
 /// sending the reply. A reaper thread closes connections past it, so a
 /// client that trickles one byte per second cannot hold a slot forever.
 pub const phase_deadline_ms = 120_000;
+/// Once the first byte of a request has arrived, the headers must be
+/// complete within this time.
+pub const header_deadline_ms = 10_000;
 
 const Slot = struct {
     sock: std.atomic.Value(usize) = .init(0),
@@ -102,8 +106,9 @@ pub const Server = struct {
     pub fn stopAndDestroy(self: *Server) void {
         self.stopping.store(true, .release);
         self.listener.deinit(); // unblocks accept
+        // bounded: closing the listener ends accept; the reaper checks `stopping` every 500 ms.
         if (self.thread) |t| t.join();
-        if (self.reaper) |t| t.join();
+        if (self.reaper) |t| t.join(); // bounded: see above
         // Unblock connections waiting for their next request.
         for (&self.slots) |*sl| {
             const sock = sl.sock.load(.acquire);
@@ -124,6 +129,7 @@ pub const Server = struct {
 
     fn serveForever(self: *Server) void {
         while (!self.stopping.load(.acquire)) {
+            // bounded: stopAndDestroy closes the listener, which ends accept.
             const conn = self.listener.accept() catch {
                 if (self.stopping.load(.acquire)) return;
                 std.Thread.sleep(10 * std.time.ns_per_ms);
@@ -158,12 +164,29 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
     var sw = conn.stream.writer(&wbuf);
     var http = std.http.Server.init(sr.interface(), &sw.interface);
     while (http.reader.state == .ready and !server.stopping.load(.acquire)) {
-        slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
+        // Idle keep-alive: wait (bounded) for the next request to begin.
+        if (http.reader.in.bufferedLen() == 0) {
+            slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
+            if (!waitReadable(server, conn.stream.handle)) return;
+        }
+        slot.deadline.store(std.time.milliTimestamp() + header_deadline_ms, .release);
         var req = http.receiveHead() catch return;
         var arena_state = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
         defer arena_state.deinit();
         handleRequest(server, conn, slot, arena_state.allocator(), &req) catch return;
     }
+}
+
+/// True when data (or EOF) is ready; false on shutdown or idle timeout.
+fn waitReadable(server: *Server, sock: std.net.Stream.Handle) bool {
+    var waited: u32 = 0;
+    while (waited < phase_deadline_ms and !server.stopping.load(.acquire)) : (waited += 500) {
+        var fds = [_]ws2.pollfd{.{ .fd = sock, .events = ws2.POLL.RDNORM, .revents = 0 }};
+        const n = ws2.WSAPoll(&fds, 1, 500);
+        if (n < 0) return false;
+        if (n > 0) return true;
+    }
+    return false;
 }
 
 const text_plain = "text/plain; charset=utf-8";
@@ -173,7 +196,10 @@ fn respondText(req: *std.http.Server.Request, status: std.http.Status, body: []c
     headers[0] = .{ .name = "content-type", .value = text_plain };
     headers[1] = .{ .name = "x-content-type-options", .value = "nosniff" };
     @memcpy(headers[2 .. 2 + extra.len], extra);
-    try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len] });
+    // Error replies close the connection: std.http would otherwise try to
+    // drain an unread (possibly malformed) body to keep the connection
+    // alive, and asserts on some malformed chunked bodies (found by Q7).
+    try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len], .keep_alive = false });
 }
 
 // ------------------------------------------------------------------ origin
@@ -275,6 +301,8 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
             .{ .name = "cache-control", .value = "no-store" },
         } });
     }
+    if (builtin.mode == .Debug and std.mem.eql(u8, path, "/debug/panic") and std.process.hasEnvVarConstant("DEVSPACE_TEST_PANIC"))
+        @panic("test panic requested through /debug/panic");
     const origin = classify(conn, req, server.host);
     const plain = std.mem.eql(u8, path, "/mcp");
     const secret_ok = server.secret.len > 0 and std.mem.startsWith(u8, path, "/mcp/") and constEql(path[5..], server.secret);
@@ -328,7 +356,7 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     const watcher = std.Thread.spawn(.{ .stack_size = 64 * 1024 }, Watch.run, .{&watch}) catch null;
     const reply = server.app.handle(arena, body, origin, event);
     watch.done.store(true, .release);
-    if (watcher) |w| w.join();
+    if (watcher) |w| w.join(); // bounded: the watcher polls every 200 ms and sees `done`
     const r = try reply;
     slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
 

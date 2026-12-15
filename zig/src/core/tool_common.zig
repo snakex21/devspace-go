@@ -57,6 +57,13 @@ pub fn validUtf8(a: std.mem.Allocator, s: []const u8) ![]const u8 {
     try out.ensureTotalCapacity(a, s.len + 16);
     var i: usize = 0;
     while (i < s.len) {
+        // A WTF-8 surrogate (from a Windows file name) is one character:
+        // one replacement char, like Go's conversion of UTF-16 names.
+        if (s[i] == 0xED and i + 2 < s.len and s[i + 1] >= 0xA0 and s[i + 1] <= 0xBF and (s[i + 2] & 0xC0) == 0x80) {
+            try out.appendSlice(a, "\u{FFFD}");
+            i += 3;
+            continue;
+        }
         const n = std.unicode.utf8ByteSequenceLength(s[i]) catch {
             try out.appendSlice(a, "\u{FFFD}");
             i += 1;
@@ -108,6 +115,27 @@ pub fn goDuration(a: std.mem.Allocator, secs: u64) ![]const u8 {
     return std.fmt.allocPrint(a, "{d}h{d}m{d}s", .{ secs / 3600, (secs % 3600) / 60, secs % 60 });
 }
 
+/// osError, but tells a file locked by another program apart from a real
+/// permission problem (Zig reports both as AccessDenied).
+pub fn osErrorAt(a: std.mem.Allocator, e: anyerror, path: []const u8) []const u8 {
+    if (e == error.AccessDenied and isLocked(a, path))
+        return "The process cannot access the file because it is being used by another process.";
+    return osError(e);
+}
+
+extern "kernel32" fn CreateFileW([*:0]const u16, u32, u32, ?*anyopaque, u32, u32, ?*anyopaque) callconv(.winapi) std.os.windows.HANDLE;
+
+fn isLocked(a: std.mem.Allocator, path: []const u8) bool {
+    const w = paths.toW(a, path) catch return false;
+    for ([_]u32{ 0x80000000, 0x40000000 }) |desired| { // GENERIC_READ, GENERIC_WRITE
+        const h = CreateFileW(w.ptr, desired, 7, null, 3, 0x02000000, null); // OPEN_EXISTING, BACKUP_SEMANTICS
+        if (h == std.os.windows.INVALID_HANDLE_VALUE) {
+            if (std.os.windows.GetLastError() == .SHARING_VIOLATION) return true;
+        } else std.os.windows.CloseHandle(h);
+    }
+    return false;
+}
+
 /// Short text for an OS error, in the style of Go's error strings.
 pub fn osError(e: anyerror) []const u8 {
     return switch (e) {
@@ -132,7 +160,7 @@ test "validUtf8 and goDuration" {
     const a = arena.allocator();
     try std.testing.expectEqualStrings("a\u{FFFD}b", try validUtf8(a, "a\xffb"));
     try std.testing.expectEqualStrings("zażółć", try validUtf8(a, "zażółć"));
-    try std.testing.expectEqualStrings("\u{FFFD}\u{FFFD}\u{FFFD}", try validUtf8(a, "\xed\xa0\x80")); // WTF-8 surrogate
+    try std.testing.expectEqualStrings("\u{FFFD}", try validUtf8(a, "\xed\xa0\x80")); // WTF-8 surrogate
     try std.testing.expectEqualStrings("30s", try goDuration(a, 30));
     try std.testing.expectEqualStrings("5m0s", try goDuration(a, 300));
     try std.testing.expectEqualStrings("1m30s", try goDuration(a, 90));
