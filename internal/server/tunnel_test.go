@@ -69,6 +69,46 @@ func TestTunnelHelperProcess(t *testing.T) {
 		}
 		time.Sleep(time.Minute)
 		os.Exit(0)
+	case "cf-noid":
+		// What the user's cloudflared 2026.6.1 printed when trycloudflare.com
+		// handed out no tunnel.
+		fmt.Fprintln(os.Stderr, "2026-12-15T18:27:32Z INF Requesting new quick Tunnel on trycloudflare.com...")
+		fmt.Fprintln(os.Stderr, "failed to parse quick Tunnel ID: invalid UUID length: 0")
+		os.Exit(1)
+	case "cf-offline":
+		fmt.Fprintln(os.Stderr, "2026-12-15T18:27:32Z INF Requesting new quick Tunnel on trycloudflare.com...")
+		fmt.Fprintln(os.Stderr, `failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup api.trycloudflare.com: no such host`)
+		os.Exit(1)
+	case "ssh-closed":
+		fmt.Fprintln(os.Stderr, "kex_exchange_identification: Connection closed by remote host")
+		os.Exit(255)
+	case "cf-drop":
+		// A connected tunnel that loses its only edge connection (network
+		// drop, sleep) and gets it back by itself, keeping its address.
+		for _, line := range cloudflaredBanner {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:25:32Z INF Registered tunnel connection connIndex=0 connection=x event=0 ip=198.41.192.7 location=waw03 protocol=quic")
+		waitForFile(marker + ".drop")
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:30:00Z ERR Connection terminated error=\"timeout: no recent network activity\" connIndex=0")
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:30:00Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=198.41.192.7")
+		waitForFile(marker + ".back")
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:30:05Z INF Registered tunnel connection connIndex=0 connection=y event=0 ip=198.41.200.13 location=waw04 protocol=quic")
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	case "named":
+		// A named tunnel prints no URL; it reads the token from TUNNEL_TOKEN.
+		if err := os.WriteFile(marker, []byte(os.Getenv("TUNNEL_TOKEN")), 0600); err != nil {
+			os.Exit(8)
+		}
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:25:31Z INF Settings: map[no-autoupdate:true token:"+os.Getenv("TUNNEL_TOKEN")+"]")
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:25:31Z INF Starting tunnel tunnelID=00000000-0000-0000-0000-000000000001")
+		fmt.Fprintln(os.Stderr, "2026-12-15T17:25:32Z INF Registered tunnel connection connIndex=0 connection=x event=0 ip=198.41.192.7 location=waw03 protocol=quic")
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	case "named-badtoken":
+		fmt.Fprintln(os.Stderr, "Provided Tunnel token is not valid.")
+		os.Exit(1)
 	case "pinggy":
 		fmt.Fprintln(os.Stdout, "You are not requesting for a pty. Upgrade at https://dashboard.pinggy.io")
 		fmt.Fprintln(os.Stdout, "http://rnxyz-10-0-0-1.a.free.pinggy.link")
@@ -92,6 +132,15 @@ func TestTunnelHelperProcess(t *testing.T) {
 	}
 	time.Sleep(time.Minute)
 	os.Exit(0)
+}
+
+func waitForFile(path string) {
+	for i := 0; i < 2000; i++ {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func helperCommand(mode, marker string, command **exec.Cmd) func(context.Context) *exec.Cmd {
@@ -702,28 +751,6 @@ func TestMockCloudflaredShowsOnlyTheBoxAndKeepsRawOutputInLog(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestAllProvidersFailingPrintsTheOldWarningOnly(t *testing.T) {
-	locales.Init("pl")
-	t.Cleanup(func() { locales.Init("en") })
-	s := &Server{console: quietConsole(t)}
-	fail := func(context.Context, string) (*tunnelProcess, error) {
-		return nil, errors.New("tunnel program exited: exit status 1")
-	}
-	var err error
-	text := captureStdout(t, func() { _, err = s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1", fail, fail) })
-	if err == nil {
-		t.Fatal("no error")
-	}
-	if text != "! cloudflared nie zwrócił URL — serwer działa tylko lokalnie\n" {
-		t.Fatalf("screen = %q", text)
-	}
-	// Automatic retries do not repeat the warning.
-	text = captureStdout(t, func() { _, _ = s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1", fail, fail) })
-	if text != "" {
-		t.Fatalf("retry printed %q", text)
 	}
 }
 

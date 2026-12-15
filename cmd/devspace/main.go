@@ -20,8 +20,8 @@ func main() {
 	if flags.verbose {
 		os.Setenv("DEVSPACE_TUNNEL_VERBOSE", "1")
 	}
-	if flags.noTunnel {
-		os.Setenv("DEVSPACE_TUNNEL", "off")
+	if flags.tunnel != "" {
+		os.Setenv("DEVSPACE_TUNNEL", flags.tunnel)
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -245,6 +245,9 @@ Commands:
               --verbose    also show the raw cloudflared/ssh output
                            (always saved in <stateDir>/logs/devspace.log)
               --no-tunnel  local only, no public URL
+              --pinggy     use only pinggy (skip cloudflared)
+              --quick      use only a cloudflared quick tunnel
+              --permanent  use only the permanent address (set in the GUI)
   init        Text-based interactive configuration
   doctor      Diagnostic checks
   config get  Show current configuration
@@ -258,7 +261,7 @@ Environment:
   DEVSPACE_PUBLIC_BASE_URL     Public base URL (default: http://127.0.0.1:7676)
   HOST                         Listen host (default: 127.0.0.1)
   PORT                         Listen port (default: 7676)
-  DEVSPACE_TUNNEL              auto (default) or off
+  DEVSPACE_TUNNEL              auto (default), permanent, quick, pinggy or off
   DEVSPACE_TUNNEL_VERBOSE      1 = show raw tunnel program output
 `)
 }
@@ -266,8 +269,9 @@ Environment:
 // helpers
 
 type runFlags struct {
-	verbose  bool
-	noTunnel bool
+	verbose bool
+	// tunnel is the DEVSPACE_TUNNEL value a flag asks for ("" = auto).
+	tunnel string
 }
 
 func splitRunFlags(all []string) ([]string, runFlags) {
@@ -278,7 +282,13 @@ func splitRunFlags(all []string) ([]string, runFlags) {
 		case "--verbose", "-v":
 			flags.verbose = true
 		case "--no-tunnel":
-			flags.noTunnel = true
+			flags.tunnel = "off"
+		case "--pinggy":
+			flags.tunnel = "pinggy"
+		case "--quick":
+			flags.tunnel = "quick"
+		case "--permanent":
+			flags.tunnel = "named"
 		default:
 			args = append(args, arg)
 		}

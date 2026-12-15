@@ -94,8 +94,34 @@ func recoverTool[In, Out any](name string, handler mcp.ToolHandlerFor[In, Out]) 
 				result.SetError(fmt.Errorf("internal error in tool %s: %v", name, recovered))
 			}
 		}()
+		ctx, cancel := boundToHTTPRequest(ctx)
+		defer cancel()
 		return handler(ctx, req, input)
 	}
+}
+
+type httpRequestKey struct{}
+
+// withHTTPRequest records the HTTP request's context for the tool handlers
+// of a stateless /mcp request (see boundToHTTPRequest).
+func withHTTPRequest(ctx context.Context) context.Context {
+	return context.WithValue(ctx, httpRequestKey{}, ctx)
+}
+
+// boundToHTTPRequest cancels a tool call when its HTTP request ends early:
+// the client gave up or the connection dropped (for example ChatGPT
+// cancelling, or a tunnel drop during a long shell command). The SDK keeps
+// running a stateless request's handler after the client is gone, so a shell
+// command would otherwise run on until its own timeout. Canceling ctx kills
+// the command together with every process it started.
+func boundToHTTPRequest(ctx context.Context) (context.Context, context.CancelFunc) {
+	request, ok := ctx.Value(httpRequestKey{}).(context.Context)
+	if !ok {
+		return ctx, func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(request, cancel)
+	return ctx, func() { stop(); cancel() }
 }
 
 // describeListenError explains the most common startup failure: the port is

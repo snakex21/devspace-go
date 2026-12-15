@@ -30,7 +30,7 @@ func captureTunnelOutput(t *testing.T, lang string) string {
 	os.Stdout = writer
 	t.Cleanup(func() { os.Stdout = originalStdout })
 
-	printTunnelURL("https://example.trycloudflare.com")
+	printTunnelURL("https://example.trycloudflare.com", false, false)
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}

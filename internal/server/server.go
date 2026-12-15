@@ -10,7 +10,6 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -44,9 +43,9 @@ type Server struct {
 	// console shows tunnel status lines and keeps the tunnel programs' raw
 	// output in a log file. Set by start; nil prints to stdout.
 	console *tunnelConsole
-	// tunnelWarned keeps the "no tunnel" warning to one line per failure
-	// streak while the supervisor retries.
-	tunnelWarned atomic.Bool
+	// lastTunnelURL is the address in the last box, so a new address after a
+	// restart is marked as changed. Used only by the supervisor goroutine.
+	lastTunnelURL string
 
 	mcpLocalOnce, mcpRemoteOnce sync.Once
 	mcpLocal, mcpRemote         *mcp.Server
@@ -255,7 +254,7 @@ func tunnelOrigin(address string) string {
 }
 
 func (s *Server) streamableMCPHandler() http.Handler {
-	return mcp.NewStreamableHTTPHandler(
+	handler := mcp.NewStreamableHTTPHandler(
 		s.mcpServerFor,
 		&mcp.StreamableHTTPOptions{
 			Stateless:                  true,
@@ -263,6 +262,9 @@ func (s *Server) streamableMCPHandler() http.Handler {
 			DisableLocalhostProtection: true,
 		},
 	)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r.WithContext(withHTTPRequest(r.Context())))
+	})
 }
 
 // createMcpServer creates a new MCP server with all tools registered for

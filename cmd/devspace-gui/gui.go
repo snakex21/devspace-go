@@ -70,6 +70,7 @@ type guiWidgets struct {
 	extraRemote *widget.Check
 	extraBrowse *widget.Button
 	access      *accessSection
+	tunnel      *tunnelSection
 	urlEntry    *widget.Entry
 	shellSelect *widget.Select
 	langSelect  *widget.Select
@@ -104,6 +105,7 @@ func (gw *guiWidgets) applyLang() {
 	gw.extraRemote.SetText(locales.T("gui.extra_roots_remote"))
 	gw.extraBrowse.SetText(locales.T("gui.browse"))
 	gw.access.relabel()
+	gw.tunnel.relabel()
 	gw.urlEntry.SetPlaceHolder(locales.T("gui.url_placeholder"))
 	gw.portEntry.Validator = func(s string) error {
 		var p int
@@ -126,6 +128,9 @@ func (gw *guiWidgets) rebuildForm() {
 		form.AppendItem(item)
 	}
 	form.Append(locales.T("gui.url"), gw.urlEntry)
+	for _, item := range gw.tunnel.formItems() {
+		form.AppendItem(item)
+	}
 	form.Append(locales.T("gui.shell"), gw.shellSelect)
 	form.Append(locales.T("gui.lang"), gw.langSelect)
 
@@ -265,6 +270,7 @@ func runGUI(cfg *devconfig.Config) {
 		extraRemote: extraRemote,
 		extraBrowse: extraBrowse,
 		access:      newAccessSection(cfg, w, extraRemote),
+		tunnel:      newTunnelSection(cfg, w),
 		urlEntry:    urlEntry,
 		shellSelect: shellSelect,
 		langSelect:  langSelect,
@@ -291,6 +297,10 @@ func runGUI(cfg *devconfig.Config) {
 		}
 		cfg.OutsideAccess.Roots = extraRoots
 		if err := gw.access.apply(&cfg.OutsideAccess); err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		if err := gw.tunnel.apply(); err != nil {
 			dialog.ShowError(err, w)
 			return
 		}

@@ -194,53 +194,106 @@ For ChatGPT web version (HTTPS required), Dev Space Go auto-starts a tunnel:
 
 | Tunnel | URL type | Setup |
 |---|---|---|
-| **Cloudflare** | Random (auto) | `cloudflared.exe` included in `tools/` |
+| **Permanent address** (optional) | Your own hostname, never changes | A free Cloudflare account and your own domain on Cloudflare; set it in the GUI |
+| **Cloudflare quick tunnel** (default) | Random, changes on every start | `cloudflared.exe` included in `tools/` |
 | **Pinggy** (backup) | Random on the free plan | OpenSSH client (`ssh`) |
 
-Server auto-detects which one is available and falls back to Pinggy when Cloudflare does not connect.
+Order: the permanent address if you set one up, then the quick tunnel (two
+attempts), then pinggy. To use only one: `devspace serve --permanent`,
+`--quick` or `--pinggy` (or `DEVSPACE_TUNNEL=named|quick|pinggy`, or
+`"tunnel"` in `config.json`). `--no-tunnel` (`DEVSPACE_TUNNEL=off`) runs the
+server locally only, for example at `http://127.0.0.1:7676/mcp`.
 
-### Connection readiness and troubleshooting
+### What the console shows
 
-The console shows only the TUNNEL ACTIVE box with the URL to paste (ending in
-**`/mcp`**) once the tunnel is connected, plus real errors as one short line
-(for example "cloudflared did not return URL"). In ChatGPT use Authentication
-**No authentication** (Dev Space Go has no token). The server's JSON log, the
-tunnel start lines and the raw output of `cloudflared`/`ssh` go to
-`<stateDir>/logs/devspace.log` (replaced on every start). To see all of it on
-screen, run `devspace serve --verbose`, set `DEVSPACE_TUNNEL_VERBOSE=1`, or
-`"logging": {"tunnelOutput": true}`.
+Short lines in your language, then the box with the address to paste into
+ChatGPT (ending in **`/mcp`**, Authentication: **No authentication**):
 
-Readiness: a Cloudflare tunnel counts as connected when `cloudflared` reports
-`Registered tunnel connection` (up to 60 s; pinggy: its URL, up to 30 s). A new
-quick tunnel host name then takes a while to appear in DNS, and a resolver asked
-too early caches "no such host" for it, so ChatGPT keeps failing even once the
-name exists. Dev Space Go therefore asks only the `trycloudflare.com`
-authoritative name servers (which never cache) for the new name, sends an MCP
-`initialize` to the public `/mcp` through the address they return, and prints
-the box only when that works (or after 90 s at the latest). The check never
-stops a connected tunnel. Only a tunnel that never connects is stopped, and then
-the next provider is tried (cloudflared twice, then pinggy).
+```
+Starting cloudflared tunnel (attempt 1 of 2)...
+Attempt 1 failed: Cloudflare did not assign an address.
+Starting cloudflared tunnel (attempt 2 of 2)...
+Tunnel connected.
+Waiting for the address to become active... 12/90 s
+```
 
-`devspace serve --no-tunnel` (or `DEVSPACE_TUNNEL=off`, or `"tunnel": "off"`)
-runs the server locally only, for example to test it at
-`http://127.0.0.1:7676/mcp`.
+Every failed attempt gets one line with the reason in plain words (no address
+assigned, the address did not start working within 90 s, no internet, cloudflared
+not found, ssh not found, the pinggy server closed the connection, Cloudflare
+rejected the tunnel token, ...), followed by "Switching to pinggy." when the
+next tunnel is tried. When nothing works: "No tunnel works right now. The server
+works locally. Next try in 10s." The server never exits because of the tunnel;
+it keeps trying (5 s doubling up to 1 min), which also covers starting without
+internet, sleep and a Wi-Fi switch.
 
-Use **`/mcp`** with the default Cloudflare Quick Tunnel. Quick Tunnels
+The JSON log, the details and the raw output of `cloudflared`/`ssh` go to
+`<stateDir>/logs/devspace.log` (replaced on every start; the tunnel token is
+never written there). `devspace serve --verbose` (`DEVSPACE_TUNNEL_VERBOSE=1`,
+`"logging": {"tunnelOutput": true}`) shows them on screen too.
+
+### Readiness
+
+A Cloudflare tunnel counts as connected when `cloudflared` reports `Registered
+tunnel connection` (up to 60 s; pinggy: its URL, up to 30 s). A new quick tunnel
+host name then takes a while to appear in DNS, and a resolver asked too early
+caches "no such host", so ChatGPT keeps failing even once the name exists. Dev
+Space Go therefore asks only the `trycloudflare.com` authoritative name servers
+for the new name, sends an MCP `initialize` to the public `/mcp` through the
+address they return, and prints the box when that works. If the name is still
+unknown after 90 s, Cloudflare did not publish it (its edge answers "Error 1016"),
+so that tunnel is stopped and the next one is tried.
+
+Use **`/mcp`** with a quick tunnel. Quick Tunnels
 [do not support SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
-so switching to `/sse` will not fix them. The legacy `/sse` endpoint remains
-available locally or through a provider that supports SSE.
+so switching to `/sse` will not fix them.
 
-If the tunnel process exits later (network loss, sleep/hibernation, a crash of
-`cloudflared`), Dev Space Go restarts it automatically with exponential backoff
-and jitter (5 s doubling up to 5 min). A restarted Quick Tunnel gets a **new
-URL**, announced in a new banner; edit the ChatGPT connector to use it. If
-neither `cloudflared` nor `ssh` is installed, the server stays local and does
-not retry.
+### Drops and restarts
 
-pinggy runs `ssh` with `BatchMode`, so it never waits for a password, key
-passphrase or host-key answer; if it cannot connect it fails within 30 s and the
-reason is in the tunnel log. Quick Tunnels and free pinggy tunnels are for
-development and have no uptime guarantee.
+- A short network drop: `cloudflared` reconnects by itself and keeps its
+  address. The console shows "Connection lost, reconnecting..." and then
+  "Reconnected, the address is unchanged."; nothing is restarted.
+- The tunnel program exits: it is restarted automatically with the attempt
+  lines. A quick tunnel then gets a new address, and its box starts with "The
+  address changed: paste the new one into ChatGPT." A permanent address stays
+  the same.
+- A request interrupted in the middle (ChatGPT cancels, the connection drops
+  during a long shell command) stops that command together with every process
+  it started; the next request is served normally. Shell commands run for 30 s
+  by default, at most 300 s.
+
+### Permanent address (optional)
+
+Without it nothing changes: a quick tunnel with a random address. With your own
+domain on Cloudflare you get an address that never changes, so it is pasted
+into ChatGPT once. One-time setup (no command line needed):
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Zero
+   Trust > Networks > Tunnels** and choose **Create a tunnel** > **Cloudflared**.
+   Name it, for example `devspace`.
+2. On the "Install and run a connector" page copy the command shown there (it
+   contains the token). Do not run it: Dev Space Go runs the tunnel itself.
+3. Under **Public Hostname** add a hostname under your domain, for example
+   `devspace.example.com`, with service type **HTTP** and URL
+   `127.0.0.1:7676` (your port). Save.
+4. In `devspace-gui.exe`, section **Permanent address (optional)**: enter the
+   hostname, paste the token (or the whole copied command) and click **Save**.
+5. Start Dev Space Go. The box shows `https://devspace.example.com/mcp` and
+   "This address is permanent". Paste it into ChatGPT once.
+
+The token is stored only on this computer in `<configDir>/cloudflare-tunnel.json`,
+readable only by your Windows account (0600 elsewhere), and is passed to
+`cloudflared` through the environment, not the command line. It is never written
+to the console or the log, and `.devspace/` is ignored by git. **Remove** in the
+GUI (or clearing both fields and saving) deletes it; to revoke it, delete the
+tunnel in the Cloudflare dashboard. If the permanent address fails (wrong token,
+hostname pointing elsewhere, no connection), the console says why and switches to
+the quick tunnel and then pinggy.
+
+Security: the tunnel has no authentication. Anyone who knows the address can use
+the server, and a permanent address does not change, so keep it private and stop
+the server when you do not need it (or add Cloudflare Access in front of it).
+Quick Tunnels and free pinggy tunnels are for development and have no uptime
+guarantee.
 
 ---
 

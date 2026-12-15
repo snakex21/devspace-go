@@ -158,8 +158,9 @@ type Config struct {
 	SkillPaths    []string      `json:"skillPaths"`
 	AllowedHosts  []string      `json:"allowedHosts"`
 	Logging       LoggingConfig `json:"logging"`
-	// Tunnel is "auto" (default: cloudflared, then pinggy) or "off" (local
-	// only, no public URL).
+	// Tunnel is "auto" (default: the permanent address if set up, then a
+	// cloudflared quick tunnel, then pinggy), "named", "quick", "pinggy" or
+	// "off" (local only, no public URL).
 	Tunnel string `json:"tunnel,omitempty"`
 
 	// OutsideAccess lets file tools reach selected folders outside the open
@@ -416,6 +417,22 @@ func LoadConfig() *Config {
 	}
 
 	return cfg
+}
+
+// TunnelProvider returns the only tunnel to use when Tunnel names one:
+// "pinggy", "quick" (cloudflared quick tunnel) or "named" (the permanent
+// address). "" means auto: the named tunnel if configured, then the quick
+// tunnel, then pinggy.
+func (c *Config) TunnelProvider() string {
+	switch strings.ToLower(strings.TrimSpace(c.Tunnel)) {
+	case "pinggy", "ssh":
+		return "pinggy"
+	case "quick", "cloudflared", "trycloudflare":
+		return "quick"
+	case "named", "permanent":
+		return "named"
+	}
+	return ""
 }
 
 // TunnelDisabled reports whether the public tunnel is turned off.

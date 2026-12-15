@@ -133,41 +133,101 @@ Nie są potrzebne zmienne środowiskowe — wszystko znajduje się w przenośnym
 
 Dla wersji webowej ChatGPT (wymagane HTTPS), Dev Space Go automatycznie uruchamia tunel:
 
-| Tunel | Typ URL | Konfiguracja |
+| Tunel | Typ adresu | Wymagania |
 |---|---|---|
-| **Cloudflare** | Losowy (auto) | Umieść `cloudflared.exe` w `tools/` |
-| **Pinggy** | Stały | Wymaga klucza SSH (`ssh-keygen`) |
+| **Stały adres** (opcjonalnie) | Twoja nazwa hosta, nigdy się nie zmienia | Darmowe konto Cloudflare i własna domena w Cloudflare; ustawiane w GUI |
+| **Cloudflare quick tunnel** (domyślnie) | Losowy, nowy przy każdym starcie | `cloudflared.exe` w `tools/` |
+| **Pinggy** (zapasowy) | Losowy w darmowym planie | Klient OpenSSH (`ssh`) |
 
-Serwer automatycznie wykrywa, który jest dostępny. Uruchom ponownie serwer, aby uzyskać nowy URL Cloudflare, lub użyj Pinggy dla stałego URL.
+Kolejność: stały adres (jeśli ustawiony), potem quick tunnel (dwie próby), potem
+pinggy. Tylko jeden z nich: `devspace serve --permanent`, `--quick` albo
+`--pinggy` (lub `DEVSPACE_TUNNEL=named|quick|pinggy`, lub `"tunnel"` w
+`config.json`). `--no-tunnel` (`DEVSPACE_TUNNEL=off`) uruchamia serwer tylko
+lokalnie, np. pod `http://127.0.0.1:7676/mcp`.
 
-### Gotowość połączenia i diagnostyka
+### Co pokazuje konsola
 
-Serwer lokalny zaczyna nasłuchiwać przed uruchomieniem tunelu. Ramka
-**TUNEL AKTYWNY** z adresem do wklejenia (zakończonym `/mcp`) pojawia się, gdy
-nowa nazwa jest już w DNS i MCP `initialize` przez nią dociera do serwera
-(sprawdzane u autorytatywnych serwerów nazw `trycloudflare.com`, więc żaden
-resolver nie zapamięta „nie ma takiej nazwy”), najpóźniej po 90 s. W ChatGPT
-wybierz Uwierzytelnianie: Brak uwierzytelniania. Log JSON i surowe wyjście
-`cloudflared`/`ssh` trafiają do `<stateDir>/logs/devspace.log`;
-`devspace serve --verbose` pokazuje je także na ekranie.
-`devspace serve --no-tunnel` uruchamia serwer tylko lokalnie.
-Ctrl+C przerywa również uruchamianie tunelu i kończy jego proces potomny.
+Krótkie linie w Twoim języku, a potem ramka z adresem do wklejenia w ChatGPT
+(zakończonym **`/mcp`**, Uwierzytelnianie: **Brak uwierzytelniania**):
 
-Z domyślnym Cloudflare Quick Tunnel używaj **`/mcp`**. Quick Tunnels
-[nie obsługują SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
-więc przełączenie na `/sse` nie naprawi tego połączenia. Starszy endpoint `/sse`
-pozostaje dostępny lokalnie lub przez usługę obsługującą SSE.
+```
+Uruchamiam tunel cloudflared (próba 1 z 2)...
+Próba 1 nie powiodła się: Cloudflare nie przydzielił adresu.
+Uruchamiam tunel cloudflared (próba 2 z 2)...
+Tunel połączony.
+Czekam, aż adres zacznie działać... 12/90 s
+```
 
-Przy problemach sprawdź lokalnie `http://127.0.0.1:7676/healthz` (uwzględnij swój
-host i port) oraz komunikaty procesu tunelu. Serwer lokalny działa także wtedy,
-gdy uruchomienie tunelu się nie powiedzie. Zakończenie procesu tunelu jest
-zgłaszane jawnie; jego poprzedni adres przestaje działać. Restart Quick Tunnel
-zmienia hostname, dlatego trzeba zaktualizować URL w kliencie MCP.
+Każda nieudana próba ma jedną linię z powodem prostymi słowami (brak
+przydzielonego adresu, adres nie zaczął działać w ciągu 90 s, brak internetu,
+nie znaleziono cloudflared lub ssh, serwer pinggy zamknął połączenie, Cloudflare
+odrzucił token tunelu, ...), a potem „Przełączam na pinggy.”, gdy próbowany jest
+kolejny tunel. Gdy nic nie działa: „Żaden tunel teraz nie działa. Serwer działa
+lokalnie. Kolejna próba za 10s.” Serwer nigdy nie kończy pracy z powodu tunelu;
+próbuje dalej (od 5 s, podwajając do 1 min), także po starcie bez internetu, po
+uśpieniu komputera i po zmianie Wi-Fi.
 
-Kontrola gotowości wymaga wychodzącego HTTPS do wygenerowanej domeny z komputera
-serwera. Lokalny proxy, filtr DNS lub zapora blokująca tę kontrolę może uniemożliwić
-potwierdzenie gotowości, nawet jeśli tunel jest osiągalny z innego komputera.
-Quick Tunnels służą do testów i nie mają gwarancji dostępności.
+Log JSON, szczegóły i surowe wyjście `cloudflared`/`ssh` trafiają do
+`<stateDir>/logs/devspace.log` (nadpisywany przy każdym starcie; token tunelu
+nigdy tam nie trafia). `devspace serve --verbose` pokazuje je także na ekranie.
+
+### Gotowość
+
+Tunel Cloudflare jest połączony, gdy `cloudflared` zgłosi `Registered tunnel
+connection` (do 60 s; pinggy: jego adres, do 30 s). Nowa nazwa quick tunnelu
+pojawia się w DNS z opóźnieniem, a resolver zapytany za wcześnie zapamiętuje
+„nie ma takiej nazwy”. Dlatego Dev Space Go pyta tylko autorytatywne serwery
+nazw `trycloudflare.com`, wysyła MCP `initialize` do publicznego `/mcp` i
+pokazuje ramkę, gdy to działa. Jeśli nazwy nadal nie ma po 90 s, Cloudflare jej
+nie opublikował (odpowiada „Error 1016”), więc ten tunel jest zatrzymywany i
+próbowany jest następny.
+
+Z quick tunnelem używaj **`/mcp`**. Quick Tunnels
+[nie obsługują SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+### Przerwy i ponowne uruchomienia
+
+- Krótka przerwa w sieci: `cloudflared` sam łączy się ponownie i zachowuje
+  adres. Konsola pokazuje „Połączenie przerwane, łączę ponownie...”, a potem
+  „Połączono ponownie, adres bez zmian.”; nic nie jest restartowane.
+- Program tunelu się kończy: jest uruchamiany ponownie z liniami prób. Quick
+  tunnel dostaje wtedy nowy adres, a jego ramka zaczyna się od „Adres się
+  zmienił: wklej nowy w ChatGPT.” Stały adres się nie zmienia.
+- Żądanie przerwane w trakcie (ChatGPT anuluje, połączenie zrywa się podczas
+  długiego polecenia) kończy to polecenie razem ze wszystkimi uruchomionymi
+  przez nie procesami; następne żądanie działa normalnie. Polecenia powłoki
+  mają domyślnie 30 s, najwyżej 300 s.
+
+### Stały adres (opcjonalnie)
+
+Bez niego nic się nie zmienia: quick tunnel z losowym adresem. Z własną domeną w
+Cloudflare dostajesz adres, który się nie zmienia, więc wklejasz go w ChatGPT
+raz. Jednorazowa konfiguracja (bez wiersza poleceń):
+
+1. W [panelu Cloudflare](https://dash.cloudflare.com/) otwórz **Zero Trust >
+   Networks > Tunnels** i wybierz **Create a tunnel** > **Cloudflared**. Nazwij
+   go, np. `devspace`.
+2. Na stronie „Install and run a connector” skopiuj pokazane polecenie (zawiera
+   token). Nie uruchamiaj go: Dev Space Go sam uruchamia tunel.
+3. W **Public Hostname** dodaj nazwę hosta w swojej domenie, np.
+   `devspace.example.com`, typ usługi **HTTP**, URL `127.0.0.1:7676` (Twój
+   port). Zapisz.
+4. W `devspace-gui.exe`, sekcja **Stały adres (opcjonalnie)**: wpisz nazwę
+   hosta, wklej token (albo całe skopiowane polecenie) i kliknij **Zapisz**.
+5. Uruchom Dev Space Go. Ramka pokaże `https://devspace.example.com/mcp` i „To
+   stały adres”. Wklej go w ChatGPT raz.
+
+Token jest zapisany tylko na tym komputerze w `<configDir>/cloudflare-tunnel.json`,
+dostępnym tylko dla Twojego konta Windows, i przekazywany do `cloudflared` przez
+zmienną środowiskową, nie w wierszu poleceń. Nigdy nie trafia do konsoli ani do
+logu, a `.devspace/` jest ignorowany przez git. **Usuń** w GUI (albo wyczyszczenie
+obu pól i zapis) kasuje go; aby go unieważnić, usuń tunel w panelu Cloudflare.
+Jeśli stały adres nie działa (zły token, nazwa hosta wskazuje gdzie indziej, brak
+połączenia), konsola mówi dlaczego i przełącza na quick tunnel, a potem pinggy.
+
+Bezpieczeństwo: tunel nie ma uwierzytelniania. Każdy, kto zna adres, może używać
+serwera, a stały adres się nie zmienia, więc nie udostępniaj go i zatrzymuj
+serwer, gdy go nie potrzebujesz (albo dodaj przed nim Cloudflare Access).
 
 ---
 
