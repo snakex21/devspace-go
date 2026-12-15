@@ -8,8 +8,8 @@ through a tunnel. Status: **phase 0**: design, plan and proof of the riskiest pa
 
 ## Build (Zig 0.15.2)
 
-    zig build            # zig-out/bin/devspace.exe
-    zig build test       # unit tests, including the job-object process tree tests
+    zig.cmd build        # zig-out/bin/devspace.exe (pinned Zig in tools\, see tools/TOOLCHAIN.md)
+    zig.cmd build test   # unit tests, including the job-object process tree tests
 
 ## Proof server
 

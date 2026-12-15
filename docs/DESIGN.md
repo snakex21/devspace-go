@@ -430,13 +430,26 @@ Total: about 4 weeks of focused work.
 
 ## 12. Decisions for the user
 
-- **D1 Access default.** Go defaults to full-disk read-write, also through the
-  public tunnel, with no authentication. Keep that (parity), or default new
-  installs to `roots`?
-- **D2 Background processes after a shell command.** Go lets them keep running
-  (for example a dev server started with `&`) and returns after 2 s. The proof
-  kills them when the command ends. Which one?
-- **D3 Workspace IDs.** Drop SQLite (IDs reset once at the switch; `default` /
-  `latest` still work)?
-- **D4 Server name.** Keep `devspace-go` in `serverInfo` and `/healthz` until M4,
-  then rename to `devspace`?
+Proposed defaults (being confirmed with the user). Points 1 and 2 are single
+switches in `src/core/policy.zig`, so they can be flipped without other changes.
+
+- **D1 Access default: `roots`** (the configured roots only). Full-disk access is an
+  explicit opt-in (`[access] mode = 'full'`). The public address also gets an
+  **unguessable secret path segment**: `/mcp/<32 random chars>` (base32, 160 bits),
+  generated on first run and stored as `[server] secret_path`. The box and the GUI
+  show the full URL with Copy. Requests arriving through a tunnel (remote origin,
+  see section 2) are accepted only on the secret path; plain `/mcp` stays available
+  to local clients. Setting `secret_path = ''` disables it. Go had no
+  authentication at all, and `bash` gives full control of the machine.
+- **D2 Background processes: killed by default** when the shell command ends
+  (the whole job is terminated). The `bash` tool gets an optional
+  `keepRunning` boolean ("Keep processes started by this command running after it
+  returns, e.g. a dev server. They are listed by bash_jobs and stopped with
+  bash_jobs action=stop."). Kept jobs stay in their job object (kill-on-close, so
+  they die with DevSpace), keep a ring buffer of their latest output, and are
+  listed and stopped through a small `bash_jobs` tool (`action: list|output|stop`)
+  and the GUI. This is an addition to the Go tool contract, so the parity suite
+  lists it as an intended difference.
+- **D3 Workspace IDs: SQLite dropped**; `workspaces.tsv` (section 9).
+- **D4 Server name:** `devspace-go` until M4, then `devspace` (probe, `/healthz`
+  and `serverInfo` change together).
