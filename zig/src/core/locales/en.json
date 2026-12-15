@@ -24,8 +24,7 @@
  "service.port_busy": "port %d is used by another program. Close that program, or set another port in devspace.toml ([server] port).",
  "service.bad_host": "host %s is not an address of this computer; check host in devspace.toml",
  "tunnel.off": "off (provider = \"off\" in devspace.toml)",
- "tunnel.not_ngrok": "provider %s is not available yet in this version; only ngrok is",
  "tunnel.ngrok_no_domain": "ngrok runs without a fixed domain: the address changes at every start. Set your free static domain in devspace.toml ([tunnel.ngrok] domain).",
- "tunnel.address": "Public address: %s",
- "tunnel.stopped_restarting": "ngrok stopped (%s). Starting it again in %s."
+ "console.tunnel_auto": "automatic: permanent Cloudflare address, ngrok, Cloudflare quick tunnel, pinggy",
+ "console.tunnel_one": "only %s (provider in devspace.toml)"
 }

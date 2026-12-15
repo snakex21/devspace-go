@@ -74,8 +74,9 @@ class Server:
         self.root = os.path.join(self.dir, "root")
         if not keep_dir or not os.path.exists(os.path.join(self.dir, "devspace.toml")):
             with open(os.path.join(self.dir, "devspace.toml"), "w", encoding="utf-8") as f:
-                # Never a real tunnel: provider off unless a test points ngrok at the fake.
-                tunnel = "" if "[tunnel.ngrok]" in toml_extra else "[tunnel]\nprovider = 'off'\n"
+                # Never a real tunnel: provider off unless a tunnel test set
+                # up the fake programs (see tunnel_server).
+                tunnel = "" if "[tunnel" in toml_extra else "[tunnel]\nprovider = 'off'\n"
                 f.write(f"[server]\nport = {port}\nsecret_path = ''\nstate_dir = 'state'\nlang = 'en'\n"
                         f"[workspaces]\nroots = ['{self.root}']\n{tunnel}{toml_extra}\n")
         self.env = dict(os.environ, **(env or {}))
@@ -448,36 +449,60 @@ def t_survivor(exe, work, port):
             subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
 
 
+SECRET = "resiliencesecret0123456789"
+
+
+def tunnel_server(exe, work, name, port, toml="", env=None, programs=("ngrok", "cloudflared", "ssh"), start=True):
+    """A server whose tools\ folder holds fake tunnel programs only, so the
+    chain can never reach a real one (ssh.exe is on PATH in Windows)."""
+    bindir = os.path.dirname(exe)
+    fakes = {"ngrok": "fake-ngrok.exe", "cloudflared": "fake-cloudflared.exe", "ssh": "fake-cloudflared.exe"}
+    for f in set(fakes.values()):
+        if not os.path.exists(os.path.join(bindir, f)):
+            raise RuntimeError(f"{f} missing: zig build fakes")
+    if "[tunnel]" not in toml:
+        toml = "[tunnel]\nprovider = 'auto'\n" + toml
+    s = Server(exe, work, name, port, toml_extra=toml,
+               env=dict({"DEVSPACE_TEST_PROBE": "ok", "DEVSPACE_TEST_READY_MS": "3000"}, **(env or {})))
+    tools = os.path.join(s.dir, "tools")
+    os.makedirs(tools, exist_ok=True)
+    for p in programs:
+        shutil.copy(os.path.join(bindir, fakes[p]), os.path.join(tools, p + ".exe"))
+    if "ssh" not in programs:
+        # Keep the real ssh.exe out of reach: PATH without OpenSSH.
+        s.env["PATH"] = os.environ.get("SystemRoot", r"C:\Windows")
+    path = os.path.join(s.dir, "devspace.toml")
+    with open(path, encoding="utf-8") as f:
+        text = f.read().replace("secret_path = ''", f"secret_path = '{SECRET}'")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return s.start() if start else s
+
+
+def wait_for(s, text, secs):
+    end = time.time() + secs
+    while time.time() < end:
+        if text in s.output():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def last_lines(s, n=3):
+    return " | ".join(l.strip()[-90:] for l in s.output().strip().splitlines()[-n:])
+
+
 def t_tunnel(exe, work, port):
-    fake = os.path.join(os.path.dirname(exe), "fake-ngrok.exe")
-    if not os.path.exists(fake):
-        check("tunnel tests (fake-ngrok.exe missing: zig build fakes)", False)
-        return
-    def tunnel_server(name, mode, domain="unit.ngrok-free.app", extra=""):
-        toml = f"[tunnel.ngrok]\ndomain = '{domain}'\npath = '{fake}'\n{extra}"
-        s = Server(exe, work, name, port, toml_extra=toml, env={"FAKE_NGROK_MODE": mode})
-        s.secret = "resiliencesecret0123456789"
-        with open(os.path.join(s.dir, "devspace.toml"), encoding="utf-8") as f:
-            text = f.read().replace("secret_path = ''", f"secret_path = '{s.secret}'")
-        with open(os.path.join(s.dir, "devspace.toml"), "w", encoding="utf-8") as f:
-            f.write(text)
-        return s.start()
+    NG = "[tunnel.ngrok]\ndomain = 'unit-test.invalid'\n"
 
-    def wait_for(s, text, secs):
-        end = time.time() + secs
-        while time.time() < end:
-            if text in s.output():
-                return True
-            time.sleep(0.2)
-        return False
-
-    s = tunnel_server("tun-ok", "ok")
+    # ngrok works: the box shows the address with the secret path.
+    s = tunnel_server(exe, work, "tun-ok", port, NG)
     try:
-        online = wait_for(s, "https://unit.ngrok-free.app/mcp/" + s.secret, 10)
-        check("ngrok: public address from the local API, with the secret path", online)
+        online = wait_for(s, "https://unit-test.invalid/mcp/" + SECRET, 15)
+        check("ngrok: address from the local API, with the secret path, in the box", online and "TUNNEL ACTIVE" in s.output(), last_lines(s))
         log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
         check("ngrok: authtoken masked in the log", "2fakeSECRETtoken" not in log and "authtoken=" in log)
-        check("ngrok: provider output stays out of the console by default (L5)", "lvl=info" not in s.output())
+        check("provider output stays out of the console (L5)", "lvl=info" not in s.output())
 
         def post(path, headers):
             req = urllib.request.Request(s.base + path, data=b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
@@ -486,41 +511,126 @@ def t_tunnel(exe, work, port):
                 return urllib.request.urlopen(req, timeout=5).status
             except urllib.error.HTTPError as e:
                 return e.code
-        remote = {"X-Forwarded-For": "203.0.113.5", "Host": "unit.ngrok-free.app"}
-        codes = (post("/mcp", remote), post("/mcp/" + s.secret, remote), post("/mcp/wrong" + s.secret, remote), post("/mcp", {}))
+        remote = {"X-Forwarded-For": "203.0.113.5", "Host": "unit-test.invalid"}
+        codes = (post("/mcp", remote), post("/mcp/" + SECRET, remote), post("/mcp/wrong" + SECRET, remote), post("/mcp", {}))
         check("D1 secret path: remote /mcp 404, secret 200, wrong secret 404, local /mcp 200", codes == (404, 200, 404, 200), str(codes))
         kids = children(s.proc.pid)
     finally:
         s.kill()
     time.sleep(1)
-    check("ngrok dies with DevSpace (R0.3)", kids and not alive(kids))
+    check("tunnel program dies with DevSpace (R0.3)", kids and not alive(kids))
 
+    # ngrok missing: say so, switch to cloudflared (the user's case).
+    s = tunnel_server(exe, work, "tun-fallback", port, NG, programs=("cloudflared", "ssh"))
+    try:
+        ok = wait_for(s, "https://fake-quick-tunnel-test.trycloudflare.com/mcp/" + SECRET, 15)
+        out = s.output()
+        check("chain: ngrok missing -> explained -> cloudflared quick tunnel online",
+              ok and "ngrok not found" in out and "Switching to cloudflared." in out and "attempt 1 of 2" in out, last_lines(s, 4))
+    finally:
+        s.kill()
+
+    # Quick tunnels refused (as on 2026-12-15): two attempts, reason, pinggy.
+    s = tunnel_server(exe, work, "tun-refused", port, "", env={"FAKE_TUNNEL_MODE": "refused"})
+    try:
+        ok = wait_for(s, "pinggy.link/mcp/" + SECRET, 20)
+        out = s.output()
+        check("N2 quick tunnel refused: 'Cloudflare did not assign an address' twice, then pinggy",
+              ok and out.count("Cloudflare did not assign an address") == 2 and "Switching to pinggy." in out, last_lines(s, 4))
+    finally:
+        s.kill()
+
+    # Everything fails: plain line with the next try, server stays local.
+    s = tunnel_server(exe, work, "tun-allfail", port, NG, env={"FAKE_NGROK_MODE": "auth", "FAKE_TUNNEL_MODE": "offline", "FAKE_SSH_MODE": "refused"})
+    try:
+        ok = wait_for(s, "No tunnel works right now", 20)
+        out = s.output()
+        check("N1/N7 all fail: ngrok auth, offline, pinggy closed explained; 'Next try in'",
+              ok and "add-authtoken" in out and "no internet connection" in out and "pinggy server closed" in out, last_lines(s, 2))
+        check("server keeps working locally while no tunnel works", s.ping_ms() < 1000)
+    finally:
+        s.kill()
+
+    # The new name never appears in DNS: the attempt fails, the next one runs.
+    s = tunnel_server(exe, work, "tun-dns", port, "", env={"DEVSPACE_TEST_PROBE": "dns", "DEVSPACE_TEST_READY_MS": "2000"}, programs=("cloudflared",))
+    try:
+        ok = wait_for(s, "did not start working within 2 s", 20)
+        check("N3 address not in DNS: attempt fails with the reason, no box", ok and "TUNNEL ACTIVE" not in s.output(), last_lines(s, 2))
+    finally:
+        s.kill()
+
+    # The check fails for another reason: warn, keep the tunnel, show the box.
+    s = tunnel_server(exe, work, "tun-check", port, "", env={"DEVSPACE_TEST_PROBE": "fail", "DEVSPACE_TEST_READY_MS": "1500"}, programs=("cloudflared",))
+    try:
+        ok = wait_for(s, "TUNNEL ACTIVE", 15)
+        check("check failed (not DNS): warning, the tunnel stays, box shown", ok and "does not answer yet" in s.output(), last_lines(s, 2))
+    finally:
+        s.kill()
+
+    # Permanent address (named tunnel): token only in the environment, masked.
+    token = "eyJhIjoiZmFrZS1hY2NvdW50IiwidCI6ImZha2UtdHVubmVsIiwicyI6ImZha2Utc2VjcmV0In0"
+    s = tunnel_server(exe, work, "tun-named", port, "", programs=("cloudflared",), start=False)
+    with open(os.path.join(s.dir, "cloudflare-tunnel.json"), "w") as f:
+        json.dump({"hostname": "https://Named.DevSpace.invalid/", "token": token}, f)
+    s.start()
+    try:
+        ok = wait_for(s, "https://named.devspace.invalid/mcp/" + SECRET, 15)
+        log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
+        check("named tunnel first in the chain, permanent line, token never shown or logged",
+              ok and "permanent" in s.output() and token not in s.output() and token not in log and "[token hidden]" in log, last_lines(s, 2))
+        cmdlines = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                   f"(Get-CimInstance Win32_Process -Filter \"ParentProcessId={s.proc.pid}\").CommandLine"],
+                                  capture_output=True, text=True).stdout
+        check("named tunnel token not on the command line", token not in cmdlines and "tunnel --no-autoupdate run" in cmdlines)
+    finally:
+        s.kill()
+
+    # The permanent address does not answer: explained, the chain goes on.
+    s = tunnel_server(exe, work, "tun-named-bad", port, "", env={"DEVSPACE_TEST_PROBE": "fail", "DEVSPACE_TEST_READY_MS": "1500"}, programs=("cloudflared",), start=False)
+    with open(os.path.join(s.dir, "cloudflare-tunnel.json"), "w") as f:
+        json.dump({"hostname": "named.devspace.invalid", "token": token}, f)
+    s.start()
+    try:
+        ok = wait_for(s, "Switching to cloudflared.", 15)
+        check("named address not answering: 'must point to 127.0.0.1:<port>', then quick tunnel",
+              ok and f"must point to 127.0.0.1:{port}" in s.output(), last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # The program exits later: restarted with backoff, the box again.
+    s = tunnel_server(exe, work, "tun-die", port, "", env={"FAKE_TUNNEL_MODE": "die", "FAKE_TUNNEL_DIE_MS": "2500"}, programs=("cloudflared",))
+    try:
+        ok = wait_for(s, "The tunnel stopped. Restarting in", 15)
+        again = ok and wait_for_count(s, "TUNNEL ACTIVE", 2, 20)
+        check("N6 tunnel exits: 'stopped, restarting in Ns', then online again", again, last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # No tunnel program at all: local only, said once.
+    s = tunnel_server(exe, work, "tun-none", port, "", programs=())
+    try:
+        ok = wait_for(s, "No tunnel program found", 10)
+        check("no tunnel program: 'works locally only', server answers", ok and s.ping_ms() < 1000, last_lines(s, 2))
+    finally:
+        s.kill()
+
+    # provider = 'ngrok': account problems explained, retried later.
     for mode, expect in (("limit", "another ngrok agent"), ("auth", "add-authtoken"), ("domain", "static domain")):
-        s = tunnel_server("tun-" + mode, mode, extra="")
+        s = tunnel_server(exe, work, "tun-" + mode, port, "[tunnel]\nprovider = 'ngrok'\n" + NG, env={"FAKE_NGROK_MODE": mode})
         try:
-            got = wait_for(s, expect, 10)
-            check(f"N7 ngrok {mode}: plain explanation", got, s.output().strip().splitlines()[-1][-110:])
-            if mode == "limit":
-                check("N7 account problems retried slowly (60 s)", "60s" in s.output())
+            got = wait_for(s, expect, 10) and wait_for(s, "Next try in", 10)
+            check(f"N7 ngrok {mode}: plain explanation, next try", got, last_lines(s, 2))
         finally:
             s.kill()
 
-    s = tunnel_server("tun-die", "die")
-    try:
-        first = wait_for(s, "unit.ngrok-free.app", 10)
-        time.sleep(10)
-        restarted = s.output().count("https://unit.ngrok-free.app/mcp/") >= 2
-        check("N6 (simple) ngrok exits: restarted with backoff, address shown again", first and restarted, f"{s.output().count('https://unit.ngrok-free.app/mcp/')} times")
-    finally:
-        s.kill()
 
-    s = Server(exe, work, "tun-missing", port, toml_extra="[tunnel.ngrok]\npath = 'C:\\nope\\ngrok.exe'\n")
-    s.start()
-    try:
-        time.sleep(1.5)
-        check("ngrok missing: says so, server keeps working locally", s.ping_ms() < 1000 and "ngrok not found" in s.output())
-    finally:
-        s.kill()
+def wait_for_count(s, text, n, secs):
+    end = time.time() + secs
+    while time.time() < end:
+        if s.output().count(text) >= n:
+            return True
+        time.sleep(0.2)
+    return False
 
 
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,

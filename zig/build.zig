@@ -14,6 +14,7 @@ pub fn build(b: *std.Build) void {
     if (target.result.os.tag == .windows) {
         core.linkSystemLibrary("user32", .{}); // CharLowerBuffW (path case folding)
         core.linkSystemLibrary("ws2_32", .{});
+        core.linkSystemLibrary("dnsapi", .{});
     }
     core.addImport("go_locales", goLocales(b));
 
@@ -37,7 +38,13 @@ pub fn build(b: *std.Build) void {
         .name = "fake-ngrok",
         .root_module = b.createModule(.{ .root_source_file = b.path("tests/fakes/fake_ngrok.zig"), .target = target, .optimize = optimize }),
     });
-    b.step("fakes", "Build fake tunnel programs for tests").dependOn(&b.addInstallArtifact(fake_ngrok, .{}).step);
+    const fake_cf = b.addExecutable(.{
+        .name = "fake-cloudflared",
+        .root_module = b.createModule(.{ .root_source_file = b.path("tests/fakes/fake_cloudflared.zig"), .target = target, .optimize = optimize }),
+    });
+    const fakes = b.step("fakes", "Build fake tunnel programs for tests");
+    fakes.dependOn(&b.addInstallArtifact(fake_ngrok, .{}).step);
+    fakes.dependOn(&b.addInstallArtifact(fake_cf, .{}).step);
 
     const core_tests = b.addTest(.{ .root_module = core });
     core_tests.root_module.addImport("go_locales", goLocales(b));

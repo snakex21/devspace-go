@@ -24,8 +24,7 @@
  "service.port_busy": "port %d jest zajęty przez inny program. Zamknij ten program albo ustaw inny port w devspace.toml ([server] port).",
  "service.bad_host": "host %s nie jest adresem tego komputera; sprawdź host w devspace.toml",
  "tunnel.off": "wyłączony (provider = \"off\" w devspace.toml)",
- "tunnel.not_ngrok": "dostawca %s nie jest jeszcze dostępny w tej wersji; działa tylko ngrok",
  "tunnel.ngrok_no_domain": "ngrok działa bez stałej domeny: adres zmienia się przy każdym starcie. Wpisz swoją darmową domenę statyczną w devspace.toml ([tunnel.ngrok] domain).",
- "tunnel.address": "Adres publiczny: %s",
- "tunnel.stopped_restarting": "ngrok się zatrzymał (%s). Ponowne uruchomienie za %s."
+ "console.tunnel_auto": "automatycznie: stały adres Cloudflare, ngrok, szybki tunel Cloudflare, pinggy",
+ "console.tunnel_one": "tylko %s (provider w devspace.toml)"
 }

@@ -107,3 +107,25 @@ Run with `python tests/resilience/m1.py <devspace.exe> <work dir>` (it needs
 | S1 | pass (15 min) | 9 368 mixed tool calls, fake ngrok restarted every 20 s: private 16.7 -> 14.3 MB, handles 107 -> 104, threads 11 -> 10 (window averages). The first run failed (36 -> 69 MB): smp_allocator kept freed request memory in per-thread caches with thread-per-connection; request arenas now use page_allocator |
 | D1/D2 | pass | secret path for remote clients; background jobs, survivors found again after a restart |
 | N1-N5, N8, N9, X2 | not in M1 | M2/M3 |
+
+### M2, first part: the provider chain (2026-12-15)
+
+`tests/resilience/m1.py --only tunnel` (fake ngrok, cloudflared and ssh in
+the test's own `tools\` folder; never a real tunnel): 19 checks pass.
+
+| Row | Result | Notes |
+|---|---|---|
+| chain | pass | Go order: permanent Cloudflare address, ngrok (domain set), quick tunnel (2 attempts), pinggy; "Starting ...", "Attempt N failed: <reason>", "Switching to ..." lines; ngrok missing falls through to cloudflared |
+| N1 | pass | everything failing: each reason in plain words, "No tunnel works right now ... Next try in Ns", server answers locally |
+| N2 (quick refused) | pass | "Cloudflare did not assign an address" per attempt, then pinggy |
+| N6 | pass | program exits: "The tunnel stopped. Restarting in Ns", online again |
+| N7 | pass | ngrok 108/334, authtoken, domain |
+| N8 | pass | `trycloudflare.com` names resolved only at the zone's authoritative servers (live-checked: NXDOMAIN for an unknown name); a name that never appears fails the attempt; another failed check keeps the tunnel and warns |
+| N9 | pass | `kex_exchange_identification` explained as "the pinggy server closed the connection" |
+| named | pass | `cloudflare-tunnel.json` (next to devspace.toml or in `.devspace\`): token only in the environment, masked in the log, not on the command line; a permanent address that does not answer is explained and skipped |
+| no program | pass | "No tunnel program found ... works locally only" |
+| N2 (drop lines), N3, N4, N5, stall watchdog | not yet | reconnect lines are implemented for cloudflared but not fault-tested; periodic health probe, sleep/wake and the watchdog come next |
+
+The end-to-end check (DNS, TLS with the Windows certificate store, POST
+initialize) was verified piecewise against real hosts; a full run through a
+real tunnel happens on the user's first start (tests never open one).

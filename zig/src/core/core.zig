@@ -11,6 +11,8 @@ pub const toml = @import("toml.zig");
 pub const regex = @import("regex.zig");
 pub const i18n = @import("i18n.zig");
 pub const tunnel_ngrok = @import("tunnel_ngrok.zig");
+pub const tunnel = @import("tunnel.zig");
+pub const tunnel_probe = @import("tunnel_probe.zig");
 
 test {
     _ = config;
@@ -25,6 +27,8 @@ test {
     _ = regex;
     _ = i18n;
     _ = tunnel_ngrok;
+    _ = tunnel;
+    _ = tunnel_probe;
     _ = @import("paths.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");

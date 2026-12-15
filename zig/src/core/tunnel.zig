@@ -1,0 +1,784 @@
+//! Public tunnel supervisor (Go internal/server/tunnel.go, M2).
+//!
+//! Chain, in order (Go tunnelProviders): the permanent address (a Cloudflare
+//! named tunnel, only when set up), ngrok (when a domain is set), a
+//! cloudflared quick tunnel (two attempts) and pinggy (ssh). `provider` in
+//! devspace.toml can pick a single one. Each attempt prints a "starting"
+//! line and, when it fails, one line with the reason in plain words (Go's
+//! translations); the program's own output goes to devspace.log.
+//!
+//! A started tunnel is checked end to end (tunnel_probe: authoritative DNS,
+//! then an MCP initialize through the public URL) before its address is
+//! shown, so it is not pasted into ChatGPT before it works. If the program
+//! exits later, the chain starts again with backoff (5 s doubling to 60 s,
+//! with jitter; reset after 2 minutes up).
+
+const std = @import("std");
+const windows = std.os.windows;
+const proc = @import("proc_windows.zig");
+const log = @import("log.zig");
+const i18n = @import("i18n.zig");
+const probe = @import("tunnel_probe.zig");
+const ngrok = @import("tunnel_ngrok.zig");
+const builtin = @import("builtin");
+
+/// Debug builds only (tests): DEVSPACE_TEST_PROBE=ok|dns|fail replaces the
+/// network check, DEVSPACE_TEST_READY_MS shortens its timeout.
+const TestProbe = enum { none, ok, dns, fail };
+var test_probe: TestProbe = .none;
+
+fn readTestHooks() void {
+    if (builtin.mode != .Debug) return;
+    var buf: [32]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&buf);
+    if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_PROBE")) |v| {
+        test_probe = std.meta.stringToEnum(TestProbe, v) orelse .none;
+    } else |_| {}
+    fba.reset();
+    if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_READY_MS")) |v| {
+        ready_timeout_ms = std.fmt.parseInt(u64, v, 10) catch ready_timeout_ms;
+    } else |_| {}
+}
+
+pub const Mode = enum { auto, ngrok, cloudflare, quick, pinggy };
+
+pub const Kind = enum {
+    named,
+    ngrok,
+    quick,
+    pinggy,
+
+    /// Go's provider names (the log and the reason texts use them).
+    pub fn name(k: Kind) []const u8 {
+        return switch (k) {
+            .named => "named",
+            .ngrok => "ngrok",
+            .quick => "cloudflared",
+            .pinggy => "pinggy",
+        };
+    }
+};
+
+pub const EventKind = enum {
+    starting,
+    attempt_failed,
+    switching,
+    connected,
+    waiting,
+    check_failed,
+    active,
+    reconnecting,
+    reconnected,
+    exited,
+    all_failed,
+    local_only,
+    named_invalid,
+    stopped,
+};
+
+pub const Event = struct {
+    kind: EventKind,
+    provider: Kind = .quick,
+    label: []const u8 = "",
+    attempt: u8 = 0,
+    attempts: u8 = 0,
+    reason: []const u8 = "",
+    /// Public base URL (https://host, no path).
+    url: []const u8 = "",
+    delay_ms: u64 = 0,
+    total_s: u32 = 0,
+    changed: bool = false,
+    permanent: bool = false,
+};
+
+pub const Options = struct {
+    mode: Mode = .auto,
+    ngrok_exe: []const u8 = "",
+    ngrok_domain: []const u8 = "",
+    /// Folder of devspace.toml: tools\ and parents are searched from here
+    /// and from the exe folder; the named tunnel file lives here.
+    base_dir: []const u8,
+    exe_dir: []const u8,
+    /// Local server, e.g. 127.0.0.1:7676.
+    origin: []const u8,
+    /// Path ChatGPT uses, e.g. /mcp/<secret> or /mcp (for the check).
+    public_path: []const u8 = "/mcp",
+    on_event: ?*const fn (ctx: ?*anyopaque, ev: Event) void = null,
+    ctx: ?*anyopaque = null,
+};
+
+const cloudflared_connect_ms = 60_000;
+const pinggy_connect_ms = 30_000;
+const ngrok_connect_ms = 30_000;
+pub var ready_timeout_ms: u64 = 90_000;
+const ring_bytes = 256 * 1024;
+const tail_lines = 12;
+
+const Provider = struct { kind: Kind, label: []const u8, attempts: u8 };
+
+const Named = struct { hostname: []const u8, token: []const u8 };
+
+pub const Supervisor = struct {
+    gpa: std.mem.Allocator,
+    arena: std.heap.ArenaAllocator,
+    opts: Options,
+    stopping: std.atomic.Value(bool) = .init(false),
+    thread: ?std.Thread = null,
+    done_event: windows.HANDLE,
+    mutex: std.Thread.Mutex = .{},
+    job: ?*proc.Job = null,
+    named: ?Named = null,
+    bundle: ?std.crypto.Certificate.Bundle = null,
+    last_url_buf: [256]u8 = undefined,
+    last_url_len: usize = 0,
+
+    pub fn start(gpa: std.mem.Allocator, opts: Options) !*Supervisor {
+        readTestHooks();
+        const s = try gpa.create(Supervisor);
+        errdefer gpa.destroy(s);
+        const ev = CreateEventW(null, 1, 0, null) orelse return error.Unexpected;
+        s.* = .{ .gpa = gpa, .arena = .init(gpa), .opts = opts, .done_event = ev };
+        const a = s.arena.allocator();
+        s.opts.ngrok_exe = try a.dupe(u8, opts.ngrok_exe);
+        s.opts.ngrok_domain = try a.dupe(u8, opts.ngrok_domain);
+        s.opts.base_dir = try a.dupe(u8, opts.base_dir);
+        s.opts.exe_dir = try a.dupe(u8, opts.exe_dir);
+        s.opts.origin = try a.dupe(u8, opts.origin);
+        s.opts.public_path = try a.dupe(u8, opts.public_path);
+        s.thread = try std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, run, .{s});
+        return s;
+    }
+
+    /// Stops the tunnel program and the supervisor. Bounded: a check that
+    /// is in flight (a slow connect) is abandoned after 3 s and the
+    /// supervisor's memory is left to the process exit.
+    pub fn stop(s: *Supervisor) void {
+        s.stopping.store(true, .release);
+        s.mutex.lock();
+        if (s.job) |j| j.cancel();
+        s.mutex.unlock();
+        if (WaitForSingleObject(s.done_event, 3000) != 0) {
+            log.detail("tunnel: supervisor still busy (a check in flight); leaving it to the process exit", .{});
+            if (s.thread) |t| t.detach();
+            return;
+        }
+        if (s.thread) |t| t.join(); // bounded: done_event is set as the thread's last step
+        windows.CloseHandle(s.done_event);
+        s.arena.deinit();
+        s.gpa.destroy(s);
+    }
+
+    fn emit(s: *Supervisor, ev: Event) void {
+        if (s.opts.on_event) |f| f(s.opts.ctx, ev);
+    }
+
+    fn stopped(s: *Supervisor) bool {
+        return s.stopping.load(.acquire);
+    }
+
+    fn sleepUnlessStopping(s: *Supervisor, ms: u64) void {
+        var left = ms;
+        while (left > 0 and !s.stopped()) {
+            const step: u64 = @min(left, 200);
+            std.Thread.sleep(step * std.time.ns_per_ms);
+            left -= step;
+        }
+    }
+
+    fn run(s: *Supervisor) void {
+        defer _ = SetEvent(s.done_event);
+        var attempt: u32 = 0;
+        var prng = std.Random.DefaultPrng.init(@bitCast(std.time.milliTimestamp()));
+        while (!s.stopped()) {
+            var round_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer round_arena.deinit();
+            const a = round_arena.allocator();
+            const result = s.round(a);
+            if (s.stopped()) break;
+            switch (result) {
+                .no_program => {
+                    s.emit(.{ .kind = .local_only });
+                    log.detail("no tunnel program found; server is available locally only", .{});
+                    while (!s.stopped()) s.sleepUnlessStopping(1000);
+                    break;
+                },
+                .exited => |up_ms| if (up_ms >= 120_000) {
+                    attempt = 0;
+                },
+                .all_failed => {},
+            }
+            const delay = backoff(attempt, prng.random());
+            attempt += 1;
+            s.emit(.{ .kind = if (result == .exited) .exited else .all_failed, .delay_ms = delay });
+            log.detail("restarting tunnel in {d} ms (attempt {d})", .{ delay, attempt });
+            s.sleepUnlessStopping(delay);
+        }
+        s.emit(.{ .kind = .stopped });
+    }
+
+    const RoundResult = union(enum) { no_program, all_failed, exited: u64 };
+
+    fn providers(s: *Supervisor, a: std.mem.Allocator) []const Provider {
+        const quick: Provider = .{ .kind = .quick, .label = "cloudflared", .attempts = 2 };
+        const pinggy: Provider = .{ .kind = .pinggy, .label = "pinggy", .attempts = 1 };
+        const ngrok_p: Provider = .{ .kind = .ngrok, .label = if (s.opts.ngrok_domain.len > 0) std.fmt.allocPrint(a, "ngrok ({s})", .{s.opts.ngrok_domain}) catch "ngrok" else "ngrok", .attempts = 1 };
+        s.named = null;
+        var named_p: ?Provider = null;
+        if (loadNamed(a, s.opts.base_dir)) |n| {
+            if (n) |nn| {
+                s.named = nn;
+                named_p = .{ .kind = .named, .label = std.fmt.allocPrint(a, "cloudflared ({s})", .{nn.hostname}) catch "cloudflared", .attempts = 1 };
+            }
+        } else |e| {
+            log.detail("permanent address not used: {s}", .{@errorName(e)});
+            s.emit(.{ .kind = .named_invalid, .reason = named_file });
+        }
+        var list: std.ArrayList(Provider) = .empty;
+        switch (s.opts.mode) {
+            .ngrok => list.append(a, ngrok_p) catch {},
+            .quick => list.append(a, quick) catch {},
+            .pinggy => list.append(a, pinggy) catch {},
+            .cloudflare => if (named_p) |n| list.append(a, n) catch {},
+            .auto => {},
+        }
+        if (list.items.len > 0) return list.items;
+        if (named_p) |n| list.append(a, n) catch {};
+        if (s.opts.ngrok_domain.len > 0 or s.opts.ngrok_exe.len > 0) list.append(a, ngrok_p) catch {};
+        list.append(a, quick) catch {};
+        list.append(a, pinggy) catch {};
+        return list.items;
+    }
+
+    fn round(s: *Supervisor, a: std.mem.Allocator) RoundResult {
+        const chain = s.providers(a);
+        var installed = false;
+        for (chain, 0..) |p, i| {
+            var n: u8 = 1;
+            while (n <= p.attempts) : (n += 1) {
+                if (s.stopped()) return .all_failed;
+                s.emit(.{ .kind = .starting, .provider = p.kind, .label = p.label, .attempt = n, .attempts = p.attempts });
+                var why: Why = .{};
+                if (s.startProvider(a, p.kind, &why)) |r| {
+                    installed = true;
+                    var run_state = r;
+                    defer s.finishJob(run_state.job);
+                    if (s.announce(a, &run_state, p, &why)) {
+                        const started = std.time.milliTimestamp();
+                        s.watch(a, &run_state);
+                        if (s.stopped()) return .all_failed;
+                        log.detail("tunnel exited; public URL is no longer active; server remains available locally", .{});
+                        return .{ .exited = @intCast(@max(0, std.time.milliTimestamp() - started)) };
+                    }
+                } else |_| {
+                    if (why.kind != .missing) installed = true;
+                }
+                if (s.stopped()) return .all_failed;
+                const reason = s.reasonText(a, p.kind, &why);
+                log.detail("{s} attempt {d} failed: {s}", .{ p.kind.name(), n, why.detail() });
+                s.emit(.{ .kind = .attempt_failed, .provider = p.kind, .label = p.label, .attempt = n, .attempts = p.attempts, .reason = reason });
+                if (why.kind == .missing) break;
+            }
+            if (i + 1 < chain.len) s.emit(.{ .kind = .switching, .provider = chain[i + 1].kind, .label = chain[i + 1].label });
+        }
+        if (!installed) return .no_program;
+        return .all_failed;
+    }
+
+    // ------------------------------------------------------------ one program
+
+    const Running = struct {
+        job: *proc.Job,
+        url: []const u8 = "",
+        permanent: bool = false,
+        offset: u64 = 0,
+        pending: std.ArrayList(u8) = .empty,
+        tail: std.ArrayList([]const u8) = .empty,
+        connected: bool = false,
+        api_addr: ?[]const u8 = null,
+        mask: []const u8 = "",
+        kind: Kind,
+        // Reconnect watch (cloudflared): live connection indexes.
+        conns: u32 = 0,
+        watching: bool = false,
+        down: bool = false,
+    };
+
+    fn finishJob(s: *Supervisor, job: *proc.Job) void {
+        s.mutex.lock();
+        s.job = null;
+        s.mutex.unlock();
+        const r = job.finish(.cancelled) catch null;
+        if (r) |res| s.gpa.free(res.output);
+    }
+
+    fn findProgram(s: *Supervisor, a: std.mem.Allocator, file: []const u8) ?[]const u8 {
+        return ngrok.findTool(a, s.opts.exe_dir, file) orelse ngrok.findTool(a, s.opts.base_dir, file);
+    }
+
+    fn startProvider(s: *Supervisor, a: std.mem.Allocator, kind: Kind, why: *Why) !Running {
+        var cmd: std.ArrayList(u8) = .empty;
+        var env: []const [2][]const u8 = &.{};
+        var fixed_url: []const u8 = "";
+        var mask: []const u8 = "";
+        var timeout_ms: u64 = cloudflared_connect_ms;
+        const origin_url = try std.fmt.allocPrint(a, "http://{s}", .{s.opts.origin});
+        switch (kind) {
+            .quick, .named => {
+                const exe = s.findProgram(a, "cloudflared.exe") orelse return why.fail(.missing, "", .{});
+                log.detail("cloudflared: {s}", .{exe});
+                try proc.appendQuotedArg(a, &cmd, exe);
+                if (kind == .quick) {
+                    try cmd.print(a, " tunnel --no-autoupdate --url {s}", .{origin_url});
+                } else {
+                    const n = s.named orelse return why.fail(.missing, "", .{});
+                    try cmd.appendSlice(a, " tunnel --no-autoupdate run");
+                    const kv = try a.alloc([2][]const u8, 1);
+                    kv[0] = .{ "TUNNEL_TOKEN", n.token };
+                    env = kv;
+                    fixed_url = try std.fmt.allocPrint(a, "https://{s}", .{n.hostname});
+                    mask = n.token;
+                }
+            },
+            .ngrok => {
+                const exe = (if (s.opts.ngrok_exe.len > 0) (if (std.fs.cwd().access(s.opts.ngrok_exe, .{})) |_| s.opts.ngrok_exe else |_| null) else null) orelse
+                    s.findProgram(a, "ngrok.exe") orelse return why.fail(.missing, "", .{});
+                log.detail("ngrok: {s}", .{exe});
+                try proc.appendQuotedArg(a, &cmd, exe);
+                try cmd.print(a, " http {s} --log stdout --log-format logfmt", .{origin_url});
+                if (s.opts.ngrok_domain.len > 0) try cmd.print(a, " --url https://{s}", .{s.opts.ngrok_domain});
+                timeout_ms = ngrok_connect_ms;
+            },
+            .pinggy => {
+                const exe = ngrok.findTool(a, s.opts.exe_dir, "ssh.exe") orelse return why.fail(.missing, "", .{});
+                log.detail("ssh: {s}", .{exe});
+                try proc.appendQuotedArg(a, &cmd, exe);
+                // -T: plain URL lines instead of a full-screen UI. BatchMode:
+                // never wait for a password or host-key answer.
+                try cmd.print(a, " -T -p 443 -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 0:{s} a.pinggy.io", .{s.opts.origin});
+                timeout_ms = pinggy_connect_ms;
+            },
+        }
+        const job = proc.Job.start(s.gpa, .{ .command_line = cmd.items, .output = .{ .ring = ring_bytes }, .extra_env = env }) catch |e|
+            return why.fail(.exited, "start: {s}", .{@errorName(e)});
+        s.mutex.lock();
+        s.job = job;
+        s.mutex.unlock();
+        var r: Running = .{ .job = job, .kind = kind, .mask = mask, .permanent = kind == .named };
+        if (fixed_url.len > 0) r.url = fixed_url;
+        errdefer s.finishJob(job);
+
+        var timer = try std.time.Timer.start();
+        var last_api: u64 = 0;
+        while (!s.stopped()) {
+            const exited = job.waitExit(200, null) != .timed_out;
+            try s.pump(a, &r);
+            if (kind == .ngrok and r.url.len == 0 and r.api_addr != null) {
+                const now = timer.read() / std.time.ns_per_ms;
+                if (now - last_api >= 250) {
+                    last_api = now;
+                    if (ngrok.publicUrl(a, r.api_addr.?, s.opts.origin)) |u| r.url = u;
+                }
+            }
+            const needs_conn = kind == .quick or kind == .named;
+            const ready = r.url.len > 0 and (!needs_conn or r.connected);
+            if (exited) {
+                why.tail = r.tail.items;
+                why.exit_code = job.exitCode();
+                return why.fail(.exited, "exited (code {d})", .{job.exitCode() orelse 0});
+            }
+            if (ready) return r;
+            if (timer.read() / std.time.ns_per_ms > timeout_ms) {
+                why.tail = r.tail.items;
+                why.seconds = @intCast(timeout_ms / 1000);
+                return if (r.url.len == 0) why.fail(.no_url, "no public URL after {d} s", .{timeout_ms / 1000}) else why.fail(.no_connection, "no tunnel connection after {d} s", .{timeout_ms / 1000});
+            }
+        }
+        return why.fail(.exited, "stopped", .{});
+    }
+
+    /// Reads new output: log lines (secrets masked), keep a tail, find the
+    /// URL, the connection and ngrok's API address, follow reconnects.
+    fn pump(s: *Supervisor, a: std.mem.Allocator, r: *Running) !void {
+        const chunk = try r.job.readOutput(a, r.offset, 64 * 1024);
+        r.offset = chunk.next;
+        try r.pending.appendSlice(a, chunk.data);
+        var pos: usize = 0;
+        while (std.mem.indexOfScalarPos(u8, r.pending.items, pos, '\n')) |nl| {
+            const raw = std.mem.trimRight(u8, r.pending.items[pos..nl], "\r");
+            pos = nl + 1;
+            const line = if (r.mask.len > 0) try std.mem.replaceOwned(u8, a, raw, r.mask, "[token hidden]") else try a.dupe(u8, raw);
+            log.raw(r.kind.name(), line);
+            try r.tail.append(a, line);
+            if (r.tail.items.len > tail_lines) _ = r.tail.orderedRemove(0);
+            switch (r.kind) {
+                .quick => if (r.url.len == 0) {
+                    if (findUrl(line, ".trycloudflare.com")) |u| r.url = try a.dupe(u8, u);
+                },
+                .pinggy => if (r.url.len == 0) {
+                    if (findPinggyUrl(line)) |u| r.url = try a.dupe(u8, u);
+                },
+                .ngrok => if (r.api_addr == null) {
+                    r.api_addr = ngrok.webAddr(a, line);
+                },
+                .named => {},
+            }
+            if (r.kind == .quick or r.kind == .named) s.followConnection(r, line);
+        }
+        if (pos > 0) {
+            const rest = try a.dupe(u8, r.pending.items[pos..]);
+            r.pending.clearRetainingCapacity();
+            try r.pending.appendSlice(a, rest);
+        }
+    }
+
+    /// Go connectionWatch, simplified to a count: when the last edge
+    /// connection drops, say "reconnecting"; when one is back, "reconnected".
+    fn followConnection(s: *Supervisor, r: *Running, line: []const u8) void {
+        if (std.mem.indexOf(u8, line, "Registered tunnel connection") != null) {
+            r.connected = true;
+            r.conns += 1;
+            if (r.watching and r.down) {
+                r.down = false;
+                s.emit(.{ .kind = .reconnected });
+            }
+            return;
+        }
+        const dropped = [_][]const u8{ "Unregistered tunnel connection", "Connection terminated", "Serve tunnel error", "failed to serve tunnel connection", "Retrying connection in" };
+        for (dropped) |d| if (std.ascii.indexOfIgnoreCase(line, d) != null) {
+            r.conns = if (std.mem.indexOf(u8, line, "connIndex=") != null) r.conns -| 1 else 0;
+            if (r.watching and !r.down and r.conns == 0) {
+                r.down = true;
+                s.emit(.{ .kind = .reconnecting });
+            }
+            return;
+        };
+    }
+
+    /// Go announceTunnel: "connected", "waiting", the end-to-end check,
+    /// then the address. False when nobody could use this tunnel (the name
+    /// never appeared in DNS, or a permanent address does not answer).
+    fn announce(s: *Supervisor, a: std.mem.Allocator, r: *Running, p: Provider, why: *Why) bool {
+        s.emit(.{ .kind = .connected, .provider = p.kind, .url = r.url, .permanent = r.permanent });
+        s.emit(.{ .kind = .waiting, .provider = p.kind, .url = r.url, .total_s = @intCast(ready_timeout_ms / 1000) });
+        const bundle = if (test_probe == .none) s.certs() else std.crypto.Certificate.Bundle{};
+        var d: probe.Diag = .{};
+        var ok = false;
+        var exited = false;
+        var timer = std.time.Timer.start() catch unreachable;
+        var delay: u64 = 500;
+        while (!s.stopped()) {
+            var pa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer pa.deinit();
+            d = .{};
+            switch (test_probe) {
+                .ok => {
+                    ok = true;
+                    break;
+                },
+                .dns => d.set(.not_in_dns, "lookup: no such host (test)", .{}) catch {},
+                .fail => d.set(.other, "POST /mcp: HTTP 502 (test)", .{}) catch {},
+                .none => if (probe.probeOnce(pa.allocator(), bundle, r.url, s.opts.public_path, &d)) |_| {
+                    ok = true;
+                    break;
+                } else |_| {},
+            }
+            if (r.job.waitExit(0, null) != .timed_out) {
+                exited = true;
+                break;
+            }
+            s.pump(a, r) catch {};
+            if (timer.read() / std.time.ns_per_ms + delay > ready_timeout_ms) break;
+            s.sleepUnlessStopping(delay);
+            delay = @min(delay * 2, 5000);
+        }
+        if (s.stopped()) return true;
+        if (exited) {
+            log.detail("tunnel exited before the check through {s}/mcp passed", .{r.url});
+            return true;
+        }
+        if (ok) {
+            log.detail("check passed: the MCP server answers through {s}{s}", .{ r.url, s.opts.public_path });
+        } else if (d.failure == .not_in_dns) {
+            log.detail("{s} is still unknown to DNS after {d} s: {s}", .{ r.url, ready_timeout_ms / 1000, d.message() });
+            why.seconds = @intCast(ready_timeout_ms / 1000);
+            why.note(.not_in_dns, "{s}", .{d.message()});
+            return false;
+        } else if (r.permanent) {
+            log.detail("check through {s}/mcp did not pass: {s}", .{ r.url, d.message() });
+            why.note(.named_check, "{s}", .{d.message()});
+            return false;
+        } else {
+            log.detail("check through {s}/mcp did not pass (the tunnel stays up): {s}", .{ r.url, d.message() });
+            s.emit(.{ .kind = .check_failed, .provider = p.kind, .url = r.url });
+        }
+        const changed = s.last_url_len > 0 and !std.mem.eql(u8, s.last_url_buf[0..s.last_url_len], r.url);
+        const n = @min(r.url.len, s.last_url_buf.len);
+        @memcpy(s.last_url_buf[0..n], r.url[0..n]);
+        s.last_url_len = n;
+        r.watching = true;
+        s.emit(.{ .kind = .active, .provider = p.kind, .url = r.url, .changed = changed, .permanent = r.permanent });
+        return true;
+    }
+
+    /// Keeps the running tunnel until its program exits or DevSpace stops.
+    fn watch(s: *Supervisor, a: std.mem.Allocator, r: *Running) void {
+        while (!s.stopped()) {
+            const exited = r.job.waitExit(500, null) != .timed_out;
+            s.pump(a, r) catch {};
+            if (exited) return;
+        }
+    }
+
+    fn certs(s: *Supervisor) std.crypto.Certificate.Bundle {
+        if (s.bundle) |b| return b;
+        var b: std.crypto.Certificate.Bundle = .{};
+        b.rescan(s.arena.allocator()) catch |e| log.detail("certificate store: {s}", .{@errorName(e)});
+        s.bundle = b;
+        return b;
+    }
+
+    fn reasonText(s: *Supervisor, a: std.mem.Allocator, kind: Kind, why: *const Why) []const u8 {
+        var sec_buf: [12]u8 = undefined;
+        const secs = std.fmt.bufPrint(&sec_buf, "{d}", .{why.seconds}) catch "";
+        switch (why.kind) {
+            .missing => return switch (kind) {
+                .pinggy => i18n.get("tunnel.reason.ssh_missing"),
+                .ngrok => i18n.get("tunnel.reason.ngrok_missing"),
+                else => i18n.t(a, "tunnel.reason.not_found", &.{"cloudflared"}),
+            },
+            .not_in_dns => return i18n.t(a, "tunnel.reason.not_in_dns", &.{secs}),
+            .named_check => return i18n.t(a, "tunnel.reason.named_check", &.{s.opts.origin}),
+            .no_url => return i18n.t(a, "tunnel.reason.no_url", &.{secs}),
+            .no_connection => return i18n.t(a, "tunnel.reason.no_connection", &.{secs}),
+            .exited => {},
+        }
+        if (classifyOutput(a, kind, why.tail)) |key| return i18n.get(key);
+        const program = switch (kind) {
+            .pinggy => "ssh",
+            .named, .quick => "cloudflared",
+            .ngrok => "ngrok",
+        };
+        return i18n.t(a, "tunnel.reason.crashed", &.{ program, "devspace.log" });
+    }
+};
+
+/// Why an attempt failed (Go tunnelStartError plus the sentinel errors).
+const Why = struct {
+    kind: enum { missing, exited, no_url, no_connection, not_in_dns, named_check } = .exited,
+    tail: []const []const u8 = &.{},
+    exit_code: ?u32 = null,
+    seconds: u32 = 0,
+    buf: [200]u8 = undefined,
+    len: usize = 0,
+
+    fn fail(w: *Why, k: @FieldType(Why, "kind"), comptime fmt: []const u8, args: anytype) error{AttemptFailed} {
+        w.note(k, fmt, args);
+        return error.AttemptFailed;
+    }
+
+    fn note(w: *Why, k: @FieldType(Why, "kind"), comptime fmt: []const u8, args: anytype) void {
+        w.kind = k;
+        w.len = (std.fmt.bufPrint(&w.buf, fmt, args) catch w.buf[0..0]).len;
+    }
+
+    fn detail(w: *const Why) []const u8 {
+        return if (w.len > 0) w.buf[0..w.len] else @tagName(w.kind);
+    }
+};
+
+fn anyLine(lines: []const []const u8, needles: []const []const u8) bool {
+    for (lines) |l| for (needles) |n| if (std.ascii.indexOfIgnoreCase(l, n) != null) return true;
+    return false;
+}
+
+const offline_words = [_][]const u8{ "no such host", "could not resolve hostname", "network is unreachable", "no route to host", "i/o timeout", "connection timed out", "operation timed out", "connection refused", "connectex", "actively refused" };
+
+/// Go tunnelFailureKey for an exited program: the locale key, or null.
+pub fn classifyOutput(a: std.mem.Allocator, kind: Kind, tail: []const []const u8) ?[]const u8 {
+    if (kind == .ngrok) {
+        const k = ngrok.kindOf(a, tail);
+        return switch (k) {
+            .offline => "tunnel.reason.offline",
+            .limit => "tunnel.reason.ngrok_limit",
+            .auth => "tunnel.reason.ngrok_auth",
+            .domain => "tunnel.reason.ngrok_domain",
+            .other => null,
+        };
+    }
+    if (anyLine(tail, &offline_words)) return "tunnel.reason.offline";
+    switch (kind) {
+        .named => if (anyLine(tail, &.{ "token", "unauthorized", "unauthorised" })) return "tunnel.reason.token_invalid",
+        // trycloudflare.com did not hand out a tunnel, e.g. "failed to
+        // parse quick Tunnel ID" or "Error unmarshaling QuickTunnel response".
+        .quick => if (anyLine(tail, &.{"quick tunnel"}) or anyLine(tail, &.{"quicktunnel"})) return "tunnel.reason.no_address",
+        .pinggy => {
+            if (anyLine(tail, &.{ "kex_exchange_identification", "connection closed by", "connection reset" })) return "tunnel.reason.pinggy_closed";
+            if (anyLine(tail, &.{ "permission denied", "remote port forwarding failed" })) return "tunnel.reason.pinggy_denied";
+        },
+        .ngrok => {},
+    }
+    return null;
+}
+
+/// First https://<name><suffix> in a line (Go cloudflaredURLPattern).
+pub fn findUrl(line: []const u8, suffix: []const u8) ?[]const u8 {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, line, from, "https://")) |i| {
+        var j = i + "https://".len;
+        while (j < line.len and (std.ascii.isAlphanumeric(line[j]) or line[j] == '-' or line[j] == '.')) j += 1;
+        const cand = line[i..j];
+        if (std.mem.endsWith(u8, cand, suffix) and cand.len > "https://".len + suffix.len) {
+            const name = cand["https://".len .. cand.len - suffix.len];
+            // Not the service's own pages (www., api.): a tunnel name has dashes.
+            if (std.mem.indexOfScalar(u8, name, '.') == null and std.mem.indexOfScalar(u8, name, '-') != null) return cand;
+        }
+        from = j;
+    }
+    return null;
+}
+
+/// Go pinggyURLPattern: at least two labels before pinggy.(link|online|io|xyz),
+/// so banner links like https://dashboard.pinggy.io are not taken.
+pub fn findPinggyUrl(line: []const u8) ?[]const u8 {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, line, from, "https://")) |i| {
+        var j = i + "https://".len;
+        while (j < line.len and (std.ascii.isAlphanumeric(line[j]) or line[j] == '-' or line[j] == '.')) j += 1;
+        const host = line[i + "https://".len .. j];
+        for ([_][]const u8{ ".pinggy.link", ".pinggy.online", ".pinggy.io", ".pinggy.xyz" }) |tld| {
+            if (std.mem.endsWith(u8, host, tld)) {
+                const before = host[0 .. host.len - tld.len];
+                if (std.mem.indexOfScalar(u8, before, '.') != null) return line[i..j];
+            }
+        }
+        from = j;
+    }
+    return null;
+}
+
+/// Go backoffPolicy (5 s base, 60 s max, equal jitter).
+pub fn backoff(attempt: u32, rnd: std.Random) u64 {
+    var d: u64 = 5000;
+    var i: u32 = 0;
+    while (i < attempt and d < 60_000) : (i += 1) d *= 2;
+    d = @min(d, 60_000);
+    const half = d / 2;
+    return half + rnd.uintAtMost(u64, half);
+}
+
+pub const named_file = "cloudflare-tunnel.json";
+
+/// The permanent address: cloudflare-tunnel.json next to devspace.toml, or
+/// in .devspace\ there (the Go version's place). Null when not set up.
+fn loadNamed(a: std.mem.Allocator, base_dir: []const u8) !?Named {
+    for ([_][]const u8{ "", ".devspace" }) |sub| {
+        const p = try std.fs.path.join(a, &.{ base_dir, sub, named_file });
+        const data = std.fs.cwd().readFileAlloc(a, p, 64 * 1024) catch |e| switch (e) {
+            error.FileNotFound => continue,
+            else => return e,
+        };
+        const text = if (std.mem.startsWith(u8, data, "\xEF\xBB\xBF")) data[3..] else data;
+        const v = try std.json.parseFromSliceLeaky(struct { hostname: []const u8 = "", token: []const u8 = "" }, a, text, .{ .ignore_unknown_fields = true });
+        if (v.hostname.len == 0 or v.token.len == 0) return null;
+        var host = std.mem.trim(u8, v.hostname, " \t");
+        for ([_][]const u8{ "https://", "http://" }) |pre| if (std.ascii.startsWithIgnoreCase(host, pre)) {
+            host = host[pre.len..];
+        };
+        if (std.mem.indexOfAny(u8, host, "/?#")) |i| host = host[0..i];
+        host = std.mem.trimRight(u8, host, ".");
+        if (host.len == 0 or std.ascii.endsWithIgnoreCase(host, ".trycloudflare.com")) return error.InvalidHostname;
+        return .{ .hostname = try std.ascii.allocLowerString(a, host), .token = v.token };
+    }
+    return null;
+}
+
+/// Go's roundDelay text: "5s", "1m0s".
+pub fn delayText(buf: []u8, ms: u64) []const u8 {
+    const total = (ms + 500) / 1000;
+    if (total >= 60) return std.fmt.bufPrint(buf, "{d}m{d}s", .{ total / 60, total % 60 }) catch "";
+    return std.fmt.bufPrint(buf, "{d}s", .{total}) catch "";
+}
+
+/// The console line for an event (Go plainStatus), "" for none.
+pub fn describe(a: std.mem.Allocator, ev: Event) []const u8 {
+    var nbuf: [3][12]u8 = undefined;
+    const attempt = std.fmt.bufPrint(&nbuf[0], "{d}", .{ev.attempt}) catch "";
+    const attempts = std.fmt.bufPrint(&nbuf[1], "{d}", .{ev.attempts}) catch "";
+    const delay = delayText(&nbuf[2], ev.delay_ms);
+    return switch (ev.kind) {
+        .starting => if (ev.attempts > 1) i18n.t(a, "tunnel.starting_attempt", &.{ ev.label, attempt, attempts }) else i18n.t(a, "tunnel.starting", &.{ev.label}),
+        .attempt_failed => if (ev.attempts > 1) i18n.t(a, "tunnel.attempt_failed", &.{ attempt, ev.reason }) else i18n.t(a, "tunnel.start_failed", &.{ ev.label, ev.reason }),
+        .switching => i18n.t(a, "tunnel.switching", &.{ev.label}),
+        .connected => i18n.get("tunnel.connected"),
+        .waiting => i18n.get("tunnel.waiting"),
+        .check_failed => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.check_failed", &.{"devspace.log"})}) catch "",
+        .reconnecting => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.reconnecting")}) catch "",
+        .reconnected => i18n.get("tunnel.reconnected"),
+        .exited => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.exited", &.{delay})}) catch "",
+        .all_failed => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.all_failed", &.{delay})}) catch "",
+        .local_only => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.local_only")}) catch "",
+        .named_invalid => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.named_invalid", &.{ev.reason})}) catch "",
+        .active, .stopped => "",
+    };
+}
+
+/// Go printTunnelURL, without the /sse lines (DevSpace Zig serves /mcp).
+pub fn box(a: std.mem.Allocator, mcp_url: []const u8, changed: bool, permanent: bool) []const u8 {
+    var lines: std.ArrayList([]const u8) = .empty;
+    if (changed) {
+        lines.append(a, i18n.get("tunnel.address_changed")) catch {};
+        lines.append(a, "") catch {};
+    }
+    lines.append(a, i18n.get("tunnel.active")) catch {};
+    lines.append(a, mcp_url) catch {};
+    if (permanent) lines.append(a, i18n.get("tunnel.permanent")) catch {};
+    lines.append(a, "") catch {};
+    lines.append(a, i18n.get("tunnel.paste_chatgpt")) catch {};
+    lines.append(a, mcp_url) catch {};
+    var width: usize = 54;
+    for (lines.items) |l| width = @max(width, std.unicode.utf8CountCodepoints(l) catch l.len);
+    var out: std.ArrayList(u8) = .empty;
+    out.appendSlice(a, "\n╔") catch {};
+    for (0..width + 4) |_| out.appendSlice(a, "═") catch {};
+    out.appendSlice(a, "╗\n") catch {};
+    for (lines.items) |l| {
+        out.appendSlice(a, "║  ") catch {};
+        out.appendSlice(a, l) catch {};
+        const n = std.unicode.utf8CountCodepoints(l) catch l.len;
+        for (n..width) |_| out.append(a, ' ') catch {};
+        out.appendSlice(a, "  ║\n") catch {};
+    }
+    out.appendSlice(a, "╚") catch {};
+    for (0..width + 4) |_| out.appendSlice(a, "═") catch {};
+    out.appendSlice(a, "╝\n") catch {};
+    return out.items;
+}
+
+extern "kernel32" fn CreateEventW(?*anyopaque, i32, i32, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn SetEvent(windows.HANDLE) callconv(.winapi) i32;
+extern "kernel32" fn WaitForSingleObject(windows.HANDLE, u32) callconv(.winapi) u32;
+
+test "URL patterns, reasons, backoff, describe" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("https://abc-def-1.trycloudflare.com", findUrl("INF |  https://abc-def-1.trycloudflare.com                    |", ".trycloudflare.com").?);
+    try std.testing.expect(findUrl("see https://www.trycloudflare.com/terms", ".trycloudflare.com") == null);
+    try std.testing.expectEqualStrings("https://rnxyz-1-2-3-4.a.free.pinggy.link", findPinggyUrl("http://x https://rnxyz-1-2-3-4.a.free.pinggy.link").?);
+    try std.testing.expect(findPinggyUrl("visit https://dashboard.pinggy.io") == null);
+    i18n.init("en");
+    try std.testing.expectEqualStrings("tunnel.reason.no_address", classifyOutput(a, .quick, &.{"ERR failed to unmarshal quick Tunnel: invalid character"}).?);
+    try std.testing.expectEqualStrings("tunnel.reason.offline", classifyOutput(a, .quick, &.{"dial tcp: lookup api.trycloudflare.com: no such host"}).?);
+    try std.testing.expectEqualStrings("tunnel.reason.pinggy_closed", classifyOutput(a, .pinggy, &.{"kex_exchange_identification: read: Connection reset"}).?);
+    try std.testing.expect(classifyOutput(a, .quick, &.{"something odd"}) == null);
+    var prng = std.Random.DefaultPrng.init(1);
+    for (0..10) |n| {
+        const d = backoff(@intCast(n), prng.random());
+        try std.testing.expect(d >= 2500 and d <= 60_000);
+    }
+    var b: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("1m0s", delayText(&b, 60_000));
+    try std.testing.expectEqualStrings("Starting cloudflared tunnel (attempt 1 of 2)...", describe(a, .{ .kind = .starting, .label = "cloudflared", .attempt = 1, .attempts = 2 }));
+    try std.testing.expectEqualStrings("Switching to pinggy.", describe(a, .{ .kind = .switching, .label = "pinggy" }));
+    try std.testing.expect(std.mem.indexOf(u8, box(a, "https://x.trycloudflare.com/mcp/s", false, false), "TUNNEL ACTIVE") != null);
+}

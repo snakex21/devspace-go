@@ -120,7 +120,51 @@ pub const Options = struct {
     /// output stays readable after DevSpace restarts, and the child never
     /// writes into a closed pipe). `output` is ignored.
     output_file: ?[]const u8 = null,
+    /// Extra environment variables (NAME, value) on top of DevSpace's own,
+    /// e.g. a secret that must not appear on the command line.
+    extra_env: []const [2][]const u8 = &.{},
 };
+
+/// The current environment plus `extra` as a CreateProcessW UTF-16 block.
+fn environmentBlock(gpa: std.mem.Allocator, extra: []const [2][]const u8) ![]u16 {
+    var out: std.ArrayList(u16) = .empty;
+    errdefer out.deinit(gpa);
+    const cur = GetEnvironmentStringsW() orelse return error.Unexpected;
+    defer _ = FreeEnvironmentStringsW(cur);
+    var i: usize = 0;
+    while (cur[i] != 0) {
+        const start = i;
+        while (cur[i] != 0) i += 1;
+        const entry = cur[start..i];
+        i += 1;
+        var replaced = false;
+        for (extra) |kv| {
+            const eq = std.mem.indexOfScalarPos(u16, entry, 1, '=') orelse entry.len;
+            var name_buf: [256]u16 = undefined;
+            const n = std.unicode.wtf8ToWtf16Le(&name_buf, kv[0]) catch continue;
+            if (eq == n and std.mem.eql(u16, entry[0..eq], name_buf[0..n])) replaced = true;
+        }
+        if (!replaced) {
+            try out.appendSlice(gpa, entry);
+            try out.append(gpa, 0);
+        }
+    }
+    for (extra) |kv| {
+        const w = try std.unicode.wtf8ToWtf16LeAlloc(gpa, kv[0]);
+        defer gpa.free(w);
+        const v = try std.unicode.wtf8ToWtf16LeAlloc(gpa, kv[1]);
+        defer gpa.free(v);
+        try out.appendSlice(gpa, w);
+        try out.append(gpa, '=');
+        try out.appendSlice(gpa, v);
+        try out.append(gpa, 0);
+    }
+    try out.append(gpa, 0);
+    return out.toOwnedSlice(gpa);
+}
+
+extern "kernel32" fn GetEnvironmentStringsW() callconv(.winapi) ?[*:0]u16;
+extern "kernel32" fn FreeEnvironmentStringsW([*:0]u16) callconv(.winapi) BOOL;
 
 /// Output buffer shared by the reader thread and readers.
 const Output = struct {
@@ -271,7 +315,12 @@ pub const Job = struct {
 
         var pi: windows.PROCESS_INFORMATION = undefined;
         const flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
-        if (CreateProcessW(null, cmd_w.ptr, null, null, 1, flags, null, if (cwd_w) |c| c.ptr else null, &si, &pi) == 0)
+        const env_block: ?[]u16 = if (opts.extra_env.len > 0) try environmentBlock(gpa, opts.extra_env) else null;
+        defer if (env_block) |e| {
+            @memset(e, 0); // may hold a secret
+            gpa.free(e);
+        };
+        if (CreateProcessW(null, cmd_w.ptr, null, null, 1, flags, if (env_block) |e| @ptrCast(e.ptr) else null, if (cwd_w) |c| c.ptr else null, &si, &pi) == 0)
             return error.CreateProcessFailed;
         defer windows.CloseHandle(pi.hThread);
         if (AssignProcessToJobObject(job, pi.hProcess) == 0) {
@@ -682,4 +731,13 @@ test "survivor: output file, not killed on close, found again by name" {
     tries = 0;
     while (namedJobAlive(testing.allocator, name) and tries < 100) : (tries += 1) std.Thread.sleep(50 * std.time.ns_per_ms);
     try testing.expect(!namedJobAlive(testing.allocator, name));
+}
+
+test "extra environment variables reach the child" {
+    const gpa = std.testing.allocator;
+    const job = try Job.start(gpa, .{ .command_line = "cmd.exe /d /c echo %DEVSPACE_TEST_ENV%", .extra_env = &.{.{ "DEVSPACE_TEST_ENV", "hello-env" }} });
+    _ = job.waitExit(10_000, null);
+    const r = try job.finish(.{ .exited = 0 });
+    defer gpa.free(r.output);
+    try std.testing.expect(std.mem.indexOf(u8, r.output, "hello-env") != null);
 }

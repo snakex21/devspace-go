@@ -1,0 +1,326 @@
+//! End-to-end tunnel check (Go waitForTunnelHealth): an MCP `initialize`
+//! POST through the public URL, the way ChatGPT will call it.
+//!
+//! A brand-new quick tunnel name is not in DNS for a while. Asking a caching
+//! resolver (the system's, the ISP's, 1.1.1.1) in that window makes it cache
+//! "no such host", which could keep failing for ChatGPT too. So names under
+//! trycloudflare.com are resolved only at the zone's authoritative name
+//! servers (they never cache), and the check connects to the address they
+//! return; TLS still verifies the certificate for the host name.
+
+const std = @import("std");
+const windows = std.os.windows;
+const ws2 = windows.ws2_32;
+const tls = std.crypto.tls;
+
+pub const quick_zone = "trycloudflare.com";
+
+pub const Failure = enum {
+    /// The authoritative servers say the name does not exist (yet).
+    not_in_dns,
+    /// Anything else: connect, TLS, HTTP status, a foreign reply.
+    other,
+};
+
+pub const Diag = struct {
+    failure: Failure = .other,
+    buf: [200]u8 = undefined,
+    len: usize = 0,
+
+    pub fn set(d: *Diag, f: Failure, comptime fmt: []const u8, args: anytype) error{ProbeFailed} {
+        d.failure = f;
+        d.len = (std.fmt.bufPrint(&d.buf, fmt, args) catch d.buf[0..0]).len;
+        return error.ProbeFailed;
+    }
+
+    pub fn message(d: *const Diag) []const u8 {
+        return d.buf[0..d.len];
+    }
+};
+
+const initialize_body =
+    \\{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"devspace-tunnel-check","version":"1"}}}
+;
+
+/// One check: resolve, connect, TLS, POST initialize to `https://host/path`,
+/// expect a 200 MCP reply from DevSpace. Bounded: DNS 3 s per server,
+/// socket reads and writes 15 s.
+pub fn probeOnce(a: std.mem.Allocator, bundle: std.crypto.Certificate.Bundle, url: []const u8, path: []const u8, d: *Diag) !void {
+    const host = hostOf(url) orelse return d.set(.other, "bad URL {s}", .{url});
+    const addrs = try resolve(a, host, d);
+    var last: anyerror = error.NoAddress;
+    for (addrs) |addr| {
+        d.len = 0;
+        if (post(a, bundle, host, addr, path, d)) |_| return else |e| {
+            // The server answered (HTTP level): another address will not help.
+            if (e == error.ProbeFailed and std.mem.startsWith(u8, d.message(), "POST")) return e;
+            last = e;
+        }
+    }
+    if (d.len == 0) return d.set(.other, "connect {s}: {s}", .{ host, @errorName(last) });
+    return error.ProbeFailed;
+}
+
+pub fn hostOf(url: []const u8) ?[]const u8 {
+    if (!std.mem.startsWith(u8, url, "https://")) return null;
+    const rest = url["https://".len..];
+    const end = std.mem.indexOfAny(u8, rest, "/:?#") orelse rest.len;
+    if (end == 0) return null;
+    return rest[0..end];
+}
+
+fn resolve(a: std.mem.Allocator, host: []const u8, d: *Diag) ![]const std.net.Address {
+    if (std.ascii.endsWithIgnoreCase(host, "." ++ quick_zone)) return lookupAuthoritative(a, host, d);
+    const list = std.net.getAddressList(a, host, 443) catch |e| return d.set(.other, "lookup {s}: {s}", .{ host, @errorName(e) });
+    if (list.addrs.len == 0) return d.set(.other, "lookup {s}: no addresses", .{host});
+    return list.addrs;
+}
+
+// ------------------------------------------------------------ DNS
+
+const DNS_RECORD = extern struct {
+    pNext: ?*DNS_RECORD,
+    pName: [*:0]u16,
+    wType: u16,
+    wDataLength: u16,
+    Flags: u32,
+    dwTtl: u32,
+    dwReserved: u32,
+    // Data union; for NS: PWSTR pNameHost.
+    data_ptr: ?[*:0]u16,
+};
+extern "dnsapi" fn DnsQuery_W([*:0]const u16, u16, u32, ?*anyopaque, *?*DNS_RECORD, ?*anyopaque) callconv(.winapi) i32;
+extern "dnsapi" fn DnsRecordListFree(?*DNS_RECORD, c_int) callconv(.winapi) void;
+
+/// The zone's name servers, through the system resolver (the zone always
+/// exists, so nothing negative gets cached).
+fn zoneServers(a: std.mem.Allocator) ![]const std.net.Address {
+    const zone_w = std.unicode.utf8ToUtf16LeStringLiteral(quick_zone);
+    var rec: ?*DNS_RECORD = null;
+    if (DnsQuery_W(zone_w, 2, 0, null, &rec, null) != 0) return error.NoNameServers;
+    defer DnsRecordListFree(rec, 1);
+    var out: std.ArrayList(std.net.Address) = .empty;
+    var r = rec;
+    while (r) |x| : (r = x.pNext) {
+        if (x.wType != 2) continue;
+        const name_w = x.data_ptr orelse continue;
+        const name = std.unicode.utf16LeToUtf8Alloc(a, std.mem.span(name_w)) catch continue;
+        const list = std.net.getAddressList(a, name, 53) catch continue;
+        for (list.addrs) |ad| if (ad.any.family == std.posix.AF.INET) {
+            try out.append(a, ad);
+            break;
+        };
+    }
+    if (out.items.len == 0) return error.NoNameServers;
+    return out.items;
+}
+
+pub fn lookupAuthoritative(a: std.mem.Allocator, host: []const u8, d: *Diag) ![]const std.net.Address {
+    const servers = zoneServers(a) catch |e| return d.set(.other, "name servers of {s}: {s}", .{ quick_zone, @errorName(e) });
+    var said_missing = false;
+    for (servers) |server| {
+        const res = queryA(a, server, host) catch continue;
+        switch (res) {
+            .addrs => |list| if (list.len > 0) return list,
+            .not_found => said_missing = true,
+        }
+    }
+    if (said_missing) return d.set(.not_in_dns, "lookup {s}: no such host", .{host});
+    return d.set(.other, "lookup {s}: no answer from the {s} name servers", .{ host, quick_zone });
+}
+
+const AResult = union(enum) { addrs: []const std.net.Address, not_found };
+
+pub fn buildQuery(buf: []u8, id: u16, host: []const u8) ![]u8 {
+    var w: std.Io.Writer = .fixed(buf);
+    try w.writeInt(u16, id, .big);
+    try w.writeInt(u16, 0x0000, .big); // standard query, no recursion: authoritative servers answer directly
+    try w.writeInt(u16, 1, .big);
+    try w.writeInt(u16, 0, .big);
+    try w.writeInt(u16, 0, .big);
+    try w.writeInt(u16, 0, .big);
+    var it = std.mem.splitScalar(u8, std.mem.trimRight(u8, host, "."), '.');
+    while (it.next()) |label| {
+        if (label.len == 0 or label.len > 63) return error.BadName;
+        try w.writeByte(@intCast(label.len));
+        try w.writeAll(label);
+    }
+    try w.writeByte(0);
+    try w.writeInt(u16, 1, .big); // A
+    try w.writeInt(u16, 1, .big); // IN
+    return w.buffered();
+}
+
+fn skipName(msg: []const u8, pos0: usize) !usize {
+    var pos = pos0;
+    while (true) {
+        if (pos >= msg.len) return error.Truncated;
+        const len = msg[pos];
+        if (len == 0) return pos + 1;
+        if (len & 0xC0 == 0xC0) return pos + 2;
+        pos += 1 + len;
+    }
+}
+
+pub fn parseA(a: std.mem.Allocator, msg: []const u8, id: u16) !AResult {
+    if (msg.len < 12) return error.Truncated;
+    if (std.mem.readInt(u16, msg[0..2], .big) != id) return error.WrongId;
+    const flags = std.mem.readInt(u16, msg[2..4], .big);
+    const rcode = flags & 0xF;
+    if (rcode == 3) return .not_found;
+    if (rcode != 0) return error.ServerFailure;
+    const qd = std.mem.readInt(u16, msg[4..6], .big);
+    const an = std.mem.readInt(u16, msg[6..8], .big);
+    var pos: usize = 12;
+    for (0..qd) |_| pos = try skipName(msg, pos) + 4;
+    var out: std.ArrayList(std.net.Address) = .empty;
+    for (0..an) |_| {
+        pos = try skipName(msg, pos);
+        if (pos + 10 > msg.len) return error.Truncated;
+        const typ = std.mem.readInt(u16, msg[pos..][0..2], .big);
+        const rdlen = std.mem.readInt(u16, msg[pos + 8 ..][0..2], .big);
+        pos += 10;
+        if (pos + rdlen > msg.len) return error.Truncated;
+        if (typ == 1 and rdlen == 4) try out.append(a, std.net.Address.initIp4(msg[pos..][0..4].*, 443));
+        pos += rdlen;
+    }
+    // NOERROR with no A record (NODATA) counts as "not there yet".
+    if (out.items.len == 0) return .not_found;
+    return .{ .addrs = out.items };
+}
+
+fn queryA(a: std.mem.Allocator, server: std.net.Address, host: []const u8) !AResult {
+    var qbuf: [512]u8 = undefined;
+    const id: u16 = std.crypto.random.int(u16);
+    const q = try buildQuery(&qbuf, id, host);
+    const sock = try windows.WSASocketW(std.posix.AF.INET, std.posix.SOCK.DGRAM, std.posix.IPPROTO.UDP, null, 0, 0);
+    defer _ = ws2.closesocket(sock);
+    const timeout: u32 = 3000;
+    _ = ws2.setsockopt(sock, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&timeout), 4);
+    if (ws2.sendto(sock, q.ptr, @intCast(q.len), 0, &server.any, @intCast(server.getOsSockLen())) == ws2.SOCKET_ERROR) return error.SendFailed;
+    var rbuf: [1500]u8 = undefined;
+    const n = ws2.recvfrom(sock, &rbuf, rbuf.len, 0, null, null);
+    if (n <= 0) return error.NoAnswer;
+    return parseA(a, rbuf[0..@intCast(n)], id);
+}
+
+// ------------------------------------------------------------ HTTPS
+
+fn post(a: std.mem.Allocator, bundle: std.crypto.Certificate.Bundle, host: []const u8, addr0: std.net.Address, path: []const u8, d: *Diag) !void {
+    var addr = addr0;
+    addr.setPort(443);
+    const stream = try std.net.tcpConnectToAddress(addr);
+    defer stream.close();
+    const timeout: u32 = 15_000;
+    _ = ws2.setsockopt(stream.handle, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&timeout), 4);
+    _ = ws2.setsockopt(stream.handle, ws2.SOL.SOCKET, ws2.SO.SNDTIMEO, std.mem.asBytes(&timeout), 4);
+
+    const bufs = try a.alloc(u8, tls.Client.min_buffer_len * 4 + 4096);
+    const sock_read = bufs[0..tls.Client.min_buffer_len];
+    const sock_write = bufs[tls.Client.min_buffer_len..][0..tls.Client.min_buffer_len];
+    const tls_read = bufs[2 * tls.Client.min_buffer_len ..][0 .. tls.Client.min_buffer_len + 4096];
+    const tls_write = bufs[3 * tls.Client.min_buffer_len + 4096 ..][0..tls.Client.min_buffer_len];
+    var sr = stream.reader(sock_read);
+    var sw = stream.writer(sock_write);
+    var client = tls.Client.init(sr.interface(), &sw.interface, .{
+        .host = .{ .explicit = host },
+        .ca = .{ .bundle = bundle },
+        .read_buffer = tls_read,
+        .write_buffer = tls_write,
+        .allow_truncation_attacks = true, // Content-Length / Connection: close bound the reply
+    }) catch |e| return d.set(.other, "TLS with {s}: {s}", .{ host, @errorName(e) });
+
+    var req: std.ArrayList(u8) = .empty;
+    try req.print(a, "POST {s} HTTP/1.1\r\nHost: {s}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nCache-Control: no-cache\r\nUser-Agent: devspace-tunnel-check\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ path, host, initialize_body.len, initialize_body });
+    client.writer.writeAll(req.items) catch |e| return d.set(.other, "send to {s}: {s}", .{ host, @errorName(e) });
+    client.writer.flush() catch |e| return d.set(.other, "send to {s}: {s}", .{ host, @errorName(e) });
+    sw.interface.flush() catch |e| return d.set(.other, "send to {s}: {s}", .{ host, @errorName(e) });
+
+    var resp: std.ArrayList(u8) = .empty;
+    while (resp.items.len < 256 * 1024) {
+        const chunk = client.reader.peekGreedy(1) catch |e| switch (e) {
+            error.EndOfStream => break,
+            else => {
+                if (resp.items.len > 0) break;
+                return d.set(.other, "read from {s}: {s}", .{ host, @errorName(e) });
+            },
+        };
+        try resp.appendSlice(a, chunk);
+        client.reader.toss(chunk.len);
+    }
+    return checkReply(resp.items, d);
+}
+
+/// Go probeMCPEndpoint: HTTP 200 and an MCP reply whose serverInfo.name is
+/// devspace-go (a JSON body or SSE-framed).
+pub fn checkReply(resp: []const u8, d: *Diag) !void {
+    const head_end = std.mem.indexOf(u8, resp, "\r\n\r\n") orelse return d.set(.other, "POST /mcp: no HTTP reply", .{});
+    const status_line = resp[0 .. std.mem.indexOf(u8, resp, "\r\n") orelse head_end];
+    var parts = std.mem.splitScalar(u8, status_line, ' ');
+    _ = parts.next();
+    const code = std.fmt.parseInt(u16, parts.next() orelse "0", 10) catch 0;
+    if (code != 200) return d.set(.other, "POST /mcp: HTTP {d}", .{code});
+    var body = std.mem.trim(u8, resp[head_end + 4 ..], " \r\n\t");
+    const head = resp[0..head_end];
+    if (std.ascii.indexOfIgnoreCase(head, "transfer-encoding: chunked") != null) {
+        // One chunk is enough for an initialize reply: "<hex>\r\n<data>\r\n0".
+        if (std.mem.indexOf(u8, body, "\r\n")) |nl| {
+            const size = std.fmt.parseInt(usize, std.mem.trim(u8, body[0..nl], " "), 16) catch 0;
+            if (nl + 2 + size <= body.len) body = body[nl + 2 ..][0..size];
+        }
+    }
+    if (std.mem.startsWith(u8, body, "event:") or std.mem.startsWith(u8, body, "data:")) {
+        var lines = std.mem.splitScalar(u8, body, '\n');
+        while (lines.next()) |l| {
+            const t = std.mem.trim(u8, l, " \r");
+            if (std.mem.startsWith(u8, t, "data:")) {
+                body = t["data:".len..];
+                break;
+            }
+        }
+    }
+    var buf: [64 * 1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&buf);
+    const v = std.json.parseFromSliceLeaky(std.json.Value, fba.allocator(), body, .{}) catch
+        return d.set(.other, "POST /mcp: not an MCP reply (HTTP {d})", .{code});
+    const name: []const u8 = blk: {
+        if (v != .object) break :blk "";
+        const r = v.object.get("result") orelse break :blk "";
+        if (r != .object) break :blk "";
+        const si = r.object.get("serverInfo") orelse break :blk "";
+        if (si != .object) break :blk "";
+        const n = si.object.get("name") orelse break :blk "";
+        break :blk if (n == .string) n.string else "";
+    };
+    if (!std.mem.eql(u8, name, "devspace-go")) return d.set(.other, "POST /mcp: answered by \"{s}\", not devspace-go", .{name});
+}
+
+test "DNS query and answer parsing" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var buf: [512]u8 = undefined;
+    const q = try buildQuery(&buf, 0x1234, "abc-def.trycloudflare.com");
+    try std.testing.expectEqual(@as(usize, 12 + 1 + 7 + 1 + 13 + 1 + 3 + 1 + 4), q.len);
+    // Answer: header + question + one A record via a name pointer.
+    var msg: std.ArrayList(u8) = .empty;
+    try msg.appendSlice(a, &.{ 0x12, 0x34, 0x84, 0x00, 0, 1, 0, 1, 0, 0, 0, 0 });
+    try msg.appendSlice(a, q[12..]);
+    try msg.appendSlice(a, &.{ 0xC0, 12, 0, 1, 0, 1, 0, 0, 1, 0, 0, 4, 104, 16, 230, 132 });
+    const r = try parseA(a, msg.items, 0x1234);
+    try std.testing.expectEqual(@as(usize, 1), r.addrs.len);
+    var nx = msg.items[0..12].*;
+    nx[3] = 3; // NXDOMAIN
+    nx[7] = 0;
+    try std.testing.expect(try parseA(a, &nx, 0x1234) == .not_found);
+}
+
+test "reply check" {
+    var d: Diag = .{};
+    try checkReply("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"serverInfo\":{\"name\":\"devspace-go\",\"version\":\"x\"}}}", &d);
+    try std.testing.expectError(error.ProbeFailed, checkReply("HTTP/1.1 404 Not Found\r\n\r\n", &d));
+    try std.testing.expectEqualStrings("POST /mcp: HTTP 404", d.message());
+    try std.testing.expectError(error.ProbeFailed, checkReply("HTTP/1.1 200 OK\r\n\r\n<html>", &d));
+    try checkReply("HTTP/1.1 200 OK\r\n\r\nevent: message\ndata: {\"result\":{\"serverInfo\":{\"name\":\"devspace-go\"}}}\n", &d);
+    try std.testing.expectEqualStrings("abc.trycloudflare.com", hostOf("https://abc.trycloudflare.com").?);
+}

@@ -54,11 +54,12 @@ def main():
         with open(os.path.join(d, "root", "src", f"f{i}.txt"), "w") as f:
             f.write("\n".join(f"line {j} value {i * j}" for j in range(200)))
     shutil.copy(exe, d)
-    tunnel = (f"[tunnel.ngrok]\ndomain = 'soak.ngrok-free.app'\npath = '{fake}'\n" if fake else "[tunnel]\nprovider = 'off'\n")
+    # Only the fake ngrok, never the rest of the chain (ssh.exe is on PATH).
+    tunnel = (f"[tunnel]\nprovider = 'ngrok'\n[tunnel.ngrok]\ndomain = 'soak.invalid'\npath = '{fake}'\n" if fake else "[tunnel]\nprovider = 'off'\n")
     with open(os.path.join(d, "devspace.toml"), "w") as f:
         f.write(f"[server]\nport = {port}\nsecret_path = ''\nstate_dir = 'state'\nlang = 'en'\n"
                 f"[workspaces]\nroots = ['{os.path.join(d, 'root')}']\n{tunnel}")
-    env = dict(os.environ, FAKE_NGROK_MODE="die", FAKE_NGROK_DIE_MS="20000")
+    env = dict(os.environ, FAKE_NGROK_MODE="die", FAKE_NGROK_DIE_MS="20000", DEVSPACE_TEST_PROBE="ok")
     proc = subprocess.Popen([os.path.join(d, "devspace.exe")], cwd=d, stdin=subprocess.DEVNULL,
                             stdout=open(os.path.join(d, "out.txt"), "wb"), stderr=subprocess.STDOUT,
                             env=env, creationflags=0x08000000)

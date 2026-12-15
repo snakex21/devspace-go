@@ -23,12 +23,19 @@ fn printRow(width: usize, key: []const u8, value: []const u8) void {
 }
 
 /// Tunnel events arrive on the tunnel thread; the log is thread-safe.
-fn onTunnel(_: ?*anyopaque, ev: core.tunnel_ngrok.Event) void {
-    if (ev.state != .online) return;
-    var buf: [512]u8 = undefined;
-    const full = std.fmt.bufPrint(&buf, "{s}{s}", .{ ev.url, public_path }) catch ev.url;
-    log.status("{s}", .{i18n.get("tunnel.paste_chatgpt")});
-    log.status("    {s}", .{full});
+/// Lines as the Go console prints them; the address in Go's box.
+fn onTunnel(_: ?*anyopaque, ev: core.tunnel.Event) void {
+    var mem: [16 * 1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&mem);
+    const a = fba.allocator();
+    if (ev.kind == .active) {
+        const full = std.fmt.allocPrint(a, "{s}{s}", .{ ev.url, public_path }) catch ev.url;
+        log.detail("public address: {s}", .{full});
+        std.debug.print("{s}\n", .{core.tunnel.box(a, full, ev.changed, ev.permanent)});
+        return;
+    }
+    const line = core.tunnel.describe(a, ev);
+    if (line.len > 0) log.status("{s}", .{line});
 }
 
 pub const version = core.mcp.server_version;
@@ -249,11 +256,15 @@ pub fn main() !u8 {
         printRow(width, "console.public_path", try std.fmt.allocPrint(arena, "/mcp  ({s})", .{i18n.get("console.secret_off")}));
     }
     printRow(width, "console.access", svc.accessSummary());
-    try svc.startTunnel(.{ .func = onTunnel });
-    printRow(width, "console.tunnel", if (svc.tunnel != null) "ngrok" else svc.tunnel_note);
+    printRow(width, "console.tunnel", switch (svc.cfg.tunnel) {
+        .off => i18n.get("tunnel.off"),
+        .auto => i18n.get("console.tunnel_auto"),
+        else => |m| i18n.t(arena, "console.tunnel_one", &.{@tagName(m)}),
+    });
     printRow(width, "console.settings", try std.fmt.allocPrint(arena, "{s}{s}{s}", .{ cfg_path, if (created) "  " else "", if (created) i18n.get("console.just_created") else "" }));
     std.debug.print("{s}\n  {s}\n\n", .{ line, i18n.get("console.stop_hint") });
     log.status("{s}", .{i18n.get("console.ready")});
+    try svc.startTunnel(.{ .func = onTunnel });
 
     // waits-forever: the server runs until the user closes the window or presses Ctrl+C.
     if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF);

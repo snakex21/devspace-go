@@ -11,7 +11,7 @@ const mcp = @import("mcp.zig");
 const http_server = @import("http_server.zig");
 const log = @import("log.zig");
 const i18n = @import("i18n.zig");
-const tunnel_ngrok = @import("tunnel_ngrok.zig");
+const tunnel = @import("tunnel.zig");
 const netutil = @import("netutil.zig");
 const windows = std.os.windows;
 
@@ -34,42 +34,44 @@ pub const Service = struct {
     app: *mcp.App,
     server: *http_server.Server,
     instance_mutex: ?windows.HANDLE,
-    tunnel: ?*tunnel_ngrok.Tunnel = null,
+    tunnel: ?*tunnel.Supervisor = null,
     /// Why there is no tunnel (when `tunnel` is null), for the front-end.
     tunnel_note: []const u8 = "",
 
     pub const TunnelHandler = struct {
         ctx: ?*anyopaque = null,
-        func: ?*const fn (ctx: ?*anyopaque, ev: tunnel_ngrok.Event) void = null,
+        func: ?*const fn (ctx: ?*anyopaque, ev: tunnel.Event) void = null,
     };
 
-    /// Starts the tunnel configured in devspace.toml (M1: ngrok only).
+    /// Starts the tunnel chain configured in devspace.toml (Go order: the
+    /// permanent Cloudflare address, ngrok, a quick Cloudflare tunnel,
+    /// pinggy), unless provider = "off".
     pub fn startTunnel(s: *Service, handler: TunnelHandler) !void {
-        switch (s.cfg.tunnel) {
+        const mode: tunnel.Mode = switch (s.cfg.tunnel) {
             .off => {
                 s.tunnel_note = i18n.get("tunnel.off");
                 return;
             },
-            .auto, .ngrok => {},
-            else => {
-                s.tunnel_note = i18n.t(s.cfg.arena.allocator(), "tunnel.not_ngrok", &.{@tagName(s.cfg.tunnel)});
-                return;
-            },
-        }
-        const origin = try std.fmt.allocPrint(s.cfg.arena.allocator(), "127.0.0.1:{d}", .{s.server.port()});
-        s.tunnel = try tunnel_ngrok.Tunnel.start(s.gpa, .{
-            .exe = if (s.cfg.ngrok_path.len > 0) s.cfg.ngrok_path else null,
-            .domain = s.cfg.ngrok_domain,
-            .origin = origin,
+            .auto => .auto,
+            .ngrok => .ngrok,
+            .cloudflare => .cloudflare,
+            .quick => .quick,
+            .pinggy => .pinggy,
+        };
+        const a = s.cfg.arena.allocator();
+        var exe_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const exe_dir = std.fs.selfExeDirPath(&exe_buf) catch s.cfg.base_dir;
+        s.tunnel = try tunnel.Supervisor.start(s.gpa, .{
+            .mode = mode,
+            .ngrok_exe = s.cfg.ngrok_path,
+            .ngrok_domain = s.cfg.ngrok_domain,
             .base_dir = s.cfg.base_dir,
+            .exe_dir = exe_dir,
+            .origin = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{s.server.port()}),
+            .public_path = try s.publicPath(a),
             .on_event = handler.func,
             .ctx = handler.ctx,
         });
-        if (s.tunnel == null) {
-            s.tunnel_note = i18n.get("tunnel.reason.ngrok_missing");
-        } else if (s.cfg.ngrok_domain.len == 0) {
-            log.status("{s}", .{i18n.get("tunnel.ngrok_no_domain")});
-        }
     }
 
     /// Takes ownership of `cfg` (also on failure).
