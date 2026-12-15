@@ -12,6 +12,7 @@ pub const regex = @import("regex.zig");
 pub const i18n = @import("i18n.zig");
 pub const tunnel_ngrok = @import("tunnel_ngrok.zig");
 pub const tunnel = @import("tunnel.zig");
+pub const activity = @import("activity.zig");
 pub const tunnel_probe = @import("tunnel_probe.zig");
 
 test {
@@ -28,6 +29,7 @@ test {
     _ = i18n;
     _ = tunnel_ngrok;
     _ = tunnel;
+    _ = activity;
     _ = tunnel_probe;
     _ = @import("paths.zig");
     _ = @import("validate.zig");

@@ -9,7 +9,7 @@
 
 const std = @import("std");
 
-pub const Level = enum { status, err, detail, raw };
+pub const Level = enum { status, err, detail, raw, activity };
 
 pub const Sink = struct {
     ctx: *anyopaque,
@@ -83,6 +83,10 @@ pub fn err(comptime fmt: []const u8, args: anytype) void {
 }
 pub fn detail(comptime fmt: []const u8, args: anytype) void {
     emit(.detail, null, fmt, args);
+}
+/// One tool call (activity.zig); always written to devspace.log.
+pub fn activity(line: []const u8) void {
+    emit(.activity, null, "{s}", .{line});
 }
 /// A line of provider output (`source` = ngrok, cloudflared, ...).
 pub fn raw(source: []const u8, line: []const u8) void {

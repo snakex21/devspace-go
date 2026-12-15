@@ -345,11 +345,23 @@ pub fn bash(c: *const Ctx, args: Args) !Result {
         .timed_out => try std.fmt.allocPrint(c.a, "command timed out after {s} and was terminated", .{try common.goDuration(c.a, @intCast(timeout))}),
         .cancelled => "command canceled: context canceled",
     };
-    if (err != null and output.items.len == 0) return common.fail(c, z, "command failed: {s}", .{err.?});
+    const code: ?u32 = switch (res.outcome) {
+        .exited => |x| x,
+        else => null,
+    };
+    if (err != null and output.items.len == 0) {
+        var failed = try common.fail(c, z, "command failed: {s}", .{err.?});
+        failed.exit_code = code;
+        failed.timed_out = res.outcome == .timed_out;
+        return failed;
+    }
     if (err) |e| try output.print(c.a, "\n[stderr] {s}", .{e});
     var text: []const u8 = output.items;
     if (text.len == 0) text = "(no output)";
-    return common.ok(c, try common.truncateOutput(c.a, text));
+    var done = try common.ok(c, try common.truncateOutput(c.a, text));
+    done.exit_code = code;
+    done.timed_out = res.outcome == .timed_out;
+    return done;
 }
 
 fn startError(e: anyerror) []const u8 {

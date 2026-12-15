@@ -688,9 +688,39 @@ def wait_for_count(s, text, n, secs):
     return False
 
 
+def t_activity(exe, work, port):
+    """One short line per tool call: no contents, no secret, 'off' hides it."""
+    for mode in ("short", "off"):
+        s = Server(exe, work, "act-" + mode, port, toml_extra=f"[logging]\nactivity = '{mode}'\n")
+        path = os.path.join(s.dir, "devspace.toml")
+        text = open(path, encoding="utf-8").read().replace("secret_path = ''", "secret_path = 'activitysecretvalue0123'")
+        open(path, "w", encoding="utf-8").write(text)
+        with open(os.path.join(s.root, "secret-notes.txt"), "w") as f:
+            f.write("CONTENT-MARKER-42\n")
+        s.start()
+        try:
+            s.call("read", {"workspaceId": "default", "path": "secret-notes.txt"})
+            s.call("bash", {"workspaceId": "default", "command": "Write-Output CONTENT-MARKER-43\nexit 2"})
+            time.sleep(0.5)
+            out = s.output()
+            log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
+            acts = [l for l in out.splitlines() if "secret-notes.txt" in l or l.split("  ")[1:2] == ["bash"]]
+            if mode == "short":
+                check("activity: 'read <full path> ok <ms>' and 'bash <command on one line> exit 2'",
+                      any("read  " in l and "secret-notes.txt  ok  " in l for l in out.splitlines())
+                      and any("bash  Write-Output CONTENT-MARKER-43 exit 2  exit 2  " in l for l in out.splitlines()), " | ".join(acts)[-200:])
+                check("activity: no file contents, no secret path in console or log",
+                      "CONTENT-MARKER-42" not in out and "CONTENT-MARKER-42" not in log and "activitysecretvalue0123" not in log)
+            else:
+                check("activity = 'off': no lines in the console, still in devspace.log",
+                      "secret-notes.txt" not in out and "[activity] read" in log)
+        finally:
+            s.kill()
+
+
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
          "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
-         "tunnel": t_tunnel}
+         "tunnel": t_tunnel, "activity": t_activity}
 
 
 def main():

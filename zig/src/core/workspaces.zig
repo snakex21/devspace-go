@@ -140,6 +140,20 @@ pub const Registry = struct {
         return clean;
     }
 
+    /// The folder of a workspace id ("default"/"latest" included), copied
+    /// into `a`; no side effects (for the activity line).
+    pub fn rootOf(r: *Registry, a: std.mem.Allocator, id0: []const u8) ?[]const u8 {
+        const id = std.mem.trim(u8, id0, " \t");
+        r.mutex.lock();
+        defer r.mutex.unlock();
+        const key = if (id.len == 0 or std.ascii.eqlIgnoreCase(id, "default") or std.ascii.eqlIgnoreCase(id, "latest") or std.ascii.eqlIgnoreCase(id, "last"))
+            (r.last_used_id orelse return null)
+        else
+            id;
+        const w = r.map.get(key) orelse return null;
+        return a.dupe(u8, w.root) catch null;
+    }
+
     pub fn defaultRoot(r: *Registry, a: std.mem.Allocator) []const u8 {
         if (r.allowed_roots.len > 0 and std.mem.trim(u8, r.allowed_roots[0], " ").len > 0) return r.allowed_roots[0];
         return std.process.getCwdAlloc(a) catch ".";

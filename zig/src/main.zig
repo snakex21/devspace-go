@@ -13,6 +13,30 @@ const windows = std.os.windows;
 
 var public_path: []const u8 = "/mcp";
 
+const CONSOLE_SCREEN_BUFFER_INFO = extern struct {
+    size_x: i16,
+    size_y: i16,
+    cursor_x: i16,
+    cursor_y: i16,
+    attributes: u16,
+    left: i16,
+    top: i16,
+    right: i16,
+    bottom: i16,
+    max_x: i16,
+    max_y: i16,
+};
+extern "kernel32" fn GetConsoleScreenBufferInfo(windows.HANDLE, *CONSOLE_SCREEN_BUFFER_INFO) callconv(.winapi) i32;
+
+/// Visible console columns (100 when not a console).
+fn consoleWidth() usize {
+    const h = std.fs.File.stderr().handle;
+    var info: CONSOLE_SCREEN_BUFFER_INFO = undefined;
+    if (GetConsoleScreenBufferInfo(h, &info) == 0) return 100;
+    const w: i32 = @as(i32, info.right) - @as(i32, info.left) + 1;
+    return if (w >= 40) @intCast(w) else 100;
+}
+
 fn printRow(width: usize, key: []const u8, value: []const u8) void {
     const label = i18n.get(key);
     const n = std.unicode.utf8CountCodepoints(label) catch label.len;
@@ -135,9 +159,12 @@ fn waitForEnter() void {
 var verbose = false;
 var print_mutex: std.Thread.Mutex = .{};
 
+var show_activity = true;
+
 fn consoleSink(_: *anyopaque, level: log.Level, line: []const u8) void {
     switch (level) {
         .status, .err => {},
+        .activity => if (!show_activity) return,
         .detail, .raw => if (!verbose) return,
     }
     print_mutex.lock();
@@ -226,6 +253,8 @@ pub fn main() !u8 {
     if (port_override) |p| cfg.port = p;
     if (cfg.verbose) verbose = true;
 
+    show_activity = cfg.activity == .short;
+    core.mcp.activity_width = consoleWidth() -| 11;
     crash_dir = std.fmt.bufPrint(&crash_dir_buf, "{s}\\logs", .{cfg.state_dir}) catch "";
     log.open(cfg.state_dir) catch |e| std.debug.print("(log file not available: {s})\n", .{@errorName(e)});
     defer log.close();

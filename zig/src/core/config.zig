@@ -12,6 +12,7 @@ pub const file_name = "devspace.toml";
 pub const default_port: u16 = 7676;
 pub const secret_len = 32;
 
+pub const Activity = enum { short, off };
 pub const TunnelProvider = enum { auto, ngrok, cloudflare, quick, pinggy, off };
 
 pub const Config = struct {
@@ -41,6 +42,8 @@ pub const Config = struct {
     /// ngrok.exe location; "" = tools folder or PATH.
     ngrok_path: []const u8 = "",
     lang: []const u8 = "auto",
+    /// One line per tool call on the console: short or off.
+    activity: Activity = .short,
 
     verbose: bool = false,
 
@@ -192,6 +195,10 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
     }
     if (try str(&doc, "tunnel.ngrok", "path", prob)) |p| c.ngrok_path = try resolvePath(a, base_dir, std.mem.trim(u8, p, " "));
     if (try boolean(&doc, "logging", "verbose", prob)) |b| c.verbose = b;
+    if (try str(&doc, "logging", "activity", prob)) |v| {
+        c.activity = std.meta.stringToEnum(Activity, std.mem.trim(u8, v, " ")) orelse
+            return prob.set(lineOf(&doc, "logging", "activity"), "activity must be short or off", .{});
+    }
     if (try str(&doc, "server", "lang", prob)) |l| c.lang = try a.dupe(u8, std.mem.trim(u8, l, " "));
     return c;
 }
@@ -345,6 +352,9 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\[logging]
         \\# Show detailed lines (requests, tunnel output) in the console and window.
         \\verbose = false
+        \\# One short line per tool call ChatGPT makes (tool, file or command,
+        \\# result, time): short or off. Always kept in logs\devspace.log.
+        \\activity = 'short'
         \\
     );
     return o.items;

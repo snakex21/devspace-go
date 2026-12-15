@@ -78,6 +78,8 @@ pub const Service = struct {
     pub fn start(gpa: std.mem.Allocator, cfg0: config.Config, prob: *StartProblem) !*Service {
         var cfg = cfg0;
         errdefer cfg.deinit();
+        // The secret path never appears in a log line or log sink.
+        if (cfg.secret_path.len > 0) log.addSecret(cfg.secret_path);
         std.fs.cwd().makePath(cfg.state_dir) catch |e|
             return prob.set("cannot create the state folder {s}: {s}", .{ cfg.state_dir, @errorName(e) });
 

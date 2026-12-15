@@ -31,6 +31,9 @@ pub const Result = struct {
     /// Serialized structuredContent, or null to omit it.
     structured: ?[]const u8 = null,
     is_error: bool = false,
+    /// bash: the command's exit code (activity line only).
+    exit_code: ?u32 = null,
+    timed_out: bool = false,
 };
 
 pub const zero_result = "{\"result\":\"\"}";

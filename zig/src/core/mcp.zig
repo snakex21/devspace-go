@@ -8,6 +8,11 @@ const access = @import("access.zig");
 const workspaces = @import("workspaces.zig");
 const common = @import("tool_common.zig");
 const validate = @import("validate.zig");
+const activity = @import("activity.zig");
+
+/// Characters for the subject part of activity lines (the console sets it
+/// from its window width).
+pub var activity_width: usize = 100;
 const log = @import("log.zig");
 const fs_tools = @import("tools_fs.zig");
 const search_tools = @import("tools_search.zig");
@@ -174,6 +179,23 @@ pub const App = struct {
         return envelope(arena, id, "result", aw.written());
     }
 
+    /// The activity line for one call (activity.zig).
+    fn report(self: *const App, arena: std.mem.Allocator, name: []const u8, args: std.json.ObjectMap, r: common.Result, ms: u64) void {
+        const ws = if (args.get("workspaceId")) |v| (if (v == .string) v.string else "default") else "default";
+        const root = if (std.mem.eql(u8, name, "open_workspace")) null else self.reg.rootOf(arena, ws);
+        log.activity(activity.line(arena, .{
+            .tool = name,
+            .args = args,
+            .root = root,
+            .is_error = r.is_error,
+            .error_text = if (r.is_error) r.text else "",
+            .exit_code = r.exit_code,
+            .timed_out = r.timed_out,
+            .ms = ms,
+            .width = activity_width,
+        }));
+    }
+
     fn toolsCall(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap, origin: access.Origin, cancel_event: ?std.os.windows.HANDLE) !Reply {
         const p = params orelse return rpcError(arena, id, -32602, "missing params");
         const name_v = p.get("name") orelse return rpcError(arena, id, -32602, "missing tool name");
@@ -187,14 +209,20 @@ pub const App = struct {
 
         const c: common.Ctx = .{ .a = arena, .reg = self.reg, .policy = self.policy, .origin = origin, .tool = name, .cancel_event = cancel_event, .shell = self.shell };
         if (self.schemas.get(name)) |schema| {
-            if (try validate.validateArguments(arena, schema, args_v)) |msg|
-                return ok(arena, id, try toolResultJson(arena, .{ .text = msg, .is_error = true }));
+            if (try validate.validateArguments(arena, schema, args_v)) |msg| {
+                const r: common.Result = .{ .text = msg, .is_error = true };
+                self.report(arena, name, if (args_v == .object) args_v.object else std.json.ObjectMap.init(arena), r, 0);
+                return ok(arena, id, try toolResultJson(arena, r));
+            }
         }
         const args = if (args_v == .object) args_v.object else std.json.ObjectMap.init(arena);
+        var timer = std.time.Timer.start() catch null;
         const result = f(&c, args) catch |e| blk: {
             log.err("tool {s} failed: {s}", .{ name, @errorName(e) });
             break :blk common.Result{ .text = try std.fmt.allocPrint(arena, "internal error: {s}", .{@errorName(e)}), .is_error = true };
         };
+        const ms = if (timer) |*t| t.read() / std.time.ns_per_ms else 0;
+        self.report(arena, name, args, result, ms);
         return ok(arena, id, try toolResultJson(arena, result));
     }
 };

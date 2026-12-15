@@ -28,5 +28,10 @@
  "console.tunnel_auto": "automatycznie: stały adres Cloudflare, ngrok, szybki tunel Cloudflare, pinggy",
  "console.tunnel_one": "tylko %s (provider w devspace.toml)",
  "tunnel.dns_delayed": "Cloudflare opóźnia adresy (znany problem po ich stronie) — czekam w tle, próbuję też innych",
- "tunnel.delayed_ready": "Adres Cloudflare już działa."
+ "tunnel.delayed_ready": "Adres Cloudflare już działa.",
+ "activity.ok": "ok",
+ "activity.error": "błąd",
+ "activity.exit": "kod %s",
+ "activity.timeout": "przekroczony czas",
+ "activity.background": "(w tle)"
 }
