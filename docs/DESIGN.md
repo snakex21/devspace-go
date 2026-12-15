@@ -428,28 +428,39 @@ Estimates are focused agent working days, including tests.
 
 Total: about 4 weeks of focused work.
 
-## 12. Decisions for the user
+## 12. Decisions (confirmed by the user)
 
-Proposed defaults (being confirmed with the user). Points 1 and 2 are single
-switches in `src/core/policy.zig`, so they can be flipped without other changes.
-
-- **D1 Access default: `roots`** (the configured roots only). Full-disk access is an
-  explicit opt-in (`[access] mode = 'full'`). The public address also gets an
-  **unguessable secret path segment**: `/mcp/<32 random chars>` (base32, 160 bits),
-  generated on first run and stored as `[server] secret_path`. The box and the GUI
-  show the full URL with Copy. Requests arriving through a tunnel (remote origin,
-  see section 2) are accepted only on the secret path; plain `/mcp` stays available
-  to local clients. Setting `secret_path = ''` disables it. Go had no
-  authentication at all, and `bash` gives full control of the machine.
-- **D2 Background processes: killed by default** when the shell command ends
-  (the whole job is terminated). The `bash` tool gets an optional
-  `keepRunning` boolean ("Keep processes started by this command running after it
-  returns, e.g. a dev server. They are listed by bash_jobs and stopped with
-  bash_jobs action=stop."). Kept jobs stay in their job object (kill-on-close, so
-  they die with DevSpace), keep a ring buffer of their latest output, and are
-  listed and stopped through a small `bash_jobs` tool (`action: list|output|stop`)
-  and the GUI. This is an addition to the Go tool contract, so the parity suite
-  lists it as an intended difference.
+- **D1 Access: full-disk read-write stays the default** (it is the point of the
+  tool; the model needs it when it needs it). Strangers are kept out instead by
+  an **unguessable secret path**: the public URL is `/mcp/<32 random chars>`
+  (base32, 160 bits), generated on first run, stored as `[server] secret_path`,
+  shown in the console box and the GUI with Copy. Requests that arrive through a
+  tunnel (remote origin, section 2) are answered only on the secret path; other
+  paths get 404. Plain `/mcp` keeps working for local clients. The GUI has one
+  click to turn it off (`secret_path = ''`) or regenerate it (the box then says
+  the address changed). The switch is `policy.zig: secret_path_default_on`.
+- **D2 Shell: the same capabilities as an IDE agent.**
+  - Foreground (default): timeout 30 s, max 300 s, tree kill on cancel or
+    timeout, and leftover processes are killed when the command returns.
+  - `bash` gets `background: true`: the command keeps running in its own job;
+    the call returns at once with a job id and the first output (up to 2 s).
+  - Tool `bash_jobs` with `action`: `list` (id, command, state, runtime, exit
+    code), `output` (incremental: `offset` in, `nextOffset` and `dropped` out;
+    1 MiB ring per job), `wait` (until exit or `timeout` seconds, max 300),
+    `stop` (tree kill).
+  - The GUI lists background jobs with Stop.
+  - **On exit all background jobs are stopped** (kill-on-close job objects; this
+    also covers crashes). A job started with `survive: true` uses a named job
+    object `Local\DevSpace-job-<id>` without kill-on-close and is recorded in
+    `<state>\jobs.tsv`; on the next start DevSpace re-opens it by name, so it
+    appears in `bash_jobs list` and the GUI again and can be stopped. Survivors
+    are never started automatically.
+  - These are additions to the Go tool contract; the parity suite lists them
+    as intended differences.
 - **D3 Workspace IDs: SQLite dropped**; `workspaces.tsv` (section 9).
-- **D4 Server name:** `devspace-go` until M4, then `devspace` (probe, `/healthz`
-  and `serverInfo` change together).
+- **D4 Same repository.** The Zig code lives in `zig/` inside `devspace-go`
+  (history of the separate phase-0 repo merged in). At M4 it becomes the root,
+  Go moves to `legacy/` or is removed, and the name changes to `devspace`
+  (probe, `/healthz` and `serverInfo` change together).
+
+Resilience requirements and their fault-injection tests: `docs/RESILIENCE.md`.
