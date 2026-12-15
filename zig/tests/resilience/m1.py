@@ -74,8 +74,10 @@ class Server:
         self.root = os.path.join(self.dir, "root")
         if not keep_dir or not os.path.exists(os.path.join(self.dir, "devspace.toml")):
             with open(os.path.join(self.dir, "devspace.toml"), "w", encoding="utf-8") as f:
-                f.write(f"[server]\nport = {port}\nsecret_path = ''\nstate_dir = 'state'\n"
-                        f"[workspaces]\nroots = ['{self.root}']\n{toml_extra}\n")
+                # Never a real tunnel: provider off unless a test points ngrok at the fake.
+                tunnel = "" if "[tunnel.ngrok]" in toml_extra else "[tunnel]\nprovider = 'off'\n"
+                f.write(f"[server]\nport = {port}\nsecret_path = ''\nstate_dir = 'state'\nlang = 'en'\n"
+                        f"[workspaces]\nroots = ['{self.root}']\n{tunnel}{toml_extra}\n")
         self.env = dict(os.environ, **(env or {}))
         self.proc = None
         self.out = os.path.join(self.dir, "out.txt")
@@ -446,8 +448,84 @@ def t_survivor(exe, work, port):
             subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
 
 
+def t_tunnel(exe, work, port):
+    fake = os.path.join(os.path.dirname(exe), "fake-ngrok.exe")
+    if not os.path.exists(fake):
+        check("tunnel tests (fake-ngrok.exe missing: zig build fakes)", False)
+        return
+    def tunnel_server(name, mode, domain="unit.ngrok-free.app", extra=""):
+        toml = f"[tunnel.ngrok]\ndomain = '{domain}'\npath = '{fake}'\n{extra}"
+        s = Server(exe, work, name, port, toml_extra=toml, env={"FAKE_NGROK_MODE": mode})
+        s.secret = "resiliencesecret0123456789"
+        with open(os.path.join(s.dir, "devspace.toml"), encoding="utf-8") as f:
+            text = f.read().replace("secret_path = ''", f"secret_path = '{s.secret}'")
+        with open(os.path.join(s.dir, "devspace.toml"), "w", encoding="utf-8") as f:
+            f.write(text)
+        return s.start()
+
+    def wait_for(s, text, secs):
+        end = time.time() + secs
+        while time.time() < end:
+            if text in s.output():
+                return True
+            time.sleep(0.2)
+        return False
+
+    s = tunnel_server("tun-ok", "ok")
+    try:
+        online = wait_for(s, "https://unit.ngrok-free.app/mcp/" + s.secret, 10)
+        check("ngrok: public address from the local API, with the secret path", online)
+        log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
+        check("ngrok: authtoken masked in the log", "2fakeSECRETtoken" not in log and "authtoken=" in log)
+        check("ngrok: provider output stays out of the console by default (L5)", "lvl=info" not in s.output())
+
+        def post(path, headers):
+            req = urllib.request.Request(s.base + path, data=b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
+                                         headers=dict({"Content-Type": "application/json", "Accept": ACCEPT}, **headers))
+            try:
+                return urllib.request.urlopen(req, timeout=5).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        remote = {"X-Forwarded-For": "203.0.113.5", "Host": "unit.ngrok-free.app"}
+        codes = (post("/mcp", remote), post("/mcp/" + s.secret, remote), post("/mcp/wrong" + s.secret, remote), post("/mcp", {}))
+        check("D1 secret path: remote /mcp 404, secret 200, wrong secret 404, local /mcp 200", codes == (404, 200, 404, 200), str(codes))
+        kids = children(s.proc.pid)
+    finally:
+        s.kill()
+    time.sleep(1)
+    check("ngrok dies with DevSpace (R0.3)", kids and not alive(kids))
+
+    for mode, expect in (("limit", "another ngrok agent"), ("auth", "add-authtoken"), ("domain", "static domain")):
+        s = tunnel_server("tun-" + mode, mode, extra="")
+        try:
+            got = wait_for(s, expect, 10)
+            check(f"N7 ngrok {mode}: plain explanation", got, s.output().strip().splitlines()[-1][-110:])
+            if mode == "limit":
+                check("N7 account problems retried slowly (60 s)", "60s" in s.output())
+        finally:
+            s.kill()
+
+    s = tunnel_server("tun-die", "die")
+    try:
+        first = wait_for(s, "unit.ngrok-free.app", 10)
+        time.sleep(10)
+        restarted = s.output().count("https://unit.ngrok-free.app/mcp/") >= 2
+        check("N6 (simple) ngrok exits: restarted with backoff, address shown again", first and restarted, f"{s.output().count('https://unit.ngrok-free.app/mcp/')} times")
+    finally:
+        s.kill()
+
+    s = Server(exe, work, "tun-missing", port, toml_extra="[tunnel.ngrok]\npath = 'C:\\nope\\ngrok.exe'\n")
+    s.start()
+    try:
+        time.sleep(1.5)
+        check("ngrok missing: says so, server keeps working locally", s.ping_ms() < 1000 and "ngrok not found" in s.output())
+    finally:
+        s.kill()
+
+
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
-         "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor}
+         "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
+         "tunnel": t_tunnel}
 
 
 def main():

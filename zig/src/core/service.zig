@@ -10,6 +10,9 @@ const shell_tools = @import("tools_shell.zig");
 const mcp = @import("mcp.zig");
 const http_server = @import("http_server.zig");
 const log = @import("log.zig");
+const i18n = @import("i18n.zig");
+const tunnel_ngrok = @import("tunnel_ngrok.zig");
+const netutil = @import("netutil.zig");
 const windows = std.os.windows;
 
 pub const StartProblem = struct {
@@ -31,6 +34,43 @@ pub const Service = struct {
     app: *mcp.App,
     server: *http_server.Server,
     instance_mutex: ?windows.HANDLE,
+    tunnel: ?*tunnel_ngrok.Tunnel = null,
+    /// Why there is no tunnel (when `tunnel` is null), for the front-end.
+    tunnel_note: []const u8 = "",
+
+    pub const TunnelHandler = struct {
+        ctx: ?*anyopaque = null,
+        func: ?*const fn (ctx: ?*anyopaque, ev: tunnel_ngrok.Event) void = null,
+    };
+
+    /// Starts the tunnel configured in devspace.toml (M1: ngrok only).
+    pub fn startTunnel(s: *Service, handler: TunnelHandler) !void {
+        switch (s.cfg.tunnel) {
+            .off => {
+                s.tunnel_note = i18n.get("tunnel.off");
+                return;
+            },
+            .auto, .ngrok => {},
+            else => {
+                s.tunnel_note = i18n.t(s.cfg.arena.allocator(), "tunnel.not_ngrok", &.{@tagName(s.cfg.tunnel)});
+                return;
+            },
+        }
+        const origin = try std.fmt.allocPrint(s.cfg.arena.allocator(), "127.0.0.1:{d}", .{s.server.port()});
+        s.tunnel = try tunnel_ngrok.Tunnel.start(s.gpa, .{
+            .exe = if (s.cfg.ngrok_path.len > 0) s.cfg.ngrok_path else null,
+            .domain = s.cfg.ngrok_domain,
+            .origin = origin,
+            .base_dir = s.cfg.base_dir,
+            .on_event = handler.func,
+            .ctx = handler.ctx,
+        });
+        if (s.tunnel == null) {
+            s.tunnel_note = i18n.get("tunnel.reason.ngrok_missing");
+        } else if (s.cfg.ngrok_domain.len == 0) {
+            log.status("{s}", .{i18n.get("tunnel.ngrok_no_domain")});
+        }
+    }
 
     /// Takes ownership of `cfg` (also on failure).
     pub fn start(gpa: std.mem.Allocator, cfg0: config.Config, prob: *StartProblem) !*Service {
@@ -54,7 +94,7 @@ pub const Service = struct {
         errdefer app.deinit();
         const server = http_server.Server.listen(gpa, app, .{ .host = cfg.host, .port = cfg.port, .secret = cfg.secret_path }) catch |e| switch (e) {
             error.AddressInUse => return portProblem(cfg.host, cfg.port, prob, false),
-            error.AddressUnavailable => return prob.set("host {s} is not an address of this computer; check host in devspace.toml", .{cfg.host}),
+            error.AddressUnavailable => return prob.set("{s}", .{i18n.t(cfg.arena.allocator(), "service.bad_host", &.{cfg.host})}),
             error.ListenFailed => return prob.set("cannot listen on {s}:{d}", .{ cfg.host, cfg.port }),
             error.OutOfMemory => return error.OutOfMemory,
         };
@@ -69,6 +109,7 @@ pub const Service = struct {
 
     /// Stops everything; background jobs stop too unless marked to survive.
     pub fn stop(s: *Service) void {
+        if (s.tunnel) |t| t.stop();
         s.server.stopAndDestroy();
         s.shell.deinit();
         s.app.deinit();
@@ -92,9 +133,9 @@ pub const Service = struct {
 
     pub fn accessSummary(s: *const Service) []const u8 {
         return switch (s.cfg.access_mode) {
-            .full => if (s.cfg.access_remote) "whole computer, read-write" else "whole computer for local clients; workspace only through the tunnel",
-            .roots => "workspace plus the folders listed in devspace.toml",
-            .off => "the open workspace only",
+            .full => i18n.get(if (s.cfg.access_remote) "access.full" else "access.full_local"),
+            .roots => i18n.get("access.roots"),
+            .off => i18n.get("access.off"),
         };
     }
 };
@@ -117,27 +158,21 @@ fn instanceMutex(gpa: std.mem.Allocator, port: u16) !?windows.HANDLE {
 
 /// C3: says whether the port belongs to another DevSpace or another program.
 fn portProblem(host: []const u8, port: u16, prob: *StartProblem, by_mutex: bool) error{StartFailed} {
+    var buf: [8]u8 = undefined;
+    const ps = std.fmt.bufPrint(&buf, "{d}", .{port}) catch "";
+    var fba_buf: [1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&fba_buf);
     if (by_mutex or isDevSpace(host, port))
-        return prob.set("DevSpace is already running on port {d} (http://127.0.0.1:{d}/mcp). Use that one, or close it first; to run two, give this one another port in devspace.toml.", .{ port, port });
-    return prob.set("port {d} is used by another program. Close that program, or set another port in devspace.toml ([server] port).", .{port});
+        return prob.set("{s}", .{i18n.t(fba.allocator(), "service.already_running", &.{ ps, ps })});
+    return prob.set("{s}", .{i18n.t(fba.allocator(), "service.port_busy", &.{ps})});
 }
 
 /// True if http://host:port/healthz answers like DevSpace (Go or Zig).
 pub fn isDevSpace(host: []const u8, port: u16) bool {
     const h = if (std.mem.eql(u8, host, "0.0.0.0") or std.mem.eql(u8, host, "::")) "127.0.0.1" else host;
     const addr = std.net.Address.parseIp(h, port) catch return false;
-    const stream = std.net.tcpConnectToAddress(addr) catch return false;
-    defer stream.close();
-    const t: u32 = 2000;
-    const ws2 = windows.ws2_32;
-    _ = ws2.setsockopt(stream.handle, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&t), 4);
-    stream.writeAll("GET /healthz HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n") catch return false;
-    var buf: [1024]u8 = undefined;
-    var n: usize = 0;
-    while (n < buf.len) {
-        const k = stream.read(buf[n..]) catch break;
-        if (k == 0) break;
-        n += k;
-    }
-    return std.mem.indexOf(u8, buf[0..n], "\"name\":\"devspace") != null;
+    var mem: [32 * 1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&mem);
+    const body = netutil.get(fba.allocator(), addr, "/healthz", 2048) orelse return false;
+    return std.mem.indexOf(u8, body, "\"name\":\"devspace") != null;
 }

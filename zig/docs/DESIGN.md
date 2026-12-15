@@ -37,7 +37,7 @@ src/
     core.zig                  public API: Core.start/stop/restart, events
     config.zig                devspace.toml model, load/validate/import from Go
     toml.zig                  TOML subset parser + line-preserving editor
-    http_server.zig           listener, worker pool, routing, limits
+    http_server.zig           listener, connection threads, routing, limits
     mcp.zig                   JSON-RPC dispatch, initialize, tools/list
     tools/                    one file per tool group (fs, edit, search, shell, workspace)
     pathguard.zig             containment, canonicalisation, deny lists, audit
@@ -114,9 +114,13 @@ Tool definitions (names, descriptions, input and output schemas, annotations)
 are byte-for-byte the Go ones: `tests/fixtures/go-tools-list.json` is the
 reference and the tools/list test compares against it.
 
-Implementation: `std.http.Server` per connection, a bounded worker pool
-(16 workers, accept queue 64), keep-alive, a per-request arena, body limit 64
-MiB, header limit 16 KiB, read timeout 30 s for headers. Handlers never panic on
+Implementation (as built in M1): `std.http.Server` per connection on its own
+thread, at most 64 connections (more get 503 at once), keep-alive, a
+per-request arena, body limit 10 MiB (Go's), header buffer 16 KiB; deadlines:
+2 min idle before a request, 10 s for the headers from the first byte, 2 min
+for the body and for the reply; a tool call has no deadline of its own (its
+tool has one) and is cancelled when the client disconnects. Error replies close
+the connection. Handlers never panic on
 input: all errors become HTTP 500 or a tool error. Release builds use
 `ReleaseSafe`. **L8:** the outermost per-request wrapper owns error recovery;
 bookkeeping (active-request counters, audit entries) is registered with `defer`

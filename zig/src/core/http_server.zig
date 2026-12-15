@@ -171,7 +171,12 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
         }
         slot.deadline.store(std.time.milliTimestamp() + header_deadline_ms, .release);
         var req = http.receiveHead() catch return;
-        var arena_state = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+        // R0.4: page_allocator, not smp_allocator. With one short-lived thread
+        // per connection, smp_allocator parks freed blocks in per-thread
+        // caches and private memory kept growing in the soak test (+8-18 KB
+        // per tool call); the arena asks for few, large blocks, so whole pages
+        // cost nothing here and go back to the OS when the request ends.
+        var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer arena_state.deinit();
         handleRequest(server, conn, slot, arena_state.allocator(), &req) catch return;
     }

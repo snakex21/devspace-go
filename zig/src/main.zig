@@ -8,7 +8,28 @@ const std = @import("std");
 const core = @import("devspace_core");
 const config = core.config;
 const log = core.log;
+const i18n = core.i18n;
 const windows = std.os.windows;
+
+var public_path: []const u8 = "/mcp";
+
+fn printRow(width: usize, key: []const u8, value: []const u8) void {
+    const label = i18n.get(key);
+    const n = std.unicode.utf8CountCodepoints(label) catch label.len;
+    std.debug.print("  {s}", .{label});
+    var k = n;
+    while (k < width + 3) : (k += 1) std.debug.print(" ", .{});
+    std.debug.print("{s}\n", .{value});
+}
+
+/// Tunnel events arrive on the tunnel thread; the log is thread-safe.
+fn onTunnel(_: ?*anyopaque, ev: core.tunnel_ngrok.Event) void {
+    if (ev.state != .online) return;
+    var buf: [512]u8 = undefined;
+    const full = std.fmt.bufPrint(&buf, "{s}{s}", .{ ev.url, public_path }) catch ev.url;
+    log.status("{s}", .{i18n.get("tunnel.paste_chatgpt")});
+    log.status("    {s}", .{full});
+}
 
 pub const version = core.mcp.server_version;
 
@@ -42,7 +63,9 @@ fn writeCrashLog(msg: []const u8, addr: usize) void {
     appendLogTail(out);
     out.flush() catch {};
     // Tell the user where it is (stderr is the console in console mode).
-    std.debug.print("\nDevSpace crashed. Details were saved to {s}\n", .{path});
+    var fba_buf: [1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&fba_buf);
+    std.debug.print("\n{s}\n", .{i18n.t(fba.allocator(), "console.crashed", &.{path})});
 }
 
 /// The last 200 lines of devspace.log (read without allocating).
@@ -97,7 +120,7 @@ fn ownConsole() bool {
 
 fn waitForEnter() void {
     if (!ownConsole()) return;
-    std.debug.print("\nPress Enter to close this window.", .{});
+    std.debug.print("\n{s}", .{i18n.get("console.press_enter")});
     var b: [1]u8 = undefined;
     _ = std.fs.File.stdin().read(&b) catch {};
 }
@@ -175,6 +198,7 @@ pub fn main() !u8 {
     }
 
     const base_dir = std.fs.path.dirname(cfg_path) orelse exe_dir;
+    i18n.init("auto");
     const created = config.ensureExists(gpa, cfg_path, base_dir) catch |e| {
         std.debug.print("Cannot create {s}: {s}\n", .{ cfg_path, @errorName(e) });
         waitForEnter();
@@ -184,12 +208,13 @@ pub fn main() !u8 {
     var prob: config.Problem = .{};
     var cfg = config.load(gpa, cfg_path, base_dir, &prob) catch |e| switch (e) {
         error.InvalidConfig => {
-            std.debug.print("DevSpace did not start: there is a problem in the settings file.\n  {s}\n  File: {s}\nFix it and start DevSpace again.\n", .{ try prob.format(arena), cfg_path });
+            std.debug.print("{s}\n  {s}\n  {s}\n{s}\n", .{ i18n.get("console.config_problem"), try prob.format(arena), cfg_path, i18n.get("console.fix_and_restart") });
             waitForEnter();
             return 1;
         },
         else => return e,
     };
+    i18n.init(cfg.lang);
     if (host_override) |h| cfg.host = try cfg.arena.allocator().dupe(u8, h);
     if (port_override) |p| cfg.port = p;
     if (cfg.verbose) verbose = true;
@@ -204,39 +229,37 @@ pub fn main() !u8 {
     _ = SetConsoleCtrlHandler(ctrlHandler, 1);
 
     var sprob: core.service.StartProblem = .{};
-    const svc = core.service.Service.start(gpa, cfg, &sprob) catch |e| switch (e) {
-        error.StartFailed => {
-            log.err("DevSpace did not start: {s}", .{sprob.message});
-            waitForEnter();
-            return 1;
-        },
-        else => {
-            log.err("DevSpace did not start: {s}", .{@errorName(e)});
-            waitForEnter();
-            return 1;
-        },
+    const svc = core.service.Service.start(gpa, cfg, &sprob) catch |e| {
+        const why = if (e == error.StartFailed) sprob.message else @errorName(e);
+        log.err("{s}", .{i18n.t(arena, "console.not_started", &.{why})});
+        waitForEnter();
+        return 1;
     };
+    public_path = try svc.publicPath(arena);
 
-    const local = try svc.localUrl(arena);
+    const labels = [_][]const u8{ "console.local_address", "console.public_path", "console.access", "console.tunnel", "console.settings" };
+    var width: usize = 0;
+    for (labels) |l| width = @max(width, std.unicode.utf8CountCodepoints(i18n.get(l)) catch 0);
     const line = "  ────────────────────────────────────────────────────────────";
     std.debug.print("\n  DevSpace {s}\n{s}\n", .{ version, line });
-    std.debug.print("  Local address   {s}\n", .{local});
+    printRow(width, "console.local_address", try svc.localUrl(arena));
     if (svc.cfg.secret_path.len > 0) {
-        std.debug.print("  Public path     https://<tunnel address>{s}\n", .{try svc.publicPath(arena)});
+        printRow(width, "console.public_path", try std.fmt.allocPrint(arena, "https://<tunnel>{s}", .{public_path}));
     } else {
-        std.debug.print("  Public path     /mcp  (secret path is off: anyone with the tunnel address can connect)\n", .{});
+        printRow(width, "console.public_path", try std.fmt.allocPrint(arena, "/mcp  ({s})", .{i18n.get("console.secret_off")}));
     }
-    std.debug.print("  Access          {s}\n", .{svc.accessSummary()});
-    std.debug.print("  Tunnel          {s}\n", .{"not started (tunnels arrive in the next milestone)"});
-    std.debug.print("  Settings        {s}{s}\n", .{ cfg_path, if (created) "  (just created)" else "" });
-    std.debug.print("{s}\n  Close this window or press Ctrl+C to stop.\n\n", .{line});
-    log.status("ready", .{});
+    printRow(width, "console.access", svc.accessSummary());
+    try svc.startTunnel(.{ .func = onTunnel });
+    printRow(width, "console.tunnel", if (svc.tunnel != null) "ngrok" else svc.tunnel_note);
+    printRow(width, "console.settings", try std.fmt.allocPrint(arena, "{s}{s}{s}", .{ cfg_path, if (created) "  " else "", if (created) i18n.get("console.just_created") else "" }));
+    std.debug.print("{s}\n  {s}\n\n", .{ line, i18n.get("console.stop_hint") });
+    log.status("{s}", .{i18n.get("console.ready")});
 
     // waits-forever: the server runs until the user closes the window or presses Ctrl+C.
     if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF);
-    log.status("stopping", .{});
+    log.status("{s}", .{i18n.get("console.stopping")});
     svc.stop();
-    log.status("stopped", .{});
+    log.status("{s}", .{i18n.get("console.stopped")});
     log.removeSink(&sink_ctx);
     return 0;
 }

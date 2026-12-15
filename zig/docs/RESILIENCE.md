@@ -10,10 +10,9 @@ Ground rules (apply everywhere):
 - **R0.1 No unbounded waits.** Every wait has a timeout: socket reads and writes,
   process waits, pipe reads (a reader thread plus a timed join), DNS, HTTP
   probes, locks (critical sections only copy data; L6). Test: a lint step
-  (`tests/lint_waits.py`) fails on `INFINITE`, `.join()` without a preceding
-  timed wait, `accept`/`read` on a socket without a timeout set, and
-  `std.Thread.sleep` loops without an exit condition; an exception list carries a
-  justification per line. A **watchdog thread** logs any request, tool or
+  (`tests/lint/waits.py`) fails on every thread join, `accept` and INFINITE
+  wait that lacks a `// bounded: ...` or `// waits-forever: ...` comment saying
+  what ends it. A **watchdog thread** logs any request, tool or
   supervisor step that runs past its budget (stall report with the stage name).
 - **R0.2 Never exit on a runtime failure.** Only a bad start (port taken, no
   config folder writable) ends the process, with a clear message. Everything
@@ -39,10 +38,10 @@ Ground rules (apply everywhere):
 | **Requests and tools** |||||
 | Q1 | Client disconnects mid-request | The tool's cancel token fires; a running shell tree is killed; the next request works | conformance test closes the socket during `bash Start-Sleep 30`, checks the PIDs are gone and a ping succeeds | M1 |
 | Q2 | Huge output (shell, read, grep) | Caps and the Go truncation markers; memory stays bounded | `bash` printing 50 MB; `read` of a 100 MB file; grep over many matches | M1 |
-| Q3 | Slow command | Never blocks other requests: worker pool (16) plus a per-client limit; extra connections queue (64), then get 503 | 20 parallel `bash Start-Sleep 5` plus a ping that must answer in < 1 s | M1 |
+| Q3 | Slow command | Never blocks other requests: one thread per connection, at most 64 connections (more get 503 at once); tools run without holding any shared lock | 20 parallel `bash Start-Sleep 5` plus a ping that must answer in < 1 s | M1 |
 | Q4 | Foreground timeout | Tree killed at the timeout (default 30 s, max 300 s), Go's message | process-runner tests (exists) and a tool-level test | M1 |
 | Q5 | Background job floods output | Ring buffer per job (1 MiB), incremental read with offsets reports dropped bytes | job printing continuously; read with offsets | M1 |
-| Q6 | Slowloris / half-open client | Header read timeout 10 s, body read timeout 2 min, idle keep-alive 2 min | raw socket sending one byte per second | M1 |
+| Q6 | Slowloris / half-open client | Idle keep-alive 2 min before a request starts; headers complete within 10 s of the first byte; body and reply 2 min each; a reaper thread closes connections past their deadline | raw socket sending one byte per second | M1 |
 | Q7 | Malformed or oversized requests | 400 / 413, no crash | fuzz the JSON-RPC and HTTP parser with random and truncated input | M1 |
 | **Filesystem** |||||
 | F1 | Disk full | Clean tool error (`failed to write file: ...`); config save says so and keeps the old file (atomic rename) | write to a size-limited VHD or a `subst` to a full test volume; config save with a read-only folder | M1 |
@@ -71,3 +70,40 @@ Notes:
   settings are the source of truth; the message points at the line.
 - R0.1 exceptions (documented in code): the GUI message loop's `GetMessageW`
   (the OS wakes it) and the main thread's wait for Ctrl+C.
+
+## Results per milestone
+
+### M1 (2026-12-15)
+
+Run with `python tests/resilience/m1.py <devspace.exe> <work dir>` (it needs
+`zig build fakes` for the tunnel rows), `python tests/lint/waits.py`,
+`python tests/soak.py ...` and `zig build test`.
+
+| Row | Result | Notes |
+|---|---|---|
+| R0.1 | pass (lint) | 0 unmarked waits; the stall-reporting watchdog thread is not built yet (M2) |
+| R0.3 | pass | shell trees, background jobs and ngrok die with DevSpace, also on panic and `taskkill /F` |
+| N6 | pass (simple) | ngrok that exits is restarted with backoff (5 s after a working tunnel, doubling to 60 s); full supervisor in M2 |
+| N7 | pass (simple ngrok) | ERR_NGROK_108/334, 4018/105/107, 313-320/15002/15013 explained in plain words (Go's translations), retried after 60 s |
+| Q1 | pass | client disconnect kills the shell tree within 3 s |
+| Q2 | pass | 50 MB shell output capped like Go; 100 MB read refused without limit, works with offset/limit; grep stops at 500; RSS 8 MB |
+| Q3 | pass | ping 1-200 ms while 20 slow commands run |
+| Q4 | pass | timeout 1 s kills the tree in 1.2 s with Go's message |
+| Q5 | pass | 1 GB flooding job: last 1 MiB kept, dropped bytes reported, RSS 9 MB |
+| Q6 | pass | trickling client cut after 10 s |
+| Q7 | pass | 160 malformed bodies and broken HTTP: no crash (found and fixed a std.http assert); 413 for 11 MB |
+| F1 | partial | config save: a read-only settings file is refused and kept, a failed save leaves no temp file (unit test). A real disk-full volume needs an admin-made VHD: not run; the message path is the same as F3 |
+| F2 | pass | locked file named as "used by another process" |
+| F3 | pass | "Access is denied." |
+| F4 | pass | write/read/edit/move/ls on a 330-character path |
+| F5 | pass | name with a lone surrogate shown with one U+FFFD; invalid output bytes become U+FFFD |
+| F6 | pass | edit keeps CRLF, read strips it |
+| C1 | pass | bad value and bad TOML: no start, "devspace.toml line N: ..." |
+| C2 | partial | line-numbered parse errors (unit tests); watching the file is M3 |
+| C3 | pass | "used by another program" |
+| C4 | pass (console) | "DevSpace is already running on port N" |
+| X1 | pass | crash-<time>.txt with message, symbolized stack, last 200 log lines; jobs die |
+| X3 | pass | the console says where the crash log is |
+| S1 | pass (15 min) | 9 368 mixed tool calls, fake ngrok restarted every 20 s: private 16.7 -> 14.3 MB, handles 107 -> 104, threads 11 -> 10 (window averages). The first run failed (36 -> 69 MB): smp_allocator kept freed request memory in per-thread caches with thread-per-connection; request arenas now use page_allocator |
+| D1/D2 | pass | secret path for remote clients; background jobs, survivors found again after a restart |
+| N1-N5, N8, N9, X2 | not in M1 | M2/M3 |

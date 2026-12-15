@@ -38,6 +38,9 @@ pub const Config = struct {
 
     tunnel: TunnelProvider = .auto,
     ngrok_domain: []const u8 = "",
+    /// ngrok.exe location; "" = tools folder or PATH.
+    ngrok_path: []const u8 = "",
+    lang: []const u8 = "auto",
 
     verbose: bool = false,
 
@@ -187,7 +190,9 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
         if (std.mem.startsWith(u8, dom, "https://")) dom = dom["https://".len..];
         c.ngrok_domain = try a.dupe(u8, dom);
     }
+    if (try str(&doc, "tunnel.ngrok", "path", prob)) |p| c.ngrok_path = try resolvePath(a, base_dir, std.mem.trim(u8, p, " "));
     if (try boolean(&doc, "logging", "verbose", prob)) |b| c.verbose = b;
+    if (try str(&doc, "server", "lang", prob)) |l| c.lang = try a.dupe(u8, std.mem.trim(u8, l, " "));
     return c;
 }
 
@@ -274,6 +279,7 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
     try o.appendSlice(a, secret);
     try o.appendSlice(a, "'\n# Shell for the bash tool: auto (PowerShell), powershell, pwsh, cmd, bash.\nshell = ");
     try tomlString(&o, a, v.shell);
+    try o.appendSlice(a, "\n# Language of messages: auto (Windows language), en, pl, de, ...\nlang = 'auto'");
     try o.appendSlice(a,
         \\
         \\
@@ -333,6 +339,8 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
     try tomlString(&o, a, v.ngrok_domain);
     try o.appendSlice(a,
         \\
+        \\# Where ngrok.exe is; empty: the tools folder next to DevSpace, or PATH.
+        \\path = ''
         \\
         \\[logging]
         \\# Show detailed lines (requests, tunnel output) in the console and window.
@@ -423,6 +431,13 @@ pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const 
 /// file first so manual edits are never lost; refuses if the file does not
 /// parse (the user is in the middle of editing it).
 pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key: []const u8, value: toml.Value, prob: *Problem) !void {
+    {
+        // Respect a read-only file (Windows rename would replace it anyway).
+        const w = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, path);
+        defer gpa.free(w);
+        const attrs = GetFileAttributesW(w.ptr);
+        if (attrs != 0xFFFFFFFF and attrs & 1 != 0) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
+    }
     const text = try std.fs.cwd().readFileAlloc(gpa, path, 1 << 20);
     defer gpa.free(text);
     var diag: toml.Diagnostic = .{};
@@ -435,6 +450,9 @@ pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const tmp = try std.fmt.allocPrint(arena.allocator(), "{s}.tmp", .{path});
+    // F1: write the new text next to the file, then swap it in; on any
+    // failure (disk full, read-only) the old file stays as it was.
+    errdefer std.fs.cwd().deleteFile(tmp) catch {};
     try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render() });
     try std.fs.cwd().rename(tmp, path);
 }
@@ -488,3 +506,25 @@ test "setValue keeps comments" {
     };
     try std.testing.expect(std.mem.startsWith(u8, text, "# mine\n"));
 }
+
+test "F1: a failed save keeps the old file" {
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "devspace.toml", .data = "[server]\nport = 1\n" });
+    const path = try tmp.dir.realpathAlloc(gpa, "devspace.toml");
+    defer gpa.free(path);
+    const w = try std.unicode.utf8ToUtf16LeAllocZ(gpa, path);
+    defer gpa.free(w);
+    _ = SetFileAttributesW(w.ptr, 1); // read-only
+    defer _ = SetFileAttributesW(w.ptr, 0x80);
+    var prob: Problem = .{};
+    try std.testing.expect(std.meta.isError(setValue(gpa, path, "server", "port", .{ .integer = 2 }, &prob)));
+    const text = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
+    defer gpa.free(text);
+    try std.testing.expectEqualStrings("[server]\nport = 1\n", text);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access("devspace.toml.tmp", .{}));
+}
+
+extern "kernel32" fn GetFileAttributesW([*:0]const u16) callconv(.winapi) u32;
+extern "kernel32" fn SetFileAttributesW([*:0]const u16, u32) callconv(.winapi) i32;

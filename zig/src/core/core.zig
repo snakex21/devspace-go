@@ -9,6 +9,8 @@ pub const workspaces = @import("workspaces.zig");
 pub const proc = @import("proc_windows.zig");
 pub const toml = @import("toml.zig");
 pub const regex = @import("regex.zig");
+pub const i18n = @import("i18n.zig");
+pub const tunnel_ngrok = @import("tunnel_ngrok.zig");
 
 test {
     _ = config;
@@ -21,6 +23,8 @@ test {
     _ = proc;
     _ = toml;
     _ = regex;
+    _ = i18n;
+    _ = tunnel_ngrok;
     _ = @import("paths.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");
