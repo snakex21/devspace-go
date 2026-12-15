@@ -10,6 +10,8 @@
                     "server.shutdown":  "servera izslēgšana...",
                     "tunnel.starting_pinggy":  "Palaiž pinggy tuneli (stabils URL)...",
                     "tunnel.starting_cloudflared":  "Palaiž cloudflared tuneli...",
+                    "tunnel.connected":  "Tunelis savienots.",
+                    "tunnel.waiting":  "Gaida, līdz adrese kļūs aktīva...",
                     "tunnel.active":  "TUNELIS AKTĪVS",
                     "tunnel.paste_chatgpt":  "Ielīmējiet to ChatGPT kā MCP servera URL:",
                     "tunnel.try_sse":  "Ja ChatGPT sūdzas, izmēģiniet /sse versiju.",

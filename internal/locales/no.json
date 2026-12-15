@@ -10,6 +10,8 @@
                     "server.shutdown":  "avslutter tjener...",
                     "tunnel.starting_pinggy":  "Starter pinggy-tunnel (stabil URL)...",
                     "tunnel.starting_cloudflared":  "Starter cloudflared-tunnel...",
+                    "tunnel.connected":  "Tunnelen er tilkoblet.",
+                    "tunnel.waiting":  "Venter på at adressen blir aktiv...",
                     "tunnel.active":  "TUNNEL AKTIV",
                     "tunnel.paste_chatgpt":  "Lim dette inn i ChatGPT som MCP-tjener-URL:",
                     "tunnel.try_sse":  "Hvis ChatGPT klager, prøv /sse-versjonen.",

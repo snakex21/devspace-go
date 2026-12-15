@@ -12,6 +12,8 @@
 
     "tunnel.starting_pinggy": "Uruchamiam tunel pinggy (stały URL)...",
     "tunnel.starting_cloudflared": "Uruchamiam tunel cloudflared...",
+    "tunnel.connected": "Tunel połączony.",
+    "tunnel.waiting": "Czekam, aż adres zacznie działać...",
     "tunnel.active": "TUNEL AKTYWNY",
     "tunnel.paste_chatgpt": "Wklej w ChatGPT jako adres serwera MCP:",
     "tunnel.try_sse": "Jeśli ChatGPT marudzi, użyj wersji /sse.",

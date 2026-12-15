@@ -10,6 +10,8 @@
                     "server.shutdown":  "서버 종료 중...",
                     "tunnel.starting_pinggy":  "pinggy 터널 시작 중 (안정적인 URL)...",
                     "tunnel.starting_cloudflared":  "cloudflared 터널 시작 중...",
+                    "tunnel.connected":  "터널이 연결되었습니다.",
+                    "tunnel.waiting":  "주소가 활성화되기를 기다리는 중...",
                     "tunnel.active":  "터널 활성화됨",
                     "tunnel.paste_chatgpt":  "이것을 MCP 서버 URL로 ChatGPT에 붙여넣으세요:",
                     "tunnel.try_sse":  "ChatGPT에서 오류가 발생하면 /sse 버전을 시도하세요.",

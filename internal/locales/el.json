@@ -10,6 +10,8 @@
                     "server.shutdown":  "τερματισμός διακομιστή...",
                     "tunnel.starting_pinggy":  "Εκκίνηση σήραγγας pinggy (σταθερό URL)...",
                     "tunnel.starting_cloudflared":  "Εκκίνηση σήραγγας cloudflared...",
+                    "tunnel.connected":  "Η σήραγγα συνδέθηκε.",
+                    "tunnel.waiting":  "Αναμονή για ενεργοποίηση της διεύθυνσης...",
                     "tunnel.active":  "ΣΗΡΑΓΓΑ ΕΝΕΡΓΗ",
                     "tunnel.paste_chatgpt":  "Επικολλήστε αυτό στο ChatGPT ως URL διακομιστή MCP:",
                     "tunnel.try_sse":  "Αν το ChatGPT παραπονιέται, δοκιμάστε την έκδοση /sse.",

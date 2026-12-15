@@ -10,6 +10,8 @@
                     "server.shutdown":  "inazima seva...",
                     "tunnel.starting_pinggy":  "Inaanzisha handaki ya pinggy (URL thabiti)...",
                     "tunnel.starting_cloudflared":  "Inaanzisha handaki ya cloudflared...",
+                    "tunnel.connected":  "Handaki limeunganishwa.",
+                    "tunnel.waiting":  "Inasubiri anwani iwe hai...",
                     "tunnel.active":  "HANDAKI IMEWASHWA",
                     "tunnel.paste_chatgpt":  "Bandika hii kwenye ChatGPT kama URL ya seva ya MCP:",
                     "tunnel.try_sse":  "Iwapo ChatGPT italalamika, jaribu toleo la /sse.",

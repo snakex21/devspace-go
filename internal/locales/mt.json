@@ -10,6 +10,8 @@
                     "server.shutdown":  "server qed jingħalaq...",
                     "tunnel.starting_pinggy":  "Qed jibda l-mina pinggy (URL stabbli)...",
                     "tunnel.starting_cloudflared":  "Qed jibda l-mina cloudflared...",
+                    "tunnel.connected":  "Il-mina hija konnessa.",
+                    "tunnel.waiting":  "Qed nistenna li l-indirizz isir attiv...",
                     "tunnel.active":  "MINA ATTIVA",
                     "tunnel.paste_chatgpt":  "Paste dan f\u0027ChatGPT bħala l-URL tas-server MCP:",
                     "tunnel.try_sse":  "Jekk ChatGPT jilmenta, ipprova l-verżjoni /sse.",

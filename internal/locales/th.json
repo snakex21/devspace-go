@@ -10,6 +10,8 @@
                     "server.shutdown":  "กำลังปิดเซิร์ฟเวอร์...",
                     "tunnel.starting_pinggy":  "กำลังเริ่มอุโมงค์ pinggy (URL เสถียร)...",
                     "tunnel.starting_cloudflared":  "กำลังเริ่มอุโมงค์ cloudflared...",
+                    "tunnel.connected":  "เชื่อมต่ออุโมงค์แล้ว",
+                    "tunnel.waiting":  "กำลังรอให้ที่อยู่ใช้งานได้...",
                     "tunnel.active":  "อุโมงค์ทำงานอยู่",
                     "tunnel.paste_chatgpt":  "วางสิ่งนี้ใน ChatGPT เป็น URL เซิร์ฟเวอร์ MCP:",
                     "tunnel.try_sse":  "หาก ChatGPT บ่น ให้ลองเวอร์ชัน /sse",

@@ -10,6 +10,8 @@
                     "server.shutdown":  "サーバーを停止中...",
                     "tunnel.starting_pinggy":  "pinggyトンネルを起動中（安定URL）...",
                     "tunnel.starting_cloudflared":  "cloudflaredトンネルを起動中...",
+                    "tunnel.connected":  "トンネルに接続しました。",
+                    "tunnel.waiting":  "アドレスが有効になるのを待っています...",
                     "tunnel.active":  "トンネル有効",
                     "tunnel.paste_chatgpt":  "これをMCPサーバーURLとしてChatGPTに貼り付けてください：",
                     "tunnel.try_sse":  "ChatGPTがエラーを出す場合は、/sse版をお試しください。",

@@ -10,6 +10,8 @@
                     "server.shutdown":  "zaustavljanje strežnika...",
                     "tunnel.starting_pinggy":  "Zagon tunela pinggy (stabilen URL)...",
                     "tunnel.starting_cloudflared":  "Zagon tunela cloudflared...",
+                    "tunnel.connected":  "Tunel je povezan.",
+                    "tunnel.waiting":  "Čakam, da naslov postane aktiven...",
                     "tunnel.active":  "TUNEL AKTIVEN",
                     "tunnel.paste_chatgpt":  "Prilepite to v ChatGPT kot URL strežnika MCP:",
                     "tunnel.try_sse":  "Če se ChatGPT pritožuje, poskusite različico /sse.",

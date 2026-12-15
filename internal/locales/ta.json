@@ -10,6 +10,8 @@
                     "server.shutdown":  "சேவையகம் நிறுத்தப்படுகிறது...",
                     "tunnel.starting_pinggy":  "பிங்கி சுரங்கப்பாதை தொடங்கப்படுகிறது (நிலையான URL)...",
                     "tunnel.starting_cloudflared":  "கிளவுட்ஃப்ளேர்ட் சுரங்கப்பாதை தொடங்கப்படுகிறது...",
+                    "tunnel.connected":  "சுரங்கம் இணைக்கப்பட்டது.",
+                    "tunnel.waiting":  "முகவரி செயலில் வர காத்திருக்கிறது...",
                     "tunnel.active":  "சுரங்கப்பாதை செயலில் உள்ளது",
                     "tunnel.paste_chatgpt":  "MCP சேவையக URL ஆக இதை ChatGPT-இல் ஒட்டவும்:",
                     "tunnel.try_sse":  "ChatGPT புகார் அளித்தால், /sse பதிப்பை முயற்சிக்கவும்.",

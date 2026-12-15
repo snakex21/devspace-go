@@ -10,6 +10,8 @@
                     "server.shutdown":  "freastalaí á dhúnadh...",
                     "tunnel.starting_pinggy":  "Tollán pinggy á thosú (URL cobhsaí)...",
                     "tunnel.starting_cloudflared":  "Tollán cloudflared á thosú...",
+                    "tunnel.connected":  "Tollán ceangailte.",
+                    "tunnel.waiting":  "Ag fanacht go mbeidh an seoladh gníomhach...",
                     "tunnel.active":  "TOLLÁN GNIOMHACH",
                     "tunnel.paste_chatgpt":  "Greamaigh é seo i ChatGPT mar URL an fhreastalaí MCP:",
                     "tunnel.try_sse":  "Má dhéanann ChatGPT gearán, bain triail as an leagan /sse.",

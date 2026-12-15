@@ -801,3 +801,49 @@ func TestAuthoritativeLookupLive(t *testing.T) {
 	}
 	t.Logf("api.trycloudflare.com -> %v", addresses)
 }
+
+// The live failure: cloudflared registered, but Cloudflare never published
+// the host name (the edge answered "Error 1016: Origin DNS error"). After
+// the wait such a tunnel is stopped and a new one is started.
+func TestTunnelWhoseAddressNeverResolvesIsReplaced(t *testing.T) {
+	original := tunnelReadyTimeout
+	tunnelReadyTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { tunnelReadyTimeout = original })
+	locales.Init("pl")
+	t.Cleanup(func() { locales.Init("en") })
+	s := &Server{console: quietConsole(t)}
+	var stopped atomic.Int32
+	calls := 0
+	newTunnel := func(url string, verify func(context.Context) error) *tunnelProcess {
+		done := make(chan struct{})
+		var once sync.Once
+		return &tunnelProcess{url: url, done: done, verify: verify, cancel: func() { once.Do(func() { stopped.Add(1); close(done) }) }}
+	}
+	cloudflared := func(context.Context, string) (*tunnelProcess, error) {
+		calls++
+		if calls == 1 {
+			return newTunnel("https://dead-name.trycloudflare.com", func(ctx context.Context) error {
+				<-ctx.Done()
+				return fmt.Errorf("%w (last check: %w)", ctx.Err(), &net.DNSError{Err: "no such host", Name: "dead-name.trycloudflare.com", IsNotFound: true})
+			}), nil
+		}
+		return newTunnel("https://live-name.trycloudflare.com", func(context.Context) error { return nil }), nil
+	}
+	var tunnel *tunnelProcess
+	var err error
+	text := captureStdout(t, func() {
+		tunnel, err = s.startTunnelWithProviders(context.Background(), "http://127.0.0.1:1", cloudflared, nil)
+	})
+	if err != nil || tunnel == nil || tunnel.url != "https://live-name.trycloudflare.com" {
+		t.Fatalf("tunnel=%v err=%v", tunnel, err)
+	}
+	if stopped.Load() != 1 {
+		t.Fatalf("dead tunnel stopped %d times", stopped.Load())
+	}
+	if strings.Contains(text, "dead-name") || !strings.Contains(text, "live-name.trycloudflare.com/mcp") {
+		t.Fatalf("screen:\n%s", text)
+	}
+	if strings.Count(text, "Czekam, aż adres zacznie działać...") != 2 || strings.Count(text, "Tunel połączony.") != 2 {
+		t.Fatalf("screen:\n%s", text)
+	}
+}

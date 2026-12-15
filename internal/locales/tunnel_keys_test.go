@@ -35,7 +35,7 @@ func TestTunnelStringsCompleteInEveryLanguage(t *testing.T) {
 			keys = append(keys, key)
 		}
 	}
-	for _, used := range []string{"tunnel.starting_cloudflared", "tunnel.starting_pinggy", "tunnel.active", "tunnel.paste_chatgpt", "tunnel.try_sse", "tunnel.cloudflared_timeout", "tunnel.exited"} {
+	for _, used := range []string{"tunnel.starting_cloudflared", "tunnel.starting_pinggy", "tunnel.active", "tunnel.paste_chatgpt", "tunnel.try_sse", "tunnel.cloudflared_timeout", "tunnel.exited", "tunnel.connected", "tunnel.waiting"} {
 		if english[used] == "" {
 			t.Fatalf("English lacks %s", used)
 		}

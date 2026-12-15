@@ -10,6 +10,8 @@
                     "server.shutdown":  "bediener word afgeskakel...",
                     "tunnel.starting_pinggy":  "Begin pinggy-tonnel (stabiele URL)...",
                     "tunnel.starting_cloudflared":  "Begin cloudflared-tonnel...",
+                    "tunnel.connected":  "Tonnel gekoppel.",
+                    "tunnel.waiting":  "Wag dat die adres aktief word...",
                     "tunnel.active":  "TONNEL AKTIEF",
                     "tunnel.paste_chatgpt":  "Plak dit in ChatGPT as die MCP-bediener-URL:",
                     "tunnel.try_sse":  "As ChatGPT kla, probeer die /sse-weergawe.",

@@ -10,6 +10,8 @@
                     "server.shutdown":  "در حال خاموش کردن سرور...",
                     "tunnel.starting_pinggy":  "در حال راه‌اندازی تونل pinggy (URL پایدار)...",
                     "tunnel.starting_cloudflared":  "در حال راه‌اندازی تونل cloudflared...",
+                    "tunnel.connected":  "تونل وصل شد.",
+                    "tunnel.waiting":  "در انتظار فعال شدن آدرس...",
                     "tunnel.active":  "تونل فعال",
                     "tunnel.paste_chatgpt":  "این را به عنوان URL سرور MCP در ChatGPT قرار دهید:",
                     "tunnel.try_sse":  "اگر ChatGPT خطا داد، نسخه /sse را امتحان کنید.",

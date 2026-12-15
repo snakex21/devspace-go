@@ -10,6 +10,8 @@
                     "server.shutdown":  "সার্ভার বন্ধ করা হচ্ছে...",
                     "tunnel.starting_pinggy":  "পিংগি টানেল শুরু হচ্ছে (স্থিতিশীল URL)...",
                     "tunnel.starting_cloudflared":  "ক্লাউডফ্লেয়ার্ড টানেল শুরু হচ্ছে...",
+                    "tunnel.connected":  "টানেল সংযুক্ত হয়েছে।",
+                    "tunnel.waiting":  "ঠিকানা সক্রিয় হওয়ার অপেক্ষায়...",
                     "tunnel.active":  "টানেল সক্রিয়",
                     "tunnel.paste_chatgpt":  "এটি ChatGPT-তে MCP সার্ভার URL হিসেবে পেস্ট করুন:",
                     "tunnel.try_sse":  "যদি ChatGPT অভিযোগ করে, /sse সংস্করণটি চেষ্টা করুন।",

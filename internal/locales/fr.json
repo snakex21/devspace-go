@@ -10,6 +10,8 @@
                     "server.shutdown":  "arrêt du serveur...",
                     "tunnel.starting_pinggy":  "Démarrage du tunnel pinggy (URL stable)...",
                     "tunnel.starting_cloudflared":  "Démarrage du tunnel cloudflared...",
+                    "tunnel.connected":  "Tunnel connecté.",
+                    "tunnel.waiting":  "En attente de l'activation de l'adresse...",
                     "tunnel.active":  "TUNNEL ACTIF",
                     "tunnel.paste_chatgpt":  "Collez ceci dans ChatGPT comme URL du serveur MCP :",
                     "tunnel.try_sse":  "Si ChatGPT se plaint, essayez la version /sse.",

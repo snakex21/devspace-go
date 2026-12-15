@@ -10,6 +10,8 @@
                     "server.shutdown":  "جارٍ إيقاف الخادم...",
                     "tunnel.starting_pinggy":  "بدء تشغيل نفق pinggy (عنوان URL مستقر)...",
                     "tunnel.starting_cloudflared":  "بدء تشغيل نفق cloudflared...",
+                    "tunnel.connected":  "تم توصيل النفق.",
+                    "tunnel.waiting":  "في انتظار تفعيل العنوان...",
                     "tunnel.active":  "النفق نشط",
                     "tunnel.paste_chatgpt":  "الصق هذا في ChatGPT كعنوان URL لخادم MCP:",
                     "tunnel.try_sse":  "إذا اشتكى ChatGPT، جرب إصدار /sse.",

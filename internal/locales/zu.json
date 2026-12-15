@@ -10,6 +10,8 @@
                     "server.shutdown":  "kuvalwa iseva...",
                     "tunnel.starting_pinggy":  "Kuqalwa umhubhe we-pinggy (i-URL ezinzile)...",
                     "tunnel.starting_cloudflared":  "Kuqalwa umhubhe we-cloudflared...",
+                    "tunnel.connected":  "Umhubhe uxhunyiwe.",
+                    "tunnel.waiting":  "Ilinde ukuthi ikheli lisebenze...",
                     "tunnel.active":  "UMHUBHE UVULIWE",
                     "tunnel.paste_chatgpt":  "Namathisela lokhu ku-ChatGPT njenge-URL ye-MCP seva:",
                     "tunnel.try_sse":  "Uma i-ChatGPT ikhononda, zama inguqulo ye-/sse.",

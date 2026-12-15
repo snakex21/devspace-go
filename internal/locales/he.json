@@ -10,6 +10,8 @@
                     "server.shutdown":  "מכבה שרת...",
                     "tunnel.starting_pinggy":  "מתחיל מנהרת pinggy (כתובת URL יציבה)...",
                     "tunnel.starting_cloudflared":  "מתחיל מנהרת cloudflared...",
+                    "tunnel.connected":  "המנהרה מחוברת.",
+                    "tunnel.waiting":  "ממתין שהכתובת תהפוך לפעילה...",
                     "tunnel.active":  "מנהרה פעילה",
                     "tunnel.paste_chatgpt":  "הדבק זאת ב-ChatGPT ככתובת URL של שרת MCP:",
                     "tunnel.try_sse":  "אם ChatGPT מתלונן, נסה את גרסת /sse.",

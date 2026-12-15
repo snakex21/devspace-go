@@ -10,6 +10,8 @@
                     "server.shutdown":  "kiszolgáló leállítása...",
                     "tunnel.starting_pinggy":  "Pinggy alagút indítása (stabil URL)...",
                     "tunnel.starting_cloudflared":  "Cloudflared alagút indítása...",
+                    "tunnel.connected":  "Alagút csatlakoztatva.",
+                    "tunnel.waiting":  "Várakozás a cím aktiválódására...",
                     "tunnel.active":  "ALAGÚT AKTÍV",
                     "tunnel.paste_chatgpt":  "Illeszd be ezt a ChatGPT-be MCP kiszolgáló URL-ként:",
                     "tunnel.try_sse":  "Ha a ChatGPT panaszkodik, próbáld a /sse verziót.",

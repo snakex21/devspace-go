@@ -10,6 +10,8 @@
                     "server.shutdown":  "завершення роботи сервера...",
                     "tunnel.starting_pinggy":  "Запуск тунелю pinggy (стабільний URL)...",
                     "tunnel.starting_cloudflared":  "Запуск тунелю cloudflared...",
+                    "tunnel.connected":  "Тунель підключено.",
+                    "tunnel.waiting":  "Чекаю, поки адреса стане активною...",
                     "tunnel.active":  "ТУНЕЛЬ АКТИВНИЙ",
                     "tunnel.paste_chatgpt":  "Вставте це в ChatGPT як URL MCP-сервера:",
                     "tunnel.try_sse":  "Якщо ChatGPT скаржиться, спробуйте версію /sse.",

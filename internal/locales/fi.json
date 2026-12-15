@@ -10,6 +10,8 @@
                     "server.shutdown":  "sammutetaan palvelinta...",
                     "tunnel.starting_pinggy":  "Käynnistetään pinggy-tunneli (vakaa URL)...",
                     "tunnel.starting_cloudflared":  "Käynnistetään cloudflared-tunneli...",
+                    "tunnel.connected":  "Tunneli yhdistetty.",
+                    "tunnel.waiting":  "Odotetaan, että osoite aktivoituu...",
                     "tunnel.active":  "TUNNELI AKTIIVINEN",
                     "tunnel.paste_chatgpt":  "Liitä tämä ChatGPT:hen MCP-palvelimen URL-osoitteena:",
                     "tunnel.try_sse":  "Jos ChatGPT valittaa, kokeile /sse-versiota.",

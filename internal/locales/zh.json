@@ -10,6 +10,8 @@
                     "server.shutdown":  "正在关闭服务器...",
                     "tunnel.starting_pinggy":  "正在启动 pinggy 隧道（稳定URL）...",
                     "tunnel.starting_cloudflared":  "正在启动 cloudflared 隧道...",
+                    "tunnel.connected":  "隧道已连接。",
+                    "tunnel.waiting":  "正在等待地址生效...",
                     "tunnel.active":  "隧道已激活",
                     "tunnel.paste_chatgpt":  "将此粘贴到 ChatGPT 中作为 MCP 服务器 URL：",
                     "tunnel.try_sse":  "如果 ChatGPT 报错，请尝试 /sse 版本。",

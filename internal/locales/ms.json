@@ -10,6 +10,8 @@
                     "server.shutdown":  "mematikan pelayan...",
                     "tunnel.starting_pinggy":  "Memulakan terowong pinggy (URL stabil)...",
                     "tunnel.starting_cloudflared":  "Memulakan terowong cloudflared...",
+                    "tunnel.connected":  "Terowong disambungkan.",
+                    "tunnel.waiting":  "Menunggu alamat menjadi aktif...",
                     "tunnel.active":  "TEROWONG AKTIF",
                     "tunnel.paste_chatgpt":  "Tampal ini dalam ChatGPT sebagai URL pelayan MCP:",
                     "tunnel.try_sse":  "Jika ChatGPT merungut, cuba versi /sse.",

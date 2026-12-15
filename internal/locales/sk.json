@@ -10,6 +10,8 @@
                     "server.shutdown":  "vypínanie servera...",
                     "tunnel.starting_pinggy":  "Spúšťa sa pinggy tunel (stabilná URL)...",
                     "tunnel.starting_cloudflared":  "Spúšťa sa cloudflared tunel...",
+                    "tunnel.connected":  "Tunel pripojený.",
+                    "tunnel.waiting":  "Čakám, kým adresa začne fungovať...",
                     "tunnel.active":  "TUNEL AKTÍVNY",
                     "tunnel.paste_chatgpt":  "Vložte toto do ChatGPT ako URL MCP servera:",
                     "tunnel.try_sse":  "Ak sa ChatGPT sťažuje, skúste /sse verziu.",

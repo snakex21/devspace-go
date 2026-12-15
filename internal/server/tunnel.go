@@ -123,7 +123,17 @@ func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cl
 				return nil, ctx.Err()
 			}
 			tunnel.provider = provider.name
-			s.announceTunnel(ctx, tunnel)
+			if err := s.announceTunnel(ctx, tunnel); err != nil {
+				// The address never appeared in DNS: this tunnel cannot be
+				// reached by anyone, so try a new one.
+				tunnel.stop()
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				lastErr = err
+				s.console.logf("%s: %v", provider.name, err)
+				continue
+			}
 			return tunnel, nil
 		}
 		if err == nil {
@@ -150,13 +160,23 @@ func (s *Server) startTunnelWithProviders(ctx context.Context, origin string, cl
 	return nil, lastErr
 }
 
-// announceTunnel waits until the public URL really works (its host name
-// is in DNS and an MCP initialize through it reaches this server) and then
-// prints the box, so the address is not pasted into ChatGPT before it can
-// be resolved. If that takes longer than tunnelReadyTimeout the box is
-// printed anyway. The wait never stops the tunnel.
-func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) {
+// errAddressNeverActive reports a tunnel whose public host name the DNS
+// still does not know after tunnelReadyTimeout. Cloudflare's edge then
+// answers "Error 1016: Origin DNS error", so the tunnel is useless even
+// though cloudflared registered a connection.
+var errAddressNeverActive = errors.New("the public address never appeared in DNS")
+
+// announceTunnel prints "connected" and "waiting for the address", waits
+// until the public URL really works (its host name is in DNS and an MCP
+// initialize through it reaches this server) and then prints the box, so
+// the address is not pasted into ChatGPT before it can be resolved. If the
+// check still fails after tunnelReadyTimeout for another reason (for example
+// a firewall on this computer), the box is printed anyway and the tunnel
+// stays up. Only a host name that DNS still does not know is an error.
+func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) error {
 	if tunnel.verify != nil && tunnel.done != nil {
+		fmt.Println(locales.T("tunnel.connected"))
+		fmt.Println(locales.T("tunnel.waiting"))
 		checkCtx, cancel := context.WithTimeout(ctx, tunnelReadyTimeout)
 		result := make(chan error, 1)
 		go func() { result <- tunnel.verify(checkCtx) }()
@@ -167,21 +187,27 @@ func (s *Server) announceTunnel(ctx context.Context, tunnel *tunnelProcess) {
 			cancel()
 			<-result
 			s.console.logf("tunnel exited before the check through %s/mcp passed", tunnel.url)
-			return
+			return nil
 		}
 		cancel()
 		if ctx.Err() != nil {
-			return
+			return nil
 		}
-		if err != nil {
-			s.console.logf("check through %s/mcp did not pass in %s (the tunnel stays up): %v", tunnel.url, tunnelReadyTimeout, err)
-		} else {
+		var dnsErr *net.DNSError
+		switch {
+		case err == nil:
 			tunnel.verified = true
 			s.console.logf("check passed: the MCP server answers through %s/mcp", tunnel.url)
+		case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
+			s.console.logf("%s is still unknown to DNS after %s: %v", tunnel.url, tunnelReadyTimeout, err)
+			return fmt.Errorf("%w: %s", errAddressNeverActive, tunnel.url)
+		default:
+			s.console.logf("check through %s/mcp did not pass in %s (the tunnel stays up): %v", tunnel.url, tunnelReadyTimeout, err)
 		}
 	}
 	s.tunnelWarned.Store(false)
 	printTunnelURL(tunnel.url)
+	return nil
 }
 
 // backoffPolicy spaces out tunnel restarts: exponential growth from base up
@@ -274,7 +300,8 @@ func (s *Server) startCloudflared(ctx context.Context, origin string) (*tunnelPr
 		return nil, nil
 	}
 	console := s.console
-	console.logf("%s %s", locales.T("tunnel.starting_cloudflared"), executable)
+	fmt.Println(locales.T("tunnel.starting_cloudflared"))
+	console.logf("cloudflared: %s", executable)
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			return exec.CommandContext(ctx, executable, "tunnel", "--no-autoupdate", "--url", origin)
@@ -299,7 +326,7 @@ func (s *Server) startPinggy(ctx context.Context, origin string) (*tunnelProcess
 	// Forward to the actual bound address, including an ephemeral port or IPv6.
 	target := "0:" + net.JoinHostPort(originURL.Hostname(), originURL.Port())
 	console := s.console
-	console.logf("%s", locales.T("tunnel.starting_pinggy"))
+	fmt.Println(locales.T("tunnel.starting_pinggy"))
 	return startTunnelProcess(ctx, tunnelSpec{
 		command: func(ctx context.Context) *exec.Cmd {
 			// -T: no terminal, so pinggy prints plain URL lines instead of a
@@ -510,7 +537,7 @@ func waitForTunnelHealthWithClient(ctx context.Context, publicURL string, client
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return fmt.Errorf("%w (last check: %v)", ctx.Err(), lastErr)
+			return fmt.Errorf("%w (last check: %w)", ctx.Err(), lastErr)
 		case <-timer.C:
 		}
 		if delay *= 2; delay > tunnelProbeMaxInterval {

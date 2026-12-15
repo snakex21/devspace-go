@@ -10,6 +10,8 @@
                     "server.shutdown":  "đang tắt máy chủ...",
                     "tunnel.starting_pinggy":  "Đang khởi động đường hầm pinggy (URL ổn định)...",
                     "tunnel.starting_cloudflared":  "Đang khởi động đường hầm cloudflared...",
+                    "tunnel.connected":  "Đường hầm đã kết nối.",
+                    "tunnel.waiting":  "Đang chờ địa chỉ hoạt động...",
                     "tunnel.active":  "ĐƯỜNG HẦM ĐANG HOẠT ĐỘNG",
                     "tunnel.paste_chatgpt":  "Dán cái này vào ChatGPT làm URL máy chủ MCP:",
                     "tunnel.try_sse":  "Nếu ChatGPT báo lỗi, hãy thử phiên bản /sse.",

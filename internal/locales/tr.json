@@ -10,6 +10,8 @@
                     "server.shutdown":  "sunucu kapatılıyor...",
                     "tunnel.starting_pinggy":  "Pinggy tüneli başlatılıyor (kararlı URL)...",
                     "tunnel.starting_cloudflared":  "Cloudflared tüneli başlatılıyor...",
+                    "tunnel.connected":  "Tünel bağlandı.",
+                    "tunnel.waiting":  "Adresin etkinleşmesi bekleniyor...",
                     "tunnel.active":  "TÜNEL AKTİF",
                     "tunnel.paste_chatgpt":  "Bunu MCP sunucu URL\u0027si olarak ChatGPT\u0027ye yapıştırın:",
                     "tunnel.try_sse":  "ChatGPT hata verirse, /sse sürümünü deneyin.",
