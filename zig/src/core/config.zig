@@ -1,0 +1,486 @@
+//! devspace.toml: loading, validation (with line numbers), the commented
+//! first-run file, one-time import of the Go version's config.json, and
+//! comment-preserving edits for the GUI.
+//!
+//! Every option lives here; command-line flags only override for one run.
+
+const std = @import("std");
+const toml = @import("toml.zig");
+const access = @import("access.zig");
+
+pub const file_name = "devspace.toml";
+pub const default_port: u16 = 7676;
+pub const secret_len = 32;
+
+pub const TunnelProvider = enum { auto, ngrok, cloudflare, quick, pinggy, off };
+
+pub const Config = struct {
+    arena: std.heap.ArenaAllocator,
+    /// Full path of devspace.toml.
+    path: []const u8,
+    /// Folder relative paths are resolved against (the exe folder).
+    base_dir: []const u8,
+
+    host: []const u8 = "127.0.0.1",
+    port: u16 = default_port,
+    secret_path: []const u8 = "",
+    shell: []const u8 = "auto",
+    roots: []const []const u8 = &.{},
+    state_dir: []const u8 = "",
+    agent_dir: []const u8 = "",
+
+    access_mode: access.Mode = .full,
+    access_remote: bool = true,
+    read_write: []const []const u8 = &.{},
+    read_only: []const []const u8 = &.{},
+    deny: []const []const u8 = &.{},
+    audit: bool = true,
+
+    tunnel: TunnelProvider = .auto,
+    ngrok_domain: []const u8 = "",
+
+    verbose: bool = false,
+
+    pub fn deinit(c: *Config) void {
+        c.arena.deinit();
+    }
+
+    /// Access settings for access.Policy (slices live in the config arena).
+    pub fn accessSettings(c: *Config) !access.Settings {
+        const a = c.arena.allocator();
+        var extra: std.ArrayList(access.ExtraRoot) = .empty;
+        for (c.read_write) |p| try extra.append(a, .{ .path = p, .writable = true });
+        for (c.read_only) |p| try extra.append(a, .{ .path = p, .writable = false });
+        const own = try a.dupe([]const u8, &.{
+            c.path,
+            c.state_dir,
+            try std.fs.path.join(a, &.{ c.base_dir, ".devspace" }),
+            try std.fs.path.join(a, &.{ c.base_dir, ".webcoder" }),
+            try std.fs.path.join(a, &.{ c.base_dir, ".webcoder-state" }),
+        });
+        return .{
+            .mode = c.access_mode,
+            .extra_roots = extra.items,
+            .remote = c.access_remote,
+            .deny = c.deny,
+            .audit = c.audit,
+            .own_paths = own,
+            .state_dir = c.state_dir,
+        };
+    }
+};
+
+pub const Problem = struct {
+    /// 1-based line, 0 if unknown.
+    line: usize = 0,
+    message: []const u8 = "",
+    buf: [256]u8 = undefined,
+
+    fn set(p: *Problem, line: usize, comptime fmt: []const u8, args: anytype) error{InvalidConfig} {
+        p.line = line;
+        p.message = std.fmt.bufPrint(&p.buf, fmt, args) catch "invalid value";
+        return error.InvalidConfig;
+    }
+
+    /// "devspace.toml line 7: ..." for the console and the GUI.
+    pub fn format(p: *const Problem, a: std.mem.Allocator) ![]const u8 {
+        if (p.line == 0) return std.fmt.allocPrint(a, "{s}: {s}", .{ file_name, p.message });
+        return std.fmt.allocPrint(a, "{s} line {d}: {s}", .{ file_name, p.line, p.message });
+    }
+};
+
+fn lineOf(doc: *const toml.Document, table: []const u8, key: []const u8) usize {
+    const e = doc.findEntry(table, key) orelse return 0;
+    return std.mem.count(u8, doc.text[0..e.line_start], "\n") + 1;
+}
+
+fn resolvePath(a: std.mem.Allocator, base: []const u8, p: []const u8) ![]const u8 {
+    if (p.len == 0) return p;
+    if (std.fs.path.isAbsolute(p)) return a.dupe(u8, p);
+    return std.fs.path.join(a, &.{ base, p });
+}
+
+fn strings(a: std.mem.Allocator, doc: *const toml.Document, table: []const u8, key: []const u8, base: ?[]const u8, prob: *Problem) ![]const []const u8 {
+    const v = doc.get(table, key) orelse return &.{};
+    if (v != .array) return prob.set(lineOf(doc, table, key), "{s} must be a list of strings, like [\"C:\\\\Projects\"]", .{key});
+    var out: std.ArrayList([]const u8) = .empty;
+    for (v.array) |item| {
+        if (item != .string) return prob.set(lineOf(doc, table, key), "{s} must contain only strings", .{key});
+        const s = std.mem.trim(u8, item.string, " \t");
+        if (s.len == 0) continue;
+        try out.append(a, if (base) |b| try resolvePath(a, b, s) else try a.dupe(u8, s));
+    }
+    return out.items;
+}
+
+fn str(doc: *const toml.Document, table: []const u8, key: []const u8, prob: *Problem) error{InvalidConfig}!?[]const u8 {
+    const v = doc.get(table, key) orelse return null;
+    if (v != .string) return prob.set(lineOf(doc, table, key), "{s} must be text in quotes", .{key});
+    return v.string;
+}
+
+fn boolean(doc: *const toml.Document, table: []const u8, key: []const u8, prob: *Problem) error{InvalidConfig}!?bool {
+    const v = doc.get(table, key) orelse return null;
+    if (v != .boolean) return prob.set(lineOf(doc, table, key), "{s} must be true or false", .{key});
+    return v.boolean;
+}
+
+/// Parses and validates config text. On error.InvalidConfig `prob` says why
+/// and where.
+pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_dir: []const u8, prob: *Problem) !Config {
+    var c: Config = .{ .arena = .init(gpa), .path = "", .base_dir = "" };
+    errdefer c.arena.deinit();
+    const a = c.arena.allocator();
+    c.path = try a.dupe(u8, path);
+    c.base_dir = try a.dupe(u8, base_dir);
+
+    var diag: toml.Diagnostic = .{};
+    var doc = toml.Document.parseDiag(gpa, text, &diag) catch |e| switch (e) {
+        error.InvalidToml => return prob.set(diag.line, "{s}", .{diag.message}),
+        else => return e,
+    };
+    defer doc.deinit();
+
+    if (try str(&doc, "server", "host", prob)) |h| c.host = try a.dupe(u8, std.mem.trim(u8, h, " "));
+    if (doc.get("server", "port")) |v| {
+        if (v != .integer or v.integer < 1 or v.integer > 65535)
+            return prob.set(lineOf(&doc, "server", "port"), "port must be a number from 1 to 65535", .{});
+        c.port = @intCast(v.integer);
+    }
+    if (try str(&doc, "server", "secret_path", prob)) |s| {
+        const t = std.mem.trim(u8, s, " /");
+        for (t) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != '-' and ch != '_')
+            return prob.set(lineOf(&doc, "server", "secret_path"), "secret_path may contain only letters, digits, - and _", .{});
+        if (t.len > 0 and t.len < 16)
+            return prob.set(lineOf(&doc, "server", "secret_path"), "secret_path is too short to be secret (at least 16 characters, or '' to turn it off)", .{});
+        c.secret_path = try a.dupe(u8, t);
+    }
+    if (try str(&doc, "server", "shell", prob)) |s| {
+        const ok = for ([_][]const u8{ "auto", "powershell", "pwsh", "cmd", "bash", "sh" }) |k| {
+            if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, s, " "), k)) break true;
+        } else false;
+        if (!ok) return prob.set(lineOf(&doc, "server", "shell"), "shell must be auto, powershell, pwsh, cmd, bash or sh", .{});
+        c.shell = try a.dupe(u8, std.mem.trim(u8, s, " "));
+    }
+    c.state_dir = try resolvePath(a, base_dir, (try str(&doc, "server", "state_dir", prob)) orelse ".devspace-state");
+    if (c.state_dir.len == 0) c.state_dir = try std.fs.path.join(a, &.{ base_dir, ".devspace-state" });
+    c.agent_dir = try resolvePath(a, base_dir, (try str(&doc, "server", "agent_dir", prob)) orelse ".codex");
+
+    c.roots = try strings(a, &doc, "workspaces", "roots", base_dir, prob);
+
+    if (try str(&doc, "access", "mode", prob)) |m| {
+        c.access_mode = std.meta.stringToEnum(access.Mode, std.mem.trim(u8, m, " ")) orelse
+            return prob.set(lineOf(&doc, "access", "mode"), "mode must be \"full\", \"roots\" or \"off\"", .{});
+    }
+    if (try boolean(&doc, "access", "remote", prob)) |b| c.access_remote = b;
+    c.read_write = try strings(a, &doc, "access", "read_write", null, prob);
+    c.read_only = try strings(a, &doc, "access", "read_only", null, prob);
+    c.deny = try strings(a, &doc, "access", "deny", null, prob);
+    if (try boolean(&doc, "access", "audit", prob)) |b| c.audit = b;
+
+    if (try str(&doc, "tunnel", "provider", prob)) |p| {
+        c.tunnel = std.meta.stringToEnum(TunnelProvider, std.mem.trim(u8, p, " ")) orelse
+            return prob.set(lineOf(&doc, "tunnel", "provider"), "provider must be auto, ngrok, cloudflare, quick, pinggy or off", .{});
+    }
+    if (try str(&doc, "tunnel.ngrok", "domain", prob)) |d| {
+        var dom = std.mem.trim(u8, d, " /");
+        if (std.mem.startsWith(u8, dom, "https://")) dom = dom["https://".len..];
+        c.ngrok_domain = try a.dupe(u8, dom);
+    }
+    if (try boolean(&doc, "logging", "verbose", prob)) |b| c.verbose = b;
+    return c;
+}
+
+/// Reads and parses the file.
+pub fn load(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8, prob: *Problem) !Config {
+    const text = std.fs.cwd().readFileAlloc(gpa, path, 1 << 20) catch |e| {
+        prob.line = 0;
+        prob.message = std.fmt.bufPrint(&prob.buf, "cannot read the file: {s}", .{@errorName(e)}) catch "cannot read the file";
+        return error.InvalidConfig;
+    };
+    defer gpa.free(text);
+    return parse(gpa, text, path, base_dir, prob);
+}
+
+// ------------------------------------------------------------- first run
+
+pub fn newSecret() [secret_len]u8 {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+    var raw: [secret_len]u8 = undefined;
+    std.crypto.random.bytes(&raw);
+    var out: [secret_len]u8 = undefined;
+    for (raw, 0..) |b, i| out[i] = alphabet[b & 31];
+    return out;
+}
+
+pub const Initial = struct {
+    host: []const u8 = "127.0.0.1",
+    port: u16 = default_port,
+    shell: []const u8 = "auto",
+    roots: []const []const u8 = &.{},
+    mode: []const u8 = "full",
+    remote: bool = true,
+    read_write: []const []const u8 = &.{},
+    read_only: []const []const u8 = &.{},
+    deny: []const []const u8 = &.{},
+    tunnel: []const u8 = "auto",
+    ngrok_domain: []const u8 = "",
+    /// Where the values came from (a comment at the top), or "".
+    imported_from: []const u8 = "",
+};
+
+/// TOML string: literal '...' when possible (Windows paths stay readable).
+fn tomlString(out: *std.ArrayList(u8), a: std.mem.Allocator, s: []const u8) !void {
+    if (std.mem.indexOfAny(u8, s, "'\n\r") == null) return out.print(a, "'{s}'", .{s});
+    try out.append(a, '"');
+    for (s) |ch| switch (ch) {
+        '"' => try out.appendSlice(a, "\\\""),
+        '\\' => try out.appendSlice(a, "\\\\"),
+        '\n' => try out.appendSlice(a, "\\n"),
+        '\r' => try out.appendSlice(a, "\\r"),
+        else => try out.append(a, ch),
+    };
+    try out.append(a, '"');
+}
+
+fn tomlList(out: *std.ArrayList(u8), a: std.mem.Allocator, items: []const []const u8) !void {
+    try out.append(a, '[');
+    for (items, 0..) |s, i| {
+        if (i > 0) try out.appendSlice(a, ", ");
+        try tomlString(out, a, s);
+    }
+    try out.append(a, ']');
+}
+
+/// The commented file written on first run.
+pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u8 {
+    var o: std.ArrayList(u8) = .empty;
+    try o.appendSlice(a,
+        \\# DevSpace settings. You can edit them here or in the DevSpace window;
+        \\# both stay in sync, and changes here are picked up while DevSpace runs.
+        \\# Lines starting with # are comments.
+        \\
+    );
+    if (v.imported_from.len > 0) try o.print(a, "# First values imported from {s}.\n", .{v.imported_from});
+    try o.appendSlice(a, "\n[server]\n# Address and port of the local MCP server.\nhost = ");
+    try tomlString(&o, a, v.host);
+    try o.print(a, "\nport = {d}\n", .{v.port});
+    try o.appendSlice(a,
+        \\# Secret part of the address. Clients that come through the tunnel must
+        \\# use https://<public address>/mcp/<secret_path>; everything else gets
+        \\# "404". It keeps strangers out, not the AI. '' turns it off.
+        \\secret_path = '
+    );
+    try o.appendSlice(a, secret);
+    try o.appendSlice(a, "'\n# Shell for the bash tool: auto (PowerShell), powershell, pwsh, cmd, bash.\nshell = ");
+    try tomlString(&o, a, v.shell);
+    try o.appendSlice(a,
+        \\
+        \\
+        \\[workspaces]
+        \\# Folders the AI may open as projects; the first one is the default.
+        \\# Empty: the folder DevSpace was started from.
+        \\roots =
+    );
+    try tomlList(&o, a, v.roots);
+    try o.appendSlice(a,
+        \\
+        \\
+        \\[access]
+        \\# What the AI may reach outside the open project:
+        \\#   "full"  - any folder on this computer's drives, read-write (default)
+        \\#   "roots" - only the folders in read_write and read_only
+        \\#   "off"   - only the open project
+        \\# Credential stores (SSH keys, browser passwords, ...) and DevSpace's
+        \\# own settings are always blocked.
+        \\mode =
+    );
+    try tomlString(&o, a, v.mode);
+    try o.print(a, "\n# Give the same access to clients that come through the tunnel.\nremote = {}\n", .{v.remote});
+    try o.appendSlice(a, "# Folders for mode = \"roots\".\nread_write = ");
+    try tomlList(&o, a, v.read_write);
+    try o.appendSlice(a, "\nread_only = ");
+    try tomlList(&o, a, v.read_only);
+    try o.appendSlice(a, "\n# More folders to block.\ndeny = ");
+    try tomlList(&o, a, v.deny);
+    try o.appendSlice(a,
+        \\
+        \\# Record every access outside the project in .devspace-state\outside-access.log.
+        \\audit = true
+        \\
+        \\[tunnel]
+        \\# The public address ChatGPT connects to.
+        \\#   auto: your permanent Cloudflare address if set up, then ngrok (when
+        \\#         ngrok.exe and a domain are present), then a quick Cloudflare
+        \\#         tunnel, then pinggy
+        \\#   or one of: ngrok, cloudflare, quick, pinggy, off (local only)
+        \\provider =
+    );
+    try tomlString(&o, a, v.tunnel);
+    try o.appendSlice(a,
+        \\
+        \\
+        \\[tunnel.ngrok]
+        \\# Your free static ngrok domain, e.g. "name.ngrok-free.app" (set it once;
+        \\# the DevSpace window has a field for it). The authtoken stays in ngrok's
+        \\# own settings ("ngrok config add-authtoken ...").
+        \\domain =
+    );
+    try tomlString(&o, a, v.ngrok_domain);
+    try o.appendSlice(a,
+        \\
+        \\
+        \\[logging]
+        \\# Show detailed lines (requests, tunnel output) in the console and window.
+        \\verbose = false
+        \\
+    );
+    return o.items;
+}
+
+/// Values from the Go version's .devspace\config.json (or .webcoder), if any.
+pub fn importLegacy(a: std.mem.Allocator, base_dir: []const u8) ?Initial {
+    for ([_][]const u8{ ".devspace", ".webcoder" }) |dir| {
+        const p = std.fs.path.join(a, &.{ base_dir, dir, "config.json" }) catch return null;
+        const data = std.fs.cwd().readFileAlloc(a, p, 1 << 20) catch continue;
+        const v = std.json.parseFromSliceLeaky(std.json.Value, a, data, .{}) catch continue;
+        if (v != .object) continue;
+        var init: Initial = .{ .imported_from = std.fmt.allocPrint(a, "{s}\\config.json", .{dir}) catch "" };
+        const o = v.object;
+        if (o.get("host")) |h| if (h == .string and h.string.len > 0) {
+            init.host = h.string;
+        };
+        if (o.get("port")) |x| if (x == .integer and x.integer > 0 and x.integer < 65536) {
+            init.port = @intCast(x.integer);
+        };
+        if (o.get("shell")) |x| if (x == .string and x.string.len > 0) {
+            init.shell = x.string;
+        };
+        init.roots = jsonStrings(a, o.get("allowedRoots"));
+        if (o.get("tunnel")) |x| if (x == .string and x.string.len > 0) {
+            init.tunnel = if (std.mem.eql(u8, x.string, "named")) "cloudflare" else x.string;
+        };
+        if (o.get("ngrok")) |n| if (n == .object) if (n.object.get("domain")) |d| if (d == .string) {
+            init.ngrok_domain = d.string;
+        };
+        if (o.get("outsideAccess")) |oa| if (oa == .object) {
+            if (oa.object.get("mode")) |m| if (m == .string and m.string.len > 0) {
+                init.mode = m.string;
+            };
+            if (oa.object.get("remote")) |r| if (r == .bool) {
+                init.remote = r.bool;
+            };
+            init.deny = jsonStrings(a, oa.object.get("deny"));
+            if (oa.object.get("roots")) |rs| if (rs == .array) {
+                var rw: std.ArrayList([]const u8) = .empty;
+                var ro: std.ArrayList([]const u8) = .empty;
+                for (rs.array.items) |r| if (r == .object) {
+                    const path = r.object.get("path") orelse continue;
+                    if (path != .string) continue;
+                    const acc = r.object.get("access");
+                    const read_only = acc != null and acc.? == .string and std.mem.eql(u8, acc.?.string, "read");
+                    (if (read_only) &ro else &rw).append(a, path.string) catch {};
+                };
+                init.read_write = rw.items;
+                init.read_only = ro.items;
+            };
+        };
+        return init;
+    }
+    return null;
+}
+
+fn jsonStrings(a: std.mem.Allocator, v: ?std.json.Value) []const []const u8 {
+    const arr = v orelse return &.{};
+    if (arr != .array) return &.{};
+    var out: std.ArrayList([]const u8) = .empty;
+    for (arr.array.items) |x| if (x == .string) out.append(a, x.string) catch {};
+    return out.items;
+}
+
+/// Creates devspace.toml if it does not exist. Returns true if created.
+pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8) !bool {
+    if (std.fs.cwd().access(path, .{})) |_| return false else |_| {}
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const init = importLegacy(a, base_dir) orelse Initial{};
+    const secret = newSecret();
+    const text = try template(a, init, &secret);
+    const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{path});
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text });
+    try std.fs.cwd().rename(tmp, path);
+    return true;
+}
+
+// --------------------------------------------------------------- editing
+
+/// Changes one value in the file, keeping comments and layout. Re-reads the
+/// file first so manual edits are never lost; refuses if the file does not
+/// parse (the user is in the middle of editing it).
+pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key: []const u8, value: toml.Value, prob: *Problem) !void {
+    const text = try std.fs.cwd().readFileAlloc(gpa, path, 1 << 20);
+    defer gpa.free(text);
+    var diag: toml.Diagnostic = .{};
+    var doc = toml.Document.parseDiag(gpa, text, &diag) catch |e| switch (e) {
+        error.InvalidToml => return prob.set(diag.line, "{s} (fix the file first)", .{diag.message}),
+        else => return e,
+    };
+    defer doc.deinit();
+    try doc.set(table, key, value, null);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const tmp = try std.fmt.allocPrint(arena.allocator(), "{s}.tmp", .{path});
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render() });
+    try std.fs.cwd().rename(tmp, path);
+}
+
+test "template parses back to the defaults" {
+    const gpa = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const secret = newSecret();
+    const text = try template(arena.allocator(), .{ .roots = &.{"C:\\Projects"}, .ngrok_domain = "x.ngrok-free.app" }, &secret);
+    var prob: Problem = .{};
+    var c = parse(gpa, text, "C:\\x\\devspace.toml", "C:\\x", &prob) catch |e| {
+        std.debug.print("{s}\n", .{try prob.format(arena.allocator())});
+        return e;
+    };
+    defer c.deinit();
+    try std.testing.expectEqual(@as(u16, 7676), c.port);
+    try std.testing.expectEqualStrings(&secret, c.secret_path);
+    try std.testing.expectEqual(access.Mode.full, c.access_mode);
+    try std.testing.expectEqualStrings("C:\\Projects", c.roots[0]);
+    try std.testing.expectEqualStrings("x.ngrok-free.app", c.ngrok_domain);
+    try std.testing.expectEqualStrings("C:\\x\\.devspace-state", c.state_dir);
+    try std.testing.expectEqual(TunnelProvider.auto, c.tunnel);
+}
+
+test "problems carry line numbers" {
+    const gpa = std.testing.allocator;
+    var prob: Problem = .{};
+    try std.testing.expectError(error.InvalidConfig, parse(gpa, "[server]\nhost = \"a\"\nport = 99999\n", "p", "C:\\x", &prob));
+    try std.testing.expectEqual(@as(usize, 3), prob.line);
+    try std.testing.expectError(error.InvalidConfig, parse(gpa, "[access]\n\nmode = \"everything\"\n", "p", "C:\\x", &prob));
+    try std.testing.expectEqual(@as(usize, 3), prob.line);
+    try std.testing.expectError(error.InvalidConfig, parse(gpa, "[server]\nport = \n", "p", "C:\\x", &prob));
+    try std.testing.expectEqual(@as(usize, 2), prob.line);
+}
+
+test "setValue keeps comments" {
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "devspace.toml", .data = "# mine\n[tunnel.ngrok]\n# my domain\ndomain = ''\n" });
+    const path = try tmp.dir.realpathAlloc(gpa, "devspace.toml");
+    defer gpa.free(path);
+    var prob: Problem = .{};
+    try setValue(gpa, path, "tunnel.ngrok", "domain", .{ .string = "a.ngrok-free.app" }, &prob);
+    const text = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
+    defer gpa.free(text);
+    std.testing.expect(std.mem.indexOf(u8, text, "# my domain\ndomain = 'a.ngrok-free.app'") != null) catch |e| {
+        std.debug.print("[{s}]\n", .{text});
+        return e;
+    };
+    try std.testing.expect(std.mem.startsWith(u8, text, "# mine\n"));
+}

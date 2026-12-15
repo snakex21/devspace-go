@@ -36,7 +36,7 @@ pub const Settings = struct {
 };
 
 const DenyRule = struct { path: []const u8, reason: []const u8, system: bool = false };
-const Root = struct { configured: []const u8, canonical: []const u8, writable: bool };
+pub const Root = struct { configured: []const u8, canonical: []const u8, writable: bool };
 
 pub const Policy = struct {
     arena: std.heap.ArenaAllocator,

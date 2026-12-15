@@ -4,15 +4,49 @@
 //! No SSE stream is needed: the server never sends server-initiated messages.
 
 const std = @import("std");
-const tools = @import("tools.zig");
+const access = @import("access.zig");
+const workspaces = @import("workspaces.zig");
+const common = @import("tool_common.zig");
+const validate = @import("validate.zig");
+const log = @import("log.zig");
+const fs_tools = @import("tools_fs.zig");
+const search_tools = @import("tools_search.zig");
+const shell_tools = @import("tools_shell.zig");
 
 pub const server_name = "devspace-go"; // kept for parity until the switch (M4)
 pub const server_version = "2.4.0-zig";
 pub const latest_protocol = "2025-11-25";
 pub const supported_protocols = [_][]const u8{ "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 
-pub const instructions =
+const base_instructions =
     "Use Dev Space Go as a local coding workspace. Call open_workspace once per project folder or worktree to obtain a workspaceId; if local absolute paths are blocked by the client, call open_default_workspace instead. Reuse that same workspaceId for all later file, search, edit, write, mkdir, move, and shell tools in that folder. If the workspaceId becomes stale after reconnecting, pass workspaceId 'default' or 'latest' to use the most recent/default workspace. Follow instructions returned by open_workspace. Before working under a path listed in availableAgentsFiles, use read to inspect that instruction file and follow it. Prefer read, grep, glob, and ls for file inspection. Prefer edit for targeted modifications, write only for new files or complete rewrites, mkdir for directory creation, move for moves/renames, and bash for tests, builds, git inspection, package scripts, and commands that are better executed by the shell. Do not create, move, rename, or modify files with bash. On Windows, bash uses PowerShell.exe; on Unix, bash.";
+
+/// Addition to the Go text (intended difference): background jobs.
+const jobs_instructions = " Run long-running processes such as dev servers or watchers with bash background: true and manage them with bash_jobs.";
+
+const full_access_instructions = " Full disk access is enabled: besides the open workspace, file tools (read, ls, grep, glob, write, edit, mkdir, move) and the shell workingDirectory accept absolute paths anywhere on this machine's local drives, read-write, and open_workspace accepts any local folder. Relative paths still resolve against the workspace; paths outside it are shown absolute. Use plain drive paths (C:\\... or /...); UNC and device paths are refused, and a few credential stores (SSH private keys, Windows Credential Manager, browser password databases, GitHub CLI tokens) and Dev Space Go's own configuration stay blocked.";
+
+pub fn instructionsFor(a: std.mem.Allocator, policy: *const access.Policy, origin: access.Origin) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, base_instructions);
+    if (policy.fullAccess(origin)) {
+        try out.appendSlice(a, full_access_instructions);
+    } else {
+        const roots = policy.rootsFor(origin);
+        if (roots.len > 0) {
+            try out.appendSlice(a, " Besides the open workspace, file tools also accept absolute paths inside these folders: ");
+            for (roots, 0..) |r, i| {
+                if (i > 0) try out.appendSlice(a, "; ");
+                try out.print(a, "{s} ({s})", .{ r.canonical, if (r.writable) "read-write" else "read-only" });
+            }
+            try out.appendSlice(a, ". Paths there are always shown absolute; credential and system locations inside them stay blocked.");
+        }
+    }
+    try out.appendSlice(a, jobs_instructions);
+    return out.items;
+}
+
+pub const definitions_json = @embedFile("tool_defs.json");
 
 pub const Reply = struct {
     status: std.http.Status,
@@ -23,28 +57,54 @@ pub const Reply = struct {
     session_id: bool = false,
 };
 
-pub const App = struct {
-    workspace: tools.Workspace,
+const ToolFn = *const fn (c: *const common.Ctx, args: std.json.ObjectMap) anyerror!common.Result;
 
-    pub fn init(arena: std.mem.Allocator, root: []const u8) !App {
-        var buf: [std.fs.max_path_bytes]u8 = undefined;
-        const real = try std.fs.cwd().realpath(root, &buf);
-        const real_owned = try arena.dupe(u8, real);
-        return .{ .workspace = .{
-            .id = try newWorkspaceId(arena),
-            .root = real_owned,
-            .root_real = real_owned,
-        } };
+const tool_table = [_]struct { name: []const u8, f: ToolFn }{
+    .{ .name = "open_workspace", .f = fs_tools.openWorkspace },
+    .{ .name = "open_default_workspace", .f = fs_tools.openDefaultWorkspace },
+    .{ .name = "read", .f = fs_tools.read },
+    .{ .name = "write", .f = fs_tools.write },
+    .{ .name = "mkdir", .f = fs_tools.mkdir },
+    .{ .name = "move", .f = fs_tools.move },
+    .{ .name = "edit", .f = fs_tools.edit },
+    .{ .name = "ls", .f = fs_tools.ls },
+    .{ .name = "grep", .f = search_tools.grep },
+    .{ .name = "glob", .f = search_tools.glob },
+    .{ .name = "bash", .f = shell_tools.bash },
+    .{ .name = "bash_jobs", .f = shell_tools.bashJobs },
+};
+
+pub const App = struct {
+    arena: std.heap.ArenaAllocator,
+    reg: *workspaces.Registry,
+    policy: *const access.Policy,
+    shell: *shell_tools.Shell,
+    schemas: std.StringHashMapUnmanaged(std.json.Value) = .empty,
+    instructions_local: []const u8 = "",
+    instructions_remote: []const u8 = "",
+
+    pub fn init(gpa: std.mem.Allocator, reg: *workspaces.Registry, policy: *const access.Policy, shell: *shell_tools.Shell) !*App {
+        const self = try gpa.create(App);
+        self.* = .{ .arena = .init(gpa), .reg = reg, .policy = policy, .shell = shell };
+        const a = self.arena.allocator();
+        const defs = try std.json.parseFromSliceLeaky(std.json.Value, a, definitions_json, .{});
+        for (defs.array.items) |d| {
+            try self.schemas.put(a, d.object.get("name").?.string, d.object.get("inputSchema").?);
+        }
+        self.instructions_local = try instructionsFor(a, policy, .local);
+        self.instructions_remote = try instructionsFor(a, policy, .remote);
+        return self;
     }
 
-    fn findWorkspace(self: *const App, id: []const u8) ?*const tools.Workspace {
-        if (std.mem.eql(u8, id, "default") or std.mem.eql(u8, id, "latest") or std.mem.eql(u8, id, self.workspace.id))
-            return &self.workspace;
-        return null;
+    pub fn deinit(self: *App) void {
+        const gpa = self.arena.child_allocator;
+        self.arena.deinit();
+        gpa.destroy(self);
     }
 
     /// Handles one POST body. All allocations go to `arena` (per request).
-    pub fn handle(self: *const App, arena: std.mem.Allocator, body: []const u8) !Reply {
+    /// `cancel_event` is signalled when the client disconnects.
+    pub fn handle(self: *const App, arena: std.mem.Allocator, body: []const u8, origin: access.Origin, cancel_event: ?std.os.windows.HANDLE) !Reply {
         const parsed = std.json.parseFromSliceLeaky(std.json.Value, arena, body, .{}) catch |err| {
             return .{ .status = .bad_request, .content_type = "text/plain; charset=utf-8", .body = try std.fmt.allocPrint(arena, "malformed payload: {s}\n", .{@errorName(err)}) };
         };
@@ -66,11 +126,11 @@ pub const App = struct {
         } else null;
 
         if (std.mem.eql(u8, method, "initialize")) {
-            return .{ .status = .ok, .session_id = true, .body = try self.initialize(arena, id, params) };
+            return .{ .status = .ok, .session_id = true, .body = try self.initialize(arena, id, params, origin) };
         } else if (std.mem.eql(u8, method, "ping")) {
             return ok(arena, id, "{}");
         } else if (std.mem.eql(u8, method, "tools/list")) {
-            return ok(arena, id, try std.fmt.allocPrint(arena, "{{\"tools\":{s}}}", .{tools.definitions_json}));
+            return ok(arena, id, try std.fmt.allocPrint(arena, "{{\"tools\":{s}}}", .{definitions_json}));
         } else if (std.mem.eql(u8, method, "resources/list")) {
             return ok(arena, id, "{\"resources\":[]}");
         } else if (std.mem.eql(u8, method, "resources/templates/list")) {
@@ -78,15 +138,14 @@ pub const App = struct {
         } else if (std.mem.eql(u8, method, "prompts/list")) {
             return ok(arena, id, "{\"prompts\":[]}");
         } else if (std.mem.eql(u8, method, "tools/call")) {
-            return self.toolsCall(arena, id, params);
+            return self.toolsCall(arena, id, params, origin, cancel_event);
         }
         // Intentional difference from the Go SDK (which answers HTTP 400 with
         // plain text): a proper JSON-RPC "method not found".
         return rpcError(arena, id, -32601, try std.fmt.allocPrint(arena, "method not found: {s}", .{method}));
     }
 
-    fn initialize(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap) ![]const u8 {
-        _ = self;
+    fn initialize(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap, origin: access.Origin) ![]const u8 {
         var version: []const u8 = latest_protocol;
         if (params) |p| if (p.get("protocolVersion")) |v| if (v == .string) {
             for (supported_protocols) |sv| if (std.mem.eql(u8, sv, v.string)) {
@@ -101,7 +160,7 @@ pub const App = struct {
         try s.writer.writeAll("{\"logging\":{},\"tools\":{\"listChanged\":true}}");
         s.endWriteRaw();
         try s.objectField("instructions");
-        try s.write(instructions);
+        try s.write(if (origin == .local) self.instructions_local else self.instructions_remote);
         try s.objectField("protocolVersion");
         try s.write(version);
         try s.objectField("serverInfo");
@@ -115,75 +174,32 @@ pub const App = struct {
         return envelope(arena, id, "result", aw.written());
     }
 
-    fn toolsCall(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap) !Reply {
+    fn toolsCall(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap, origin: access.Origin, cancel_event: ?std.os.windows.HANDLE) !Reply {
         const p = params orelse return rpcError(arena, id, -32602, "missing params");
         const name_v = p.get("name") orelse return rpcError(arena, id, -32602, "missing tool name");
         if (name_v != .string) return rpcError(arena, id, -32602, "tool name must be a string");
         const name = name_v.string;
-        const args: std.json.ObjectMap = if (p.get("arguments")) |a| switch (a) {
-            .object => |o| o,
-            else => std.json.ObjectMap.init(arena),
-        } else std.json.ObjectMap.init(arena);
+        const args_v: std.json.Value = p.get("arguments") orelse .{ .object = std.json.ObjectMap.init(arena) };
 
-        var result: tools.ToolResult = undefined;
-        if (std.mem.eql(u8, name, "open_default_workspace")) {
-            result = try tools.openDefaultWorkspace(arena, &self.workspace);
-        } else if (std.mem.eql(u8, name, "read")) {
-            if (try missingRequired(arena, args, &.{ "workspaceId", "path" })) |r| {
-                result = r;
-            } else {
-                const ws_id = stringArg(args, "workspaceId") orelse "";
-                if (self.findWorkspace(ws_id)) |ws| {
-                    result = try tools.read(arena, ws, .{
-                        .path = stringArg(args, "path") orelse "",
-                        .offset = intArg(args, "offset"),
-                        .limit = intArg(args, "limit"),
-                    });
-                } else {
-                    result = .{
-                        .text = try std.fmt.allocPrint(arena, "unknown workspaceId: {s}. Call open_workspace first", .{ws_id}),
-                        .structured_json = "{\"result\":\"\"}",
-                        .is_error = true,
-                    };
-                }
-            }
-        } else {
-            return rpcError(arena, id, -32602, try std.fmt.allocPrint(arena, "unknown tool \"{s}\"", .{name}));
+        const f: ToolFn = for (tool_table) |t| {
+            if (std.mem.eql(u8, t.name, name)) break t.f;
+        } else return rpcError(arena, id, -32602, try std.fmt.allocPrint(arena, "unknown tool \"{s}\"", .{name}));
+
+        const c: common.Ctx = .{ .a = arena, .reg = self.reg, .policy = self.policy, .origin = origin, .tool = name, .cancel_event = cancel_event, .shell = self.shell };
+        if (self.schemas.get(name)) |schema| {
+            if (try validate.validateArguments(arena, schema, args_v)) |msg|
+                return ok(arena, id, try toolResultJson(arena, .{ .text = msg, .is_error = true }));
         }
+        const args = if (args_v == .object) args_v.object else std.json.ObjectMap.init(arena);
+        const result = f(&c, args) catch |e| blk: {
+            log.err("tool {s} failed: {s}", .{ name, @errorName(e) });
+            break :blk common.Result{ .text = try std.fmt.allocPrint(arena, "internal error: {s}", .{@errorName(e)}), .is_error = true };
+        };
         return ok(arena, id, try toolResultJson(arena, result));
     }
 };
 
-fn missingRequired(arena: std.mem.Allocator, args: std.json.ObjectMap, required: []const []const u8) !?tools.ToolResult {
-    var list: std.ArrayList(u8) = .empty;
-    for (required) |key| {
-        if (args.get(key) == null) {
-            if (list.items.len > 0) try list.append(arena, ',');
-            try list.print(arena, "\"{s}\"", .{key});
-        }
-    }
-    if (list.items.len == 0) return null;
-    return .{
-        .text = try std.fmt.allocPrint(arena, "validating \"arguments\": validating root: required: missing properties: [{s}]", .{list.items}),
-        .is_error = true,
-    };
-}
-
-fn stringArg(args: std.json.ObjectMap, key: []const u8) ?[]const u8 {
-    const v = args.get(key) orelse return null;
-    return if (v == .string) v.string else null;
-}
-
-fn intArg(args: std.json.ObjectMap, key: []const u8) i64 {
-    const v = args.get(key) orelse return 0;
-    return switch (v) {
-        .integer => |i| i,
-        .float => |f| @intFromFloat(f),
-        else => 0,
-    };
-}
-
-fn toolResultJson(arena: std.mem.Allocator, r: tools.ToolResult) ![]const u8 {
+fn toolResultJson(arena: std.mem.Allocator, r: common.Result) ![]const u8 {
     var aw: std.Io.Writer.Allocating = .init(arena);
     var s: std.json.Stringify = .{ .writer = &aw.writer };
     try s.beginObject();
@@ -196,7 +212,7 @@ fn toolResultJson(arena: std.mem.Allocator, r: tools.ToolResult) ![]const u8 {
     try s.write(r.text);
     try s.endObject();
     try s.endArray();
-    if (r.structured_json) |sj| {
+    if (r.structured) |sj| {
         try s.objectField("structuredContent");
         try s.beginWriteRaw();
         try s.writer.writeAll(sj);
@@ -235,15 +251,6 @@ fn rpcError(arena: std.mem.Allocator, id: std.json.Value, code: i32, message: []
     return .{ .status = .ok, .body = try envelope(arena, id, "error", err) };
 }
 
-pub fn newWorkspaceId(arena: std.mem.Allocator) ![]const u8 {
-    var b: [16]u8 = undefined;
-    std.crypto.random.bytes(&b);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    const h = std.fmt.bytesToHex(b, .lower);
-    return std.fmt.allocPrint(arena, "ws_{s}-{s}-{s}-{s}-{s}", .{ h[0..8], h[8..12], h[12..16], h[16..20], h[20..32] });
-}
-
 pub fn newSessionId(buf: *[26]u8) []const u8 {
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     var r: [26]u8 = undefined;
@@ -252,26 +259,38 @@ pub fn newSessionId(buf: *[26]u8) []const u8 {
     return buf;
 }
 
-test "initialize, notification, tools/list, tools/call" {
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+test "initialize, notification, tools/list, tools/call, validation" {
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(.{ .sub_path = "hello.txt", .data = "hi\n" });
     var buf: [std.fs.max_path_bytes]u8 = undefined;
-    const app = try App.init(arena, try tmp.dir.realpath(".", &buf));
+    const root = try tmp.dir.realpath(".", &buf);
+    const policy = try access.Policy.init(gpa, .{ .mode = .off });
+    defer policy.deinit(gpa);
+    const reg = try workspaces.Registry.init(gpa, &.{root}, policy, null, null);
+    defer reg.deinit();
+    const shell = try shell_tools.Shell.init(gpa, "auto", null);
+    defer shell.deinit();
+    const app = try App.init(gpa, reg, policy, shell);
+    defer app.deinit();
 
-    const init_reply = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
+    const init_reply = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}", .local, null);
     try std.testing.expect(init_reply.session_id);
     try std.testing.expect(std.mem.indexOf(u8, init_reply.body, "\"protocolVersion\":\"2025-06-18\"") != null);
 
-    const note = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+    const note = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", .local, null);
     try std.testing.expectEqual(std.http.Status.accepted, note.status);
 
-    const list = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+    const list = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", .local, null);
     _ = try std.json.parseFromSliceLeaky(std.json.Value, arena, list.body, .{});
 
-    const call = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"read\",\"arguments\":{\"workspaceId\":\"default\",\"path\":\"hello.txt\"}}}");
+    const call = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"read\",\"arguments\":{\"workspaceId\":\"default\",\"path\":\"hello.txt\"}}}", .local, null);
     try std.testing.expectEqualStrings("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"structuredContent\":{\"result\":\"hi\"}}}", call.body);
+
+    const bad = try app.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read\",\"arguments\":{\"path\":\"hello.txt\"}}}", .local, null);
+    try std.testing.expect(std.mem.indexOf(u8, bad.body, "required: missing properties: [\\\"workspaceId\\\"]") != null);
 }

@@ -18,8 +18,8 @@ pub const Ctx = struct {
     tool: []const u8,
     /// Signalled when the client disconnects (Windows event handle).
     cancel_event: ?std.os.windows.HANDLE = null,
-    /// Extra state owned by the app (shell settings, background jobs).
-    app: *anyopaque,
+    /// Shell settings and background jobs.
+    shell: *@import("tools_shell.zig").Shell,
 
     pub fn guard(c: *const Ctx) access.Guard {
         return .{ .policy = c.policy, .origin = c.origin, .tool = c.tool };

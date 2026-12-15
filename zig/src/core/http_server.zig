@@ -1,31 +1,102 @@
 //! HTTP/1.1 front for MCP on top of std.http.Server.
-//! Routes: POST /mcp (JSON-RPC), GET/other /mcp -> 405, DELETE /mcp -> 400
-//! (no sessions), /healthz, everything else (incl. /.well-known/*) -> 404.
-//! Proof: one thread per connection; the full design uses a bounded pool.
+//!
+//! Routes: POST /mcp and /mcp/<secret> (JSON-RPC), GET/other -> 405,
+//! DELETE -> 400 (no sessions), /healthz, everything else -> 404.
+//!
+//! * Origin (L14): local only if the TCP peer is loopback, no proxy
+//!   forwarding header is present and the Host header names this machine.
+//! * Secret path (D1): when set, remote requests are served only on
+//!   /mcp/<secret>; plain /mcp answers 404 to them. Local clients may use both.
+//! * Bounded: at most `max_connections` connections; idle and slow clients
+//!   time out (receive timeout); a tool call is cancelled when its client
+//!   disconnects.
 
 const std = @import("std");
 const mcp = @import("mcp.zig");
+const access = @import("access.zig");
+const log = @import("log.zig");
+const ws2 = std.os.windows.ws2_32;
+const windows = std.os.windows;
 
 pub const max_body_bytes = 10 * 1024 * 1024;
+pub const max_connections = 64;
+/// Idle keep-alive and slow-client limit for reading a request.
+pub const receive_timeout_ms = 120_000;
+
+pub const Options = struct {
+    host: []const u8 = "127.0.0.1",
+    port: u16 = 7676,
+    /// Secret path segment ("" = off).
+    secret: []const u8 = "",
+};
+
+pub const ListenError = error{ AddressInUse, AddressUnavailable, ListenFailed };
 
 pub const Server = struct {
+    gpa: std.mem.Allocator,
     app: *const mcp.App,
     listener: std.net.Server,
+    host: []u8,
+    secret: []u8,
     stopping: std.atomic.Value(bool) = .init(false),
+    active: std.atomic.Value(u32) = .init(0),
+    thread: ?std.Thread = null,
 
-    pub fn listen(app: *const mcp.App, host: []const u8, listen_port: u16) !Server {
-        const addr = try std.net.Address.parseIp(host, listen_port);
-        return .{ .app = app, .listener = try addr.listen(.{ .reuse_address = false }) };
+    pub fn listen(gpa: std.mem.Allocator, app: *const mcp.App, opts: Options) (ListenError || error{OutOfMemory})!*Server {
+        const addr = std.net.Address.parseIp(opts.host, opts.port) catch return error.AddressUnavailable;
+        const listener = addr.listen(.{ .reuse_address = false }) catch |e| return switch (e) {
+            error.AddressInUse => error.AddressInUse,
+            error.AddressNotAvailable => error.AddressUnavailable,
+            else => error.ListenFailed,
+        };
+        const s = try gpa.create(Server);
+        s.* = .{ .gpa = gpa, .app = app, .listener = listener, .host = try gpa.dupe(u8, opts.host), .secret = try gpa.dupe(u8, opts.secret) };
+        return s;
     }
 
     pub fn port(self: *const Server) u16 {
         return self.listener.listen_address.getPort();
     }
 
-    pub fn serveForever(self: *Server) void {
+    pub fn start(self: *Server) !void {
+        self.thread = try std.Thread.spawn(.{ .stack_size = 256 * 1024 }, serveForever, .{self});
+    }
+
+    /// Stops accepting, waits (bounded) for active requests, frees the server.
+    pub fn stopAndDestroy(self: *Server) void {
+        self.stopping.store(true, .release);
+        self.listener.deinit(); // unblocks accept
+        if (self.thread) |t| t.join();
+        var waited: u32 = 0;
+        while (self.active.load(.acquire) > 0 and waited < 5000) : (waited += 50) std.Thread.sleep(50 * std.time.ns_per_ms);
+        if (self.active.load(.acquire) > 0) {
+            // Handlers still running hold a pointer to us: leak the struct
+            // rather than free memory in use (bounded shutdown, R0.1).
+            log.detail("http: {d} request(s) still running at shutdown", .{self.active.load(.acquire)});
+            return;
+        }
+        self.gpa.free(self.host);
+        self.gpa.free(self.secret);
+        self.gpa.destroy(self);
+    }
+
+    fn serveForever(self: *Server) void {
         while (!self.stopping.load(.acquire)) {
-            const conn = self.listener.accept() catch continue;
-            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self.app, conn }) catch {
+            const conn = self.listener.accept() catch {
+                if (self.stopping.load(.acquire)) return;
+                std.Thread.sleep(10 * std.time.ns_per_ms);
+                continue;
+            };
+            if (self.active.load(.acquire) >= max_connections) {
+                const msg = "HTTP/1.1 503 Service Unavailable\r\ncontent-type: text/plain\r\ncontent-length: 12\r\nconnection: close\r\n\r\nserver busy\n";
+                _ = conn.stream.write(msg) catch {};
+                conn.stream.close();
+                continue;
+            }
+            setReceiveTimeout(conn.stream.handle, receive_timeout_ms);
+            _ = self.active.fetchAdd(1, .acq_rel);
+            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self, conn }) catch {
+                _ = self.active.fetchSub(1, .acq_rel);
                 conn.stream.close();
                 continue;
             };
@@ -34,18 +105,24 @@ pub const Server = struct {
     }
 };
 
-fn handleConnection(app: *const mcp.App, conn: std.net.Server.Connection) void {
+fn setReceiveTimeout(sock: std.net.Stream.Handle, ms: u32) void {
+    const v: u32 = ms;
+    _ = ws2.setsockopt(sock, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&v), @sizeOf(u32));
+}
+
+fn handleConnection(server: *Server, conn: std.net.Server.Connection) void {
+    defer _ = server.active.fetchSub(1, .acq_rel);
     defer conn.stream.close();
     var rbuf: [16 * 1024]u8 = undefined;
     var wbuf: [16 * 1024]u8 = undefined;
     var sr = conn.stream.reader(&rbuf);
     var sw = conn.stream.writer(&wbuf);
     var http = std.http.Server.init(sr.interface(), &sw.interface);
-    while (http.reader.state == .ready) {
+    while (http.reader.state == .ready and !server.stopping.load(.acquire)) {
         var req = http.receiveHead() catch return;
         var arena_state = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
         defer arena_state.deinit();
-        handleRequest(app, arena_state.allocator(), &req) catch return;
+        handleRequest(server, conn, arena_state.allocator(), &req) catch return;
     }
 }
 
@@ -59,7 +136,96 @@ fn respondText(req: *std.http.Server.Request, status: std.http.Status, body: []c
     try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len] });
 }
 
-fn handleRequest(app: *const mcp.App, arena: std.mem.Allocator, req: *std.http.Server.Request) !void {
+// ------------------------------------------------------------------ origin
+
+const forwarding_headers = [_][]const u8{
+    "cf-connecting-ip", "cf-ray",          "cf-ipcountry", "cdn-loop",
+    "x-forwarded-for",  "x-forwarded-host", "x-forwarded-proto", "x-real-ip",
+    "true-client-ip",   "forwarded",       "via",
+};
+
+fn isLoopback(addr: std.net.Address) bool {
+    return switch (addr.any.family) {
+        std.posix.AF.INET => @as(*const [4]u8, @ptrCast(&addr.in.sa.addr))[0] == 127,
+        std.posix.AF.INET6 => blk: {
+            const b = addr.in6.sa.addr;
+            if (std.mem.eql(u8, b[0..15], &([_]u8{0} ** 15)) and b[15] == 1) break :blk true;
+            // ::ffff:127.x.x.x
+            break :blk std.mem.eql(u8, b[0..10], &([_]u8{0} ** 10)) and b[10] == 0xff and b[11] == 0xff and b[12] == 127;
+        },
+        else => false,
+    };
+}
+
+pub fn isLocalHostHeader(host_header: []const u8, listen_host: []const u8) bool {
+    var name = host_header;
+    if (name.len > 0 and name[0] == '[') {
+        if (std.mem.indexOfScalar(u8, name, ']')) |end| name = name[1..end];
+    } else if (std.mem.lastIndexOfScalar(u8, name, ':')) |colon| {
+        if (std.mem.indexOfScalar(u8, name, ':') == colon) name = name[0..colon];
+    }
+    var lower_buf: [256]u8 = undefined;
+    if (name.len > lower_buf.len) return false;
+    const lower = std.ascii.lowerString(&lower_buf, name);
+    if (std.mem.eql(u8, lower, "localhost") or std.mem.endsWith(u8, lower, ".localhost")) return true;
+    if (std.net.Address.parseIp(lower, 0)) |a| return isLoopback(a) else |_| {}
+    const lh = std.mem.trim(u8, listen_host, "[]");
+    return lower.len > 0 and std.ascii.eqlIgnoreCase(lower, lh) and !std.mem.eql(u8, lh, "0.0.0.0") and !std.mem.eql(u8, lh, "::");
+}
+
+fn classify(conn: std.net.Server.Connection, req: *std.http.Server.Request, listen_host: []const u8) access.Origin {
+    if (!isLoopback(conn.address)) return .remote;
+    var host: []const u8 = "";
+    var it = req.iterateHeaders();
+    while (it.next()) |h| {
+        for (forwarding_headers) |f| if (std.ascii.eqlIgnoreCase(h.name, f)) return .remote;
+        if (std.ascii.eqlIgnoreCase(h.name, "host")) host = h.value;
+    }
+    if (!isLocalHostHeader(host, listen_host)) return .remote;
+    return .local;
+}
+
+// ---------------------------------------------------- disconnect watcher
+
+/// Watches the client socket while a tool runs; signals `event` when the
+/// client closes the connection (or the connection fails).
+const Watch = struct {
+    sock: std.net.Stream.Handle,
+    event: windows.HANDLE,
+    done: std.atomic.Value(bool) = .init(false),
+
+    fn run(w: *Watch) void {
+        while (!w.done.load(.acquire)) {
+            var fds = [_]ws2.pollfd{.{ .fd = w.sock, .events = ws2.POLL.RDNORM, .revents = 0 }};
+            const n = ws2.WSAPoll(&fds, 1, 200);
+            if (n == 0) continue;
+            if (n < 0 or (fds[0].revents & (ws2.POLL.HUP | ws2.POLL.ERR | ws2.POLL.NVAL)) != 0) {
+                _ = SetEvent(w.event);
+                return;
+            }
+            var b: [1]u8 = undefined;
+            const r = ws2.recv(w.sock, &b, 1, ws2.MSG.PEEK);
+            if (r == 0 or r == ws2.SOCKET_ERROR) {
+                _ = SetEvent(w.event);
+                return;
+            }
+            return; // pipelined data: the client is alive; stop watching
+        }
+    }
+};
+extern "kernel32" fn CreateEventW(?*anyopaque, windows.BOOL, windows.BOOL, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn SetEvent(windows.HANDLE) callconv(.winapi) windows.BOOL;
+
+// ----------------------------------------------------------------- request
+
+fn constEql(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var d: u8 = 0;
+    for (a, b) |x, y| d |= x ^ y;
+    return d == 0;
+}
+
+fn handleRequest(server: *Server, conn: std.net.Server.Connection, arena: std.mem.Allocator, req: *std.http.Server.Request) !void {
     const target = req.head.target;
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
@@ -69,7 +235,11 @@ fn handleRequest(app: *const mcp.App, arena: std.mem.Allocator, req: *std.http.S
             .{ .name = "cache-control", .value = "no-store" },
         } });
     }
-    if (!std.mem.eql(u8, path, "/mcp")) return respondText(req, .not_found, "404 page not found\n", &.{});
+    const origin = classify(conn, req, server.host);
+    const plain = std.mem.eql(u8, path, "/mcp");
+    const secret_ok = server.secret.len > 0 and std.mem.startsWith(u8, path, "/mcp/") and constEql(path[5..], server.secret);
+    const allowed = secret_ok or (plain and (origin == .local or server.secret.len == 0));
+    if (!allowed) return respondText(req, .not_found, "404 page not found\n", &.{});
 
     // Headers must be read before the body (reading invalidates them).
     var accept_json = false;
@@ -110,19 +280,42 @@ fn handleRequest(app: *const mcp.App, arena: std.mem.Allocator, req: *std.http.S
     const body = body_reader.allocRemaining(arena, .limited(max_body_bytes)) catch
         return respondText(req, .bad_request, "cannot read request body\n", &.{});
 
-    const reply = try app.handle(arena, body);
+    const event = CreateEventW(null, 1, 0, null) orelse return error.EventFailed;
+    defer windows.CloseHandle(event);
+    var watch: Watch = .{ .sock = conn.stream.handle, .event = event };
+    const watcher = std.Thread.spawn(.{ .stack_size = 64 * 1024 }, Watch.run, .{&watch}) catch null;
+    const reply = server.app.handle(arena, body, origin, event);
+    watch.done.store(true, .release);
+    if (watcher) |w| w.join();
+    const r = try reply;
+
     var sid_buf: [26]u8 = undefined;
     var headers: [3]std.http.Header = undefined;
     var n: usize = 0;
-    if (reply.status != .accepted) {
-        headers[n] = .{ .name = "content-type", .value = reply.content_type };
+    if (r.status != .accepted) {
+        headers[n] = .{ .name = "content-type", .value = r.content_type };
         n += 1;
         headers[n] = .{ .name = "cache-control", .value = "no-cache, no-transform" };
         n += 1;
     }
-    if (reply.session_id) {
+    if (r.session_id) {
         headers[n] = .{ .name = "mcp-session-id", .value = mcp.newSessionId(&sid_buf) };
         n += 1;
     }
-    try req.respond(reply.body, .{ .status = reply.status, .extra_headers = headers[0..n] });
+    try req.respond(r.body, .{ .status = r.status, .extra_headers = headers[0..n] });
+}
+
+test "host header classification" {
+    try std.testing.expect(isLocalHostHeader("127.0.0.1:7676", "127.0.0.1"));
+    try std.testing.expect(isLocalHostHeader("localhost:7676", "127.0.0.1"));
+    try std.testing.expect(isLocalHostHeader("[::1]:7676", "127.0.0.1"));
+    try std.testing.expect(isLocalHostHeader("app.localhost", "127.0.0.1"));
+    try std.testing.expect(!isLocalHostHeader("abc.ngrok-free.app", "127.0.0.1"));
+    try std.testing.expect(!isLocalHostHeader("", "127.0.0.1"));
+    try std.testing.expect(isLocalHostHeader("mybox:7676", "mybox"));
+    try std.testing.expect(!isLocalHostHeader("mybox", "0.0.0.0"));
+}
+
+test {
+    std.testing.refAllDecls(@This());
 }
