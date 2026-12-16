@@ -1,11 +1,17 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    // The host's OS and architecture, but the baseline CPU: a release must
-    // not depend on the build machine's CPU features (it would not start on
-    // an older CPU, and two build machines would give different bytes).
-    // `-Dcpu=native` still selects the host CPU for local experiments.
-    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
+    // The host's OS and architecture, named explicitly, and the baseline
+    // CPU: a release must not depend on the build machine (its CPU features
+    // and its detected OS version would be built in: the exe could fail on
+    // an older CPU or Windows, and two build machines would give different
+    // bytes). `-Dtarget=native` still builds for this exact machine.
+    const host = @import("builtin");
+    const target = b.standardTargetOptions(.{ .default_target = .{
+        .cpu_arch = host.cpu.arch,
+        .os_tag = host.os.tag,
+        .cpu_model = .baseline,
+    } });
     const optimize = b.standardOptimizeOption(.{});
 
     const core = coreModule(b, target, optimize);

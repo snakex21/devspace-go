@@ -221,7 +221,18 @@ pub fn lstat(a: std.mem.Allocator, p: []const u8) struct { kind: Kind, link: boo
 pub fn realPath(a: std.mem.Allocator, p: []const u8) ![]const u8 {
     if (!is_windows) {
         var buf: [std.fs.max_path_bytes]u8 = undefined;
-        return a.dupe(u8, try std.fs.cwd().realpath(p, &buf));
+        if (std.fs.cwd().realpath(p, &buf)) |r| return a.dupe(u8, r) else |e| {
+            // macOS resolves a path by opening it, so a file we may not read
+            // (mode 000) cannot be resolved itself. If it is not a link, its
+            // real path is its folder's real path plus its name; the tool
+            // then reports the real problem ("Access is denied.").
+            if (e != error.AccessDenied) return e;
+            const st = lstat(a, p);
+            if (st.link or st.kind != .file) return e;
+            const parent = std.fs.path.dirname(p) orelse return e;
+            const real_parent = try std.fs.cwd().realpath(parent, &buf);
+            return std.fs.path.join(a, &.{ real_parent, std.fs.path.basename(p) });
+        }
     }
     const w = try toW(a, p);
     const h = CreateFileW(w.ptr, 0, 7, null, 3, 0x02000000, null); // share RWD, OPEN_EXISTING, BACKUP_SEMANTICS
@@ -397,4 +408,21 @@ test "resolveInRoot follows junctions" {
     try testing.expectError(error.Denied, resolveInRoot(a, root, "link/x.txt", &d));
     try testing.expect(std.mem.indexOf(u8, d.msg, "through a link") != null);
     try std.fs.cwd().deleteDir(link); // removes the junction only
+}
+
+test "paths: an unreadable file still has a real path" {
+    if (is_windows) return error.SkipZigTest;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "denied.txt", .data = "x" });
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = try tmp.dir.realpath(".", &buf);
+    const p = try std.fs.path.join(a, &.{ dir, "denied.txt" });
+    const f = try tmp.dir.openFile("denied.txt", .{});
+    try f.chmod(0);
+    f.close();
+    try testing.expectEqualStrings(p, try realPath(a, p));
 }
