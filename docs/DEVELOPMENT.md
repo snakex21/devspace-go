@@ -45,4 +45,16 @@ the latest release of `snakex21/devspace-go` and refuses files whose sum does
 not match. Build with `-Doptimize=ReleaseSafe` and set `server_version` in
 `src/core/mcp.zig` to the tag's version first.
 
+Build the release exes from a clean checkout of the tagged commit, so that
+anyone can rebuild them and get the same SHA256:
+
+    git archive vX.Y.Z | tar -x -C C:/build/devspace   (an empty folder)
+    cd C:\build\devspace
+    zig.cmd build -Doptimize=ReleaseSafe
+    python tools\repro_pe.py zig-out\bin\devspace.exe zig-out\bin\devspace-gui.exe
+
+`repro_pe.py` sets the linker's build-time stamps to 0 and the id of the
+(not shipped) PDB to a hash of the file; without it two builds of the same
+commit differ in those 20 bytes only.
+
 See NOTICE.md for code taken from FerrumScope.
