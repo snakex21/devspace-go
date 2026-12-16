@@ -54,10 +54,10 @@ Ground rules (apply everywhere):
 | C1 | Broken config file at start | Do not start the server; show the parse error with its line number (console waits for Enter; the GUI opens with the error and an "Edit file" button). The file is never rewritten automatically | invalid TOML fixture | M1 |
 | C2 | Config edited mid-run with an error | Keep the last good config, show the parse error with the line number; apply when fixed | GUI/core file-watch test writes a broken then a fixed file | M3 (watching), M1 (parse errors) |
 | C3 | Port already in use | Clear message: "another DevSpace is already running" (its `/healthz` answers) or "port used by another program" | bind the port in the test first, both variants | M1 |
-| C4 | Two instances | The second one says so (health check plus a named mutex `Local\DevSpace-<port>`), the GUI brings the first window to front | start two servers on one port | M1 (console), M3 (GUI) |
+| C4 | Two instances | The second one says so calmly (health check naming PID and kind, plus a named mutex `Local\DevSpace-<port>`) and never starts a second server; the window offers "Take over" (clean shutdown of the other through a local, token-protected control endpoint, then start with the same settings and address) or "View only" (its address, tunnel and log lines), and "Start here" when the other ends; the console has `--take-over` | console and window in both orders, take over, view, the other ending, a non-DevSpace program on the port | M1 (console), M3 (GUI) |
 | **Crashes** |||||
 | X1 | Panic in the server | Crash log `<state>\logs\crash-<time>.txt` (message, stack trace, last 200 log lines, version); the process exits; children die (R0.3) | debug-only `/debug/panic` route compiled into test builds | M1 |
-| X2 | Crash under the GUI | The GUI runs the core in-process, so a panic takes the window too; a tiny supervisor (`devspace-gui.exe --supervise`, the parent) restarts it once per minute at most and shows the crash log nicely on the next start | kill/panic test under the supervisor | M3 |
+| X2 | Crash under the GUI | The GUI runs the core in-process, so a panic takes the window too; a tiny supervisor (the double-clicked `devspace-gui.exe`, which runs the window as a `--child`) restarts it once per minute at most and shows the crash report once, on the restarted or the next window | panic test under the supervisor | M3 |
 | X3 | Console mode crash | The console prints where the crash log is; double-click users can restart; optional `restart_on_crash = true` runs the same supervisor loop | as X1 | M1 |
 | **Soak** |||||
 | S1 | Hours of requests, tunnel restarts | Memory, handles and threads flat (±10 %) after warm-up | `tests/soak.py`: 4 h of mixed tool calls, 1 h of fake-tunnel restarts every 30 s; samples `GetProcessHandleCount`, private bytes, thread count every minute | M4 (full), M1 (15 min) |
@@ -129,3 +129,32 @@ the test's own `tools\` folder; never a real tunnel): 19 checks pass.
 The end-to-end check (DNS, TLS with the Windows certificate store, POST
 initialize) was verified piecewise against real hosts; a full run through a
 real tunnel happens on the user's first start (tests never open one).
+
+### M2, second part, and the M3 window (2026-12-16)
+
+`tests/resilience/m1.py` (all groups, Debug console build): **70 passed,
+0 failed** (64 from M1 and the chain, 6 new in `--only m2`).
+`tests/gui/gui_test.py`: 45/45 (window, settings, jobs, the
+other-instance and start/tray checks); the 4 X2 checks run with
+`GUI_TEST_X2=1` on a Debug build (passed with the jobs commit).
+`tests/gui/scroll_test.py`: 174/174 (Debug, 96/144/192 DPI, dark and
+light), 58/58 on ReleaseSafe. `tests/lint/waits.py`: 0 unmarked waits.
+`zig build test`: pass, including "every language has every string".
+
+| Row | Result | Notes |
+|---|---|---|
+| order | pass | `tunnel.order = [...]` is followed exactly; unchecked providers are skipped; a permanent Cloudflare entry without settings is skipped with a reason; an empty list means no tunnel with a clear line |
+| N2 (drop lines) | pass | fake cloudflared prints "Connection terminated ... Unregistered tunnel connection", then "Registered": state "reconnecting", the process is not killed, one "TUNNEL ACTIVE" box |
+| N3 | pass | back online without a restart; the address stays and the line says so |
+| N4 | pass | `NotifyIpInterfaceChange` (both front-ends) and `WM_POWERBROADCAST` resume (window): after 3 s to settle, an immediate end-to-end check; a failing check restarts the tunnel at once |
+| N5 | pass | end-to-end check every 60 s (tests: 1 s); 3 failures 5 s apart: "the tunnel stopped answering", restart; checks are skipped while the provider reconnects by itself |
+| R0.1 watchdog | pass | tool calls (timeout + 15 s; others 60 s) and tunnel checks (45 s) that overrun log "stall: <stage> has been running for N ms", then "stall over" |
+| N8 (late DNS) | pass | unchanged from the first part |
+| C2 | pass (window) | the settings view watches devspace.toml: an outside edit reloads the form, a broken file is shown with its line and kept; saved settings that need a restart say so |
+| C3 | pass | a port held by another program names it with its PID ("python.exe (PID 1234)") and offers "Change port" |
+| C4 | pass | window after console and console after window: calm state, PID and kind named; "Take over" stops the other cleanly (exit 0) and serves the same port; "View only" shows its state; "Start here" when it ends; the console's `--take-over` hands the window back to the calm state. Two instances with the same settings no longer write one log file (a named mutex per log folder; the second writes devspace-<pid>.log) |
+| X2 | pass | panic after the minimum run time: crash report, window restarted and serving again, the report shown once (`logs\crash-seen.txt`); a second crash sooner than the minimum is a loop: the supervisor stops (exit 3) and nothing is left serving; the next start shows the newest report |
+| jobs | pass | running background jobs are listed under the buttons with Stop; Stop ends the job and it leaves the list |
+| scrolling | pass | settings and log repaint exactly what a full repaint would draw after wheel, scrollbar drag, arrows, Page Up/Down, Home/End while lines arrive |
+| start / tray | pass | the window starts the server and tunnel when it opens (setting, default on); "Start with Windows" writes or removes `DevSpace.lnk` in the user's Startup folder (tests use a temporary folder and check the real one is untouched), a moved exe is detected and "Fix shortcut" repoints it; with the tray on, X hides the window (a note once), Show and Exit work, `--startup` starts hidden |
+| S1 (4 h) | not yet | M4 |

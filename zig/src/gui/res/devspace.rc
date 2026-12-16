@@ -1,0 +1,5 @@
+// Icons made by tools/icon/make_icon.py (edit there, then rerun it).
+1 ICON "devspace.ico"
+2 ICON "tray-running.ico"
+3 ICON "tray-connecting.ico"
+4 ICON "tray-error.ico"

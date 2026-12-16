@@ -157,6 +157,8 @@ provider = 'off'
     settings_test()
     if os.environ.get("GUI_TEST_OTHER", "1") == "1":
         other_test()
+    if os.environ.get("GUI_TEST_STARTUP", "1") == "1":
+        startup_tray_test()
     if os.environ.get("GUI_TEST_X2") == "1":
         x2_test()
     failed = [n for n, ok in RESULTS if not ok]
@@ -308,6 +310,108 @@ def gui_windows():
         return True
     user32.EnumWindows(proto(cb), 0)
     return found
+
+
+S_START_SERVER, S_WITH_WINDOWS, S_STARTUP_RUN, S_TRAY, S_SHORTCUT_FIX = 249, 250, 251, 252, 253
+TRAY_SHOW, TRAY_EXIT = 140, 143
+
+
+def startup_tray_test():
+    """Start with Windows (shortcut in a TEMP folder standing in for the
+    Startup folder, never the real one) and the tray."""
+    real = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "DevSpace.lnk")
+    real_before = os.path.exists(real)
+    work = os.path.join(WORK, "startup")
+    fake = os.path.join(work, "fake-startup")
+    ws = os.path.join(work, "ws")
+    os.makedirs(ws, exist_ok=True)
+    os.makedirs(fake, exist_ok=True)
+    lnk = os.path.join(fake, "DevSpace.lnk")
+    if os.path.exists(lnk):
+        os.remove(lnk)
+    port = PORT + 9
+    cfg = os.path.join(work, "devspace.toml")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"[server]\nport = {port}\nlang = 'pl'\nstate_dir = 'state'\n[workspaces]\nroots = ['{ws}']\n[tunnel]\nprovider = 'off'\n[gui]\nstart_server = false\n")
+    env = dict(os.environ, DEVSPACE_TEST_STARTUP_DIR=fake)
+    base = f"http://127.0.0.1:{port}"
+
+    def health():
+        try:
+            return json.loads(urllib.request.urlopen(base + "/healthz", timeout=2).read())
+        except Exception:
+            return None
+
+    def lnk_text():
+        try:
+            raw = open(lnk, "rb").read()
+            return (raw.decode("latin-1") + raw.decode("utf-16-le", "replace")).lower()
+        except OSError:
+            return ""
+
+    def open_settings(exe):
+        p = subprocess.Popen([exe, "--config", cfg, "--theme=dark", "--no-supervise"], env=env)
+        h = wait_for(lambda: window_of(p.pid), 15) and window_of(p.pid)
+        user32.SendMessageW(ctypes.c_void_p(h), WM_COMMAND, TAB_SETTINGS, 0)
+        time.sleep(0.5)
+        return p, h, descendants(h)
+
+    def visible(c, i):
+        return c.get(i) and user32.IsWindowVisible(ctypes.c_void_p(c[i])) != 0
+
+    procs = []
+    try:
+        p, h, c = open_settings(EXE)
+        procs.append(p)
+        click(c[S_WITH_WINDOWS])
+        click(c[S_SAVE])
+        ok = wait_for(lambda: os.path.exists(lnk), 5)
+        exe_l = os.path.basename(os.path.dirname(EXE)).lower()
+        check("T1 Start with Windows: shortcut in the (test) Startup folder, to this exe, with --startup",
+              ok and "devspace-gui.exe" in lnk_text() and "--startup" in lnk_text() and exe_l in lnk_text()
+              and "start_with_windows = true" in open(cfg, encoding="utf-8").read())
+        user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        p.wait(20)
+
+        moved_dir = os.path.join(work, "przeniesiony")
+        os.makedirs(moved_dir, exist_ok=True)
+        moved = os.path.join(moved_dir, "devspace-gui.exe")
+        import shutil
+        shutil.copy2(EXE, moved)
+        p, h, c = open_settings(moved)
+        procs.append(p)
+        check("T2 exe moved: the stale shortcut is shown with Fix", wait_for(lambda: visible(c, S_SHORTCUT_FIX), 5))
+        click(c[S_SHORTCUT_FIX])
+        check("T3 Fix points the shortcut to the new place", wait_for(lambda: "przeniesiony" in lnk_text(), 5) and not visible(c, S_SHORTCUT_FIX))
+        click(c[S_WITH_WINDOWS])
+        click(c[S_SAVE])
+        check("T4 turned off: the shortcut is removed", wait_for(lambda: not os.path.exists(lnk), 5))
+        # Tray on, with start-with-Windows run behaviour.
+        click(c[S_TRAY])
+        click(c[S_SAVE])
+        time.sleep(0.5)
+        user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        time.sleep(1)
+        check("T5 tray on: X hides the window, the program keeps running, the note is shown once",
+              p.poll() is None and user32.IsWindowVisible(ctypes.c_void_p(h)) == 0 and os.path.exists(os.path.join(work, "state", "tray-note-shown")))
+        user32.PostMessageW(ctypes.c_void_p(h), WM_COMMAND, TRAY_SHOW, 0)
+        check("T6 tray Show brings the window back", wait_for(lambda: user32.IsWindowVisible(ctypes.c_void_p(h)) != 0, 5))
+        user32.PostMessageW(ctypes.c_void_p(h), WM_COMMAND, TRAY_EXIT, 0)
+        check("T7 tray Exit really closes", wait_for(lambda: p.poll() is not None, 15))
+
+        # --startup: startup_run (default on) starts the server; tray on: hidden.
+        p = subprocess.Popen([EXE, "--startup", "--config", cfg, "--theme=dark", "--no-supervise"], env=env)
+        procs.append(p)
+        up_ok = wait_for(lambda: (health() or {}).get("pid") == p.pid, 15)
+        h = window_of(p.pid)
+        check("T8 --startup with the tray: server and tunnel start, window stays hidden", up_ok and h and user32.IsWindowVisible(ctypes.c_void_p(h)) == 0)
+        user32.PostMessageW(ctypes.c_void_p(h), WM_COMMAND, TRAY_EXIT, 0)
+        check("T9 Exit from the tray stops the server", wait_for(lambda: p.poll() is not None, 20) and health() is None)
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+        check("T10 the real Startup folder was not touched", os.path.exists(real) == real_before)
 
 
 def other_test():

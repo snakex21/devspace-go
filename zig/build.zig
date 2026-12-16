@@ -29,6 +29,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{.{ .name = "devspace_core", .module = core }},
         }),
     });
+    if (target.result.os.tag == .windows) exe.addWin32ResourceFile(.{ .file = b.path("src/gui/res/devspace.rc") });
     b.installArtifact(exe);
 
     const run = b.addRunArtifact(exe);
@@ -68,6 +69,7 @@ pub fn build(b: *std.Build) void {
             .win32_manifest = b.path("src/gui/devspace-gui.manifest"),
         });
         gui.subsystem = .Windows;
+        gui.addWin32ResourceFile(.{ .file = b.path("src/gui/res/devspace.rc") });
         for ([_][]const u8{ "user32", "gdi32", "comctl32", "advapi32", "uxtheme", "dwmapi", "shell32" }) |lib| gui.linkSystemLibrary(lib);
         b.installArtifact(gui);
         b.step("gui", "Build devspace-gui.exe").dependOn(&b.addInstallArtifact(gui, .{}).step);

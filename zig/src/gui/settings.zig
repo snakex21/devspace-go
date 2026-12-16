@@ -21,6 +21,7 @@ const gdi = @import("ferrumscope/gdi.zig");
 const theme = @import("ferrumscope/theme.zig");
 const skin = @import("ferrumscope/skin.zig");
 const main = @import("main.zig");
+const startup = @import("startup.zig");
 
 const config = core.config;
 const toml = core.toml;
@@ -86,6 +87,10 @@ const C = enum(u16) {
     ord_down3,
     ord_default,
     start_server,
+    start_with_windows,
+    startup_run,
+    tray,
+    shortcut_fix,
 };
 const n_order = config.default_order.len;
 
@@ -99,7 +104,7 @@ fn hc(c: C) ?w.HWND {
     return ctls[@intFromEnum(c) - 200];
 }
 
-const Field = enum { host, port, roots, extra, ro, ngrok_domain, ngrok_path, cf_host, cf_token, secret };
+const Field = enum { host, port, roots, extra, ro, ngrok_domain, ngrok_path, cf_host, cf_token, secret, startup };
 const n_fields = @typeInfo(Field).@"enum".fields.len;
 
 const Buf = struct {
@@ -134,6 +139,11 @@ const Form = struct {
     theme: theme.Mode = .system,
     activity_on: bool = true,
     start_server: bool = true,
+    start_with_windows: bool = false,
+    startup_run: bool = true,
+    tray: bool = false,
+    /// The Startup shortcut points to another exe (shown with "Fix shortcut").
+    shortcut_stale: bool = false,
     lang: Buf = .{},
     secret: Buf = .{},
 };
@@ -174,6 +184,9 @@ const keys = [_]Key{
     .{ .table = "logging", .key = "activity" },
     .{ .table = "gui", .key = "theme" },
     .{ .table = "gui", .key = "start_server" },
+    .{ .table = "gui", .key = "start_with_windows" },
+    .{ .table = "gui", .key = "startup_run" },
+    .{ .table = "gui", .key = "tray" },
 };
 const n_keys = keys.len;
 
@@ -215,6 +228,9 @@ fn current(a: std.mem.Allocator) [n_keys]toml.Value {
         .{ .string = if (form.activity_on) "short" else "off" },
         .{ .string = theme.modeName(form.theme) },
         .{ .boolean = form.start_server },
+        .{ .boolean = form.start_with_windows },
+        .{ .boolean = form.startup_run },
+        .{ .boolean = form.tray },
     };
 }
 
@@ -277,6 +293,10 @@ const texts = [_]struct { C, []const u8 }{
     .{ .restart, "window.restart" },          .{ .ro_add, "settings.add_folder" },         .{ .ro_remove, "settings.remove" },
     .{ .ord_default, "settings.order_default" },
     .{ .start_server, "settings.start_server" },
+    .{ .start_with_windows, "settings.start_with_windows" },
+    .{ .startup_run, "settings.startup_run" },
+    .{ .tray, "settings.tray" },
+    .{ .shortcut_fix, "settings.shortcut_fix" },
 };
 
 const providers = [_]struct { Provider, []const u8 }{
@@ -373,6 +393,9 @@ fn syncChecks() void {
     check(.act_short, form.activity_on);
     check(.act_off, !form.activity_on);
     check(.start_server, form.start_server);
+    check(.start_with_windows, form.start_with_windows);
+    check(.startup_run, form.startup_run);
+    check(.tray, form.tray);
 }
 
 pub fn create(parent: w.HWND) ?w.HWND {
@@ -420,6 +443,10 @@ pub fn create(parent: w.HWND) ?w.HWND {
     }
     button(ct, .ord_default, w.BS_PUSHBUTTON);
     button(ct, .start_server, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    button(ct, .start_with_windows, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    button(ct, .startup_run, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    button(ct, .tray, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    button(ct, .shortcut_fix, w.BS_PUSHBUTTON);
     edit(ct, .ngrok_domain, 0);
     edit(ct, .ngrok_path, 0);
     button(ct, .ngrok_browse, w.BS_PUSHBUTTON);
@@ -446,6 +473,7 @@ pub fn create(parent: w.HWND) ?w.HWND {
     for (ctls[0 .. @intFromEnum(C.secret_new) - 200 + 1]) |h| skin.setOnCard(h);
     for (ctls[@intFromEnum(C.ro) - 200 ..]) |h| skin.setOnCard(h);
     skin.setRole(hc(.ord_default), .link);
+    skin.setRole(hc(.shortcut_fix), .secondary);
     if (hc(.restart)) |h| _ = w.ShowWindow(h, w.SW_HIDE);
     retext();
     return page;
@@ -542,6 +570,10 @@ pub fn load() void {
     form.activity_on = !std.mem.eql(u8, doc.getString("logging", "activity") orelse "short", "off");
     form.theme = theme.parseMode(doc.getString("gui", "theme") orelse "system");
     form.start_server = doc.getBool("gui", "start_server") orelse true;
+    form.start_with_windows = doc.getBool("gui", "start_with_windows") orelse false;
+    form.startup_run = doc.getBool("gui", "startup_run") orelse true;
+    form.tray = doc.getBool("gui", "tray") orelse false;
+    checkShortcut(a);
     const named = readNamed(a);
     setEdit(.cf_host, named.hostname);
     setEdit(.cf_token, named.token);
@@ -606,6 +638,7 @@ pub fn applyLive() void {
     if (!main.app.theme_forced) main.setThemeMode(form.theme);
     if (!main.app.lang_forced) main.setLanguage(form.lang.get());
     main.setActivity(form.activity_on);
+    main.setTray(form.tray);
 }
 
 // ------------------------------------------------------------------ restart check
@@ -855,10 +888,31 @@ fn save() void {
         setStatus(.failed);
         return;
     };
+    // The Startup shortcut follows the checkbox (only when it changed, so a
+    // stale one is fixed by the button, not silently).
+    if (cur[n_keys - 3].boolean != snapshot[n_keys - 3].boolean) applyShortcut(a, form.start_with_windows);
     load();
     applyLive();
     setStatus(.saved);
     main.updateRestartNeeded();
+}
+
+/// Creates (on) or removes (off) DevSpace.lnk in the Startup folder.
+fn applyShortcut(a: std.mem.Allocator, on: bool) void {
+    const exe = std.fs.selfExePathAlloc(a) catch return;
+    const r = if (on) startup.create(a, exe, main.app.cfg_path) else startup.remove(a);
+    r catch |e| setErr(.startup, "settings.err_shortcut", @errorName(e));
+    checkShortcut(a);
+}
+
+/// The shortcut points to another file: say so, offer "Fix shortcut".
+fn checkShortcut(a: std.mem.Allocator) void {
+    errs[@intFromEnum(Field.startup)].n = 0;
+    const exe = std.fs.selfExePathAlloc(a) catch return;
+    if (startup.stale(a, exe)) |t| {
+        form.shortcut_stale = true;
+        setErr(.startup, "settings.shortcut_stale", t);
+    } else form.shortcut_stale = false;
 }
 
 fn writeNamed(a: std.mem.Allocator, host: []const u8, token: []const u8) !void {
@@ -1088,9 +1142,22 @@ fn command(id: u16, code: u32) void {
             main.updateRestartNeeded();
         },
         .restart => main.restartService(),
-        .start_server => if (!loading) {
-            form.start_server = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
+        .start_server, .start_with_windows, .startup_run, .tray => if (!loading) {
+            const on = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
+            switch (c) {
+                .start_server => form.start_server = on,
+                .start_with_windows => form.start_with_windows = on,
+                .startup_run => form.startup_run = on,
+                else => form.tray = on,
+            }
             changed();
+            layout();
+        },
+        .shortcut_fix => {
+            var fix_arena = std.heap.ArenaAllocator.init(gpa);
+            defer fix_arena.deinit();
+            applyShortcut(fix_arena.allocator(), true);
+            layout();
         },
         .ord_check0, .ord_check1, .ord_check2, .ord_check3 => if (!loading) {
             const i = @intFromEnum(c) - @intFromEnum(C.ord_check0);
@@ -1359,6 +1426,22 @@ fn layoutInner(ct: w.HWND) void {
     place(.start_server, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.start_server")))), ch);
     y += ch + px(6);
     afterRow(dc, &y, xv, vw, "settings.start_server_hint", null);
+    place(.start_with_windows, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.start_with_windows")))), ch);
+    y += ch + px(6);
+    if (form.start_with_windows) {
+        const ind = skin.checkWidth(th, 0);
+        place(.startup_run, xv + ind, y, @min(vw - ind, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.startup_run")))), ch);
+        y += ch + px(6);
+    } else hide(.startup_run);
+    if (form.shortcut_stale) {
+        const fw = wx.textWidth8(dc, i18n.get("settings.shortcut_fix")) + px(28);
+        place(.shortcut_fix, xv, y, fw, ch);
+        y += ch + px(6);
+    } else hide(.shortcut_fix);
+    afterRow(dc, &y, xv, vw, "settings.start_with_windows_hint", .startup);
+    place(.tray, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.tray")))), ch);
+    y += ch + px(6);
+    afterRow(dc, &y, xv, vw, "settings.tray_hint", null);
     S.end(&y, card_top, W, pad);
 
     // Tunnel.

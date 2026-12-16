@@ -14,6 +14,7 @@
 const std = @import("std");
 const core = @import("devspace_core");
 const wx = @import("wx.zig");
+const tray = @import("tray.zig");
 const w = wx.w;
 const gdi = @import("ferrumscope/gdi.zig");
 const theme = @import("ferrumscope/theme.zig");
@@ -153,6 +154,13 @@ pub var app: struct {
     owner_pid: u32 = 0,
     owner_name: Buf = .{},
     spin: u8 = 0,
+    /// Started with Windows (--startup).
+    startup: bool = false,
+    /// [gui] tray: icon in the notification area; X hides the window there.
+    tray_on: bool = false,
+    /// "Exit" from the tray menu: really close.
+    exiting: bool = false,
+    state_dir_main: []const u8 = "",
     /// From the settings the last start used (for the other instance).
     port: u16 = 0,
     host: Buf = .{},
@@ -795,6 +803,7 @@ fn setState(s: State) void {
         } else _ = w.KillTimer(h, timer_spin);
     }
     syncAddressButtons();
+    updateTray();
     layout();
     if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0080);
 }
@@ -874,6 +883,73 @@ fn readFilter() void {
 }
 
 // ------------------------------------------------------------------ texts shown
+
+// ------------------------------------------------------------------ icons and tray
+
+extern "user32" fn IsIconic(w.HWND) callconv(.winapi) w.BOOL;
+extern "user32" fn GetSystemMetricsForDpi(i32, u32) callconv(.winapi) i32;
+extern "user32" fn DestroyIcon(?w.HICON) callconv(.winapi) w.BOOL;
+var win_icons: [2]?w.HICON = .{ null, null };
+
+/// Title-bar and Alt+Tab icons at the window's DPI (crisp at 150 %).
+fn setWindowIcons() void {
+    const hwnd = app.hwnd orelse return;
+    const small = GetSystemMetricsForDpi(49, app.dpi); // SM_CXSMICON
+    const big = GetSystemMetricsForDpi(11, app.dpi); // SM_CXICON
+    const ns = w.LoadImageW(app.inst, w.app_icon_id, w.IMAGE_ICON, if (small > 0) small else px(16), if (small > 0) small else px(16), 0);
+    const nb = w.LoadImageW(app.inst, w.app_icon_id, w.IMAGE_ICON, if (big > 0) big else px(32), if (big > 0) big else px(32), 0);
+    _ = w.SendMessageW(hwnd, 0x0080, 0, @bitCast(@intFromPtr(ns))); // WM_SETICON, ICON_SMALL
+    _ = w.SendMessageW(hwnd, 0x0080, 1, @bitCast(@intFromPtr(nb))); // ICON_BIG
+    for (win_icons) |old| if (old) |o| {
+        _ = DestroyIcon(o);
+    };
+    win_icons = .{ ns, nb };
+}
+
+/// Colour and tooltip of the tray icon follow the state and the tunnel.
+fn updateTray() void {
+    if (app.hwnd == null) return;
+    info_mutex.lock();
+    const tone = info.tunnel_tone;
+    const has_tunnel_text = info.tunnel_text.n > 0;
+    var ub: [700]u8 = undefined;
+    const addr = if (info.public_url.n > 0)
+        std.fmt.bufPrint(&ub, "{s}{s}", .{ info.public_url.get(), if (std.mem.startsWith(u8, info.public_path.get(), "/mcp/")) "/mcp/••••" else info.public_path.get() }) catch ""
+    else
+        dupe(&ub, info.local_url.get());
+    info_mutex.unlock();
+    const look: tray.Look = switch (app.state) {
+        .running, .viewing, .other => if (!has_tunnel_text or tone == .good or tone == .muted or tone == .text) .running else if (tone == .bad) .err else .connecting,
+        .starting, .stopping => .connecting,
+        .failed => .err,
+        .stopped => .plain,
+    };
+    var tb: [800]u8 = undefined;
+    const st = stateText();
+    const text = if (addr.len > 0) std.fmt.bufPrint(&tb, "DevSpace: {s}\n{s}", .{ st.text, addr }) catch "DevSpace" else std.fmt.bufPrint(&tb, "DevSpace: {s}", .{st.text}) catch "DevSpace";
+    tray.update(app.inst, look, text, px(16));
+}
+
+fn showFromTray() void {
+    const h = app.hwnd orelse return;
+    _ = w.ShowWindow(h, if (IsIconic(h) != 0) 9 else w.SW_SHOW); // SW_RESTORE
+    _ = wx.SetForegroundWindow(h);
+}
+
+/// Once: a balloon saying the window went to the notification area.
+fn trayNoteOnce() void {
+    var pb: [std.fs.max_path_bytes]u8 = undefined;
+    const p = std.fmt.bufPrint(&pb, "{s}\\tray-note-shown", .{app.state_dir_main}) catch return;
+    if (std.fs.cwd().access(p, .{})) |_| return else |_| {}
+    tray.balloon(tr("tray.balloon_title"), tr("tray.balloon"));
+    std.fs.cwd().writeFile(.{ .sub_path = p, .data = "1\n" }) catch {};
+}
+
+pub fn setTray(on: bool) void {
+    app.tray_on = on;
+    if (app.hwnd) |h| tray.set(h, app.inst, on, px(16));
+    updateTray();
+}
 
 fn stateText() struct { text: []const u8, tone: theme.Tone } {
     return switch (app.state) {
@@ -1261,6 +1337,17 @@ fn dupe(buf: []u8, s: []const u8) []const u8 {
 // ------------------------------------------------------------------ window
 
 fn command(id: u16, code: u32) void {
+    switch (id) {
+        tray.cmd_show => return showFromTray(),
+        tray.cmd_copy => return copyAddress(),
+        tray.cmd_restart => return if (app.state == .running) restartService() else if (notRunningHere()) startService(),
+        tray.cmd_exit => {
+            app.exiting = true;
+            _ = wx.PostMessageW(app.hwnd, wx.WM_CLOSE, 0, 0);
+            return;
+        },
+        else => {},
+    }
     const e = std.meta.intToEnum(Id, id) catch return;
     switch (e) {
         .start => {
@@ -1312,6 +1399,10 @@ fn command(id: u16, code: u32) void {
 }
 
 fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.LRESULT {
+    if (tray.taskbar_created != 0 and msg == tray.taskbar_created) {
+        tray.readd(app.inst, px(16)); // Explorer restarted
+        return 0;
+    }
     switch (msg) {
         wx.WM_PAINT => {
             paint(hwnd);
@@ -1377,6 +1468,7 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
         },
         WM_TUNNEL => {
             syncAddressButtons();
+            updateTray();
             _ = w.InvalidateRect(hwnd, null, 0);
             return 0;
         },
@@ -1432,6 +1524,12 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             return 0;
         },
         wx.WM_CLOSE => {
+            if (app.tray_on and tray.isShown() and !app.exiting and app.shot == null) {
+                // The X hides the window; "Exit" in the tray menu really closes.
+                _ = w.ShowWindow(hwnd, w.SW_HIDE);
+                trayNoteOnce();
+                return 0;
+            }
             app.closing = true;
             switch (app.state) {
                 .running => stopService(),
@@ -1462,12 +1560,30 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             if (app.dpi_override != null) return 0;
             app.dpi = @intCast((wp >> 16) & 0xFFFF);
             makeFonts();
+            setWindowIcons();
             const r: *const w.RECT = @ptrFromInt(@as(usize, @bitCast(lp)));
             _ = w.SetWindowPos(hwnd, null, r.left, r.top, r.right - r.left, r.bottom - r.top, w.SWP_NOZORDER | w.SWP_NOACTIVATE);
             layout();
             return 0;
         },
+        tray.WM_TRAY => {
+            const ev: u32 = @intCast(lp & 0xFFFF);
+            switch (ev) {
+                0x0202, 0x0203, 0x0400, 0x0401 => showFromTray(), // LBUTTONUP, LBUTTONDBLCLK, NIN_SELECT, NIN_KEYSELECT
+                0x0205, 0x007B => { // RBUTTONUP, WM_CONTEXTMENU
+                    var pt: w.POINT = undefined;
+                    _ = wx.GetCursorPos(&pt);
+                    info_mutex.lock();
+                    const can_copy = info.public_url.n > 0;
+                    info_mutex.unlock();
+                    tray.menu(hwnd, pt.x, pt.y, .{ .show = tr("tray.show"), .copy = tr("tray.copy"), .restart = tr("tray.restart"), .exit = tr("tray.exit"), .can_copy = can_copy, .can_restart = app.state == .running or notRunningHere() });
+                },
+                else => {},
+            }
+            return 0;
+        },
         w.WM_DESTROY => {
+            tray.remove();
             log.removeSink(&ring);
             w.PostQuitMessage(0);
             return 0;
@@ -1508,6 +1624,8 @@ fn run(inst: w.HINSTANCE) !i32 {
             app.cfg_path = try std.fs.path.resolve(arena, &.{args[i]});
         } else if (argValue(a, "--config")) |v| {
             app.cfg_path = try std.fs.path.resolve(arena, &.{v});
+        } else if (std.mem.eql(u8, a, "--startup")) {
+            app.startup = true; // started by the Startup-folder shortcut
         } else if (std.mem.eql(u8, a, "--no-start")) {
             app.autostart = false;
         } else if (std.mem.eql(u8, a, "--demo")) {
@@ -1558,7 +1676,8 @@ fn run(inst: w.HINSTANCE) !i32 {
             defer cfg.deinit();
             lang = try arena.dupe(u8, cfg.lang);
             state_dir = try arena.dupe(u8, cfg.state_dir);
-            open_start = cfg.gui_start_server;
+            open_start = if (app.startup) cfg.gui_startup_run else cfg.gui_start_server;
+            app.tray_on = cfg.gui_tray;
             app.port = cfg.port;
             app.host.set(cfg.host);
             app.state_dir.set(cfg.state_dir);
@@ -1613,7 +1732,12 @@ fn run(inst: w.HINSTANCE) !i32 {
         _ = dpi_api.adjustWindowRect(&r, w.WS_OVERLAPPEDWINDOW, 0, 0, app.dpi);
         _ = w.SetWindowPos(hwnd, null, 0, 0, r.right - r.left, r.bottom - r.top, w.SWP_NOMOVE | w.SWP_NOZORDER | w.SWP_NOACTIVATE);
     }
-    _ = w.ShowWindow(hwnd, w.SW_SHOW);
+    setWindowIcons();
+    app.state_dir_main = state_dir;
+    if (app.tray_on) tray.set(hwnd, app.inst, true, px(16));
+    updateTray();
+    // Started with Windows and the tray on: stay in the notification area.
+    if (!(app.startup and app.tray_on and tray.isShown())) _ = w.ShowWindow(hwnd, w.SW_SHOW);
     _ = w.UpdateWindow(hwnd);
     // Start right away (the default, [gui] start_server); otherwise only look
     // whether another DevSpace already serves the port.
