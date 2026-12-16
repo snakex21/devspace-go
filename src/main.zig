@@ -286,6 +286,7 @@ pub fn main() !u8 {
     std.debug.print("{s}\n  {s}\n\n", .{ line, i18n.get("console.stop_hint") });
     log.status("{s}", .{i18n.get("console.ready")});
     try svc.startTunnel(.{ .func = onTunnel });
+    if (svc.cfg.secret_path.len == 0 and svc.tunnel != null) log.err("{s}", .{i18n.get("window.no_secret_warning")});
 
     // waits-forever: the server runs until the user closes the window or presses Ctrl+C.
     if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF);

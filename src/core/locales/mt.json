@@ -243,5 +243,8 @@
  "settings.update_rollback": "Erġa' lura għall-verżjoni preċedenti",
  "settings.update_rollback_hint": "Il-verżjoni preċedenti (%s) tinżamm bħala fajls .old.",
  "settings.update_offline": "Ma setgħux jiġu ċċekkjati l-aġġornamenti: %s",
- "window.update_notice": "Hemm verżjoni ġdida ta' DevSpace disponibbli: %s. Ara Impostazzjonijiet → Aġġornamenti."
+ "window.update_notice": "Hemm verżjoni ġdida ta' DevSpace disponibbli: %s. Ara Impostazzjonijiet → Aġġornamenti.",
+ "settings.secret_off_title": "Titfi l-indirizz sigriet?",
+ "settings.secret_off_confirm": "Mingħajr it-triq sigrieta, kull min jaf l-indirizz tat-tunnel jikseb aċċess sħiħ għad-disk u l-shell ta' dan il-kompjuter.\n\nTitfi t-triq sigrieta xorta?",
+ "window.no_secret_warning": "It-triq sigrieta hija mitfija: kull min jaf l-indirizz tat-tunnel għandu aċċess sħiħ għal dan il-kompjuter. Impostazzjonijiet → Tunnel → Oħloq ġdid."
 }

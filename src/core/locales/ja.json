@@ -243,5 +243,8 @@
  "settings.update_rollback": "以前のバージョンに戻す",
  "settings.update_rollback_hint": "以前のバージョン（%s）は .old ファイルとして保存されます。",
  "settings.update_offline": "アップデートを確認できませんでした: %s",
- "window.update_notice": "DevSpace の新しいバージョンがあります: %s。設定 → アップデートをご覧ください。"
+ "window.update_notice": "DevSpace の新しいバージョンがあります: %s。設定 → アップデートをご覧ください。",
+ "settings.secret_off_title": "秘密のアドレスを無効にしますか？",
+ "settings.secret_off_confirm": "秘密のパスがないと、トンネルのアドレスを知っている人は誰でもこのコンピューターのディスクとシェルに完全にアクセスできてしまいます。\n\nそれでも秘密のパスを無効にしますか？",
+ "window.no_secret_warning": "秘密のパスは無効です。トンネルのアドレスを知っている人は誰でもこのコンピューターに完全にアクセスできます。設定 → トンネル → 新規生成。"
 }

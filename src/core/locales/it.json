@@ -243,5 +243,8 @@
  "settings.update_rollback": "Ripristina la versione precedente",
  "settings.update_rollback_hint": "La versione precedente (%s) viene conservata come file .old.",
  "settings.update_offline": "Impossibile controllare gli aggiornamenti: %s",
- "window.update_notice": "È disponibile una nuova versione di DevSpace: %s. Vedi Impostazioni → Aggiornamenti."
+ "window.update_notice": "È disponibile una nuova versione di DevSpace: %s. Vedi Impostazioni → Aggiornamenti.",
+ "settings.secret_off_title": "Disattivare l'indirizzo segreto?",
+ "settings.secret_off_confirm": "Senza il percorso segreto, chiunque conosca l'indirizzo del tunnel otterrà accesso completo al disco e alla shell di questo computer.\n\nDisattivare comunque il percorso segreto?",
+ "window.no_secret_warning": "Il percorso segreto è disattivato: chiunque conosca l'indirizzo del tunnel ha accesso completo a questo computer. Impostazioni → Tunnel → Genera nuovo."
 }

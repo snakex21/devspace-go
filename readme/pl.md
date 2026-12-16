@@ -11,6 +11,7 @@ DevSpace to mały lokalny serwer MCP dla Windows. Aplikacja AI łączy się z ni
 ## Spis treści
 
 - [Szybki start](#szybki-start)
+- [Aktualizacja z DevSpace 2.x](#aktualizacja-z-devspace-2x)
 - [Okno](#okno)
 - [Ustawienia](#ustawienia)
 - [Tunele i ich kolejność](#tunele-i-ich-kolejność)
@@ -30,6 +31,14 @@ DevSpace to mały lokalny serwer MCP dla Windows. Aplikacja AI łączy się z ni
 5. Kliknij **Kopiuj** przy „Adres serwera MCP” i dodaj ten adres w aplikacji AI (zobacz [Podłączenie](#podłączenie-chatgpt-claude-i-gemini)).
 
 Nie trzeba instalatora ani wiersza poleceń. Wszystkie ustawienia są w oknie i w `devspace.toml`, a oba miejsca są zawsze zgodne.
+
+## Aktualizacja z DevSpace 2.x
+
+1. Zamknij DevSpace 2.x.
+2. Włóż `devspace-gui.exe` (i `devspace.exe`, jeśli używasz konsoli) do folderu starego DevSpace albo do nowego folderu i kliknij dwukrotnie `devspace-gui.exe`.
+3. **Wklej nowy adres w aplikacji AI.** DevSpace 2.x nie miał tajnej ścieżki, więc adres w aplikacji AI kończy się na `/mcp` i przez tunel przestanie działać. Skopiuj z okna nowy **Adres serwera MCP** (kończy się na `/mcp/<sekret>`) i zastąp nim stary adres w aplikacji AI: usuń stary konektor i dodaj nowy z tym adresem.
+
+Ustawienia przechodzą same: przy pierwszym starcie DevSpace 3 jednorazowo odczytuje stary `.devspace\config.json` (foldery, port, tryb dostępu, tunel, domena ngrok) i zapisuje `devspace.toml`. Folder `tools` (`ngrok.exe`, `cloudflared.exe`) działa jak dotąd. Jeśli używasz stałego adresu Cloudflare, skieruj go na nowy port tunelu (zobacz [Tunele](#tunele-i-ich-kolejność)).
 
 ## Okno
 
@@ -55,7 +64,7 @@ DevSpace może startować razem z Windows (skrót w folderze Autostart) i chowa�
 |---|---|
 | Adres lokalny | Adres nasłuchiwania (`127.0.0.1` = tylko ten komputer, zalecane) i port (domyślnie `7676`). |
 | Foldery | Foldery projektów, które AI może otworzyć; pierwszy jest domyślny. **Dostęp poza projekt**: Cały komputer (domyślnie), Wybrane foldery albo Tylko projekt. |
-| Wygląd i język | 48 języków (albo język Windows), motyw Jasny, Ciemny lub Systemowy, szczegółowość dziennika. |
+| Wygląd i język | 47 języków (albo język Windows), motyw Jasny, Ciemny lub Systemowy, szczegółowość dziennika. |
 | Start | Uruchamianie serwera i tunelu przy otwarciu okna (domyślnie włączone), start razem z Windows, ikona w zasobniku. |
 | Tunel | Kolejność tuneli, domena ngrok i ścieżka do `ngrok.exe`, stały adres Cloudflare i jego token, tajna ścieżka. |
 | Aktualizacje | Sprawdzanie aktualizacji i to, czy sprawdzać przy starcie (najwyżej raz dziennie). |
@@ -71,7 +80,7 @@ Aplikacja AI działa w chmurze, więc potrzebuje publicznego adresu HTTPS, któr
 
 | Tunel | Adres | Czego potrzebuje |
 |---|---|---|
-| Stały adres Cloudflare | Własna nazwa hosta, nigdy się nie zmienia | Domena w Cloudflare i token tunelu z Cloudflare Zero Trust; `cloudflared.exe` w `tools`. |
+| Stały adres Cloudflare | Własna nazwa hosta, nigdy się nie zmienia | Domena w Cloudflare i token tunelu z Cloudflare Zero Trust; `cloudflared.exe` w `tools`. W Cloudflare ustaw usługę tunelu na `http://127.0.0.1:7677` (port lokalny + 1). |
 | **ngrok (zalecany)** | Twoja darmowa stała domena, nigdy się nie zmienia | Darmowe konto ngrok, `ngrok.exe` w `tools`, token zapisany poleceniem `ngrok config add-authtoken` i domena w Ustawieniach. |
 | Szybki tunel Cloudflare | Losowy, nowy przy każdym starcie | `cloudflared.exe` w `tools`. Bez konta. |
 | pinggy | Losowy, nowy przy każdym starcie | `ssh.exe` (wbudowany w Windows). Bez konta; darmowe sesje mają limit czasu. |
@@ -108,6 +117,9 @@ AI otwiera jeden z Twoich folderów projektów jako obszar roboczy i używa tych
 
 - **Tajna ścieżka.** Publiczny adres kończy się na `/mcp/<sekret>`. Zapytania przez tunel bez niej dostają `404`. Dzięki temu obcy, którzy trafią na adres tunelu, nie wejdą dalej. Traktuj pełny adres jak hasło. Jeśli wycieknie, kliknij **Wygeneruj nową** w Ustawieniach i wklej nowy adres w aplikacji AI.
 - **Domyślnie dostęp do całego dysku.** Przy ustawieniu „Cały komputer” AI może czytać i zapisywać każdy folder na Twoich dyskach, nie tylko otwarty projekt. Magazyny danych logowania (klucze SSH, hasła przeglądarek i podobne) oraz ustawienia samego DevSpace są zawsze zablokowane. Aby ograniczyć dostęp, wybierz **Wybrane foldery** albo **Tylko projekt**. Każdy dostęp poza projektem jest zapisywany w `.devspace-state\outside-access.log`.
+- **Ruch z tunelu ma własny port.** Tunele przekazują ruch na osobny port na `127.0.0.1` (port lokalny + 1, domyślnie `7677`). Wszystko, co tam trafia, jest traktowane jak ruch z internetu i wymaga tajnej ścieżki, niezależnie od nagłówków. Port lokalny odpowiada tylko programom na tym komputerze; zapytania od programów tunelujących, z nagłówkami przekazywania albo z powtórzonym nagłówkiem `Host` są odrzucane albo traktowane jak zdalne.
+- **Sekrety samego DevSpace są zablokowane.** `devspace.toml` i każda jego kopia (np. `devspace.toml.bak-...`), folder `.devspace-state` i `cloudflare-tunnel.json` nie dają się odczytać ani zmienić narzędziami plikowymi, w żadnym folderze i w żadnym trybie dostępu.
+- **Wyłączenie tajnej ścieżki** przy ustawionym tunelu wymaga potwierdzenia, a okno pokazuje czerwone ostrzeżenie tak długo, jak jest wyłączona.
 - **Polecenia działają na Twoich uprawnieniach.** Narzędzie `bash` uruchamia polecenia z uprawnieniami Twojego konta Windows. Podłączaj tylko aplikacje AI, którym ufasz, i zaglądaj do dziennika.
 - **Tylko lokalnie.** Przy `provider = 'off'` nic nie jest dostępne z zewnątrz; serwer nasłuchuje na `127.0.0.1`.
 

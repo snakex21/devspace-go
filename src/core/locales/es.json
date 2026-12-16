@@ -243,5 +243,8 @@
  "settings.update_rollback": "Restaurar la versión anterior",
  "settings.update_rollback_hint": "La versión anterior (%s) se conserva como archivos .old.",
  "settings.update_offline": "No se pudieron buscar actualizaciones: %s",
- "window.update_notice": "Hay una nueva versión de DevSpace: %s. Consulta Configuración → Actualizaciones."
+ "window.update_notice": "Hay una nueva versión de DevSpace: %s. Consulta Configuración → Actualizaciones.",
+ "settings.secret_off_title": "¿Desactivar la dirección secreta?",
+ "settings.secret_off_confirm": "Sin la ruta secreta, cualquiera que conozca la dirección del túnel tendrá acceso completo al disco y a la shell de este equipo.\n\n¿Desactivar la ruta secreta de todos modos?",
+ "window.no_secret_warning": "La ruta secreta está desactivada: cualquiera que conozca la dirección del túnel tiene acceso completo a este equipo. Ajustes → Túnel → Generar nueva."
 }

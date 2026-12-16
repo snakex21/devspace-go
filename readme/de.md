@@ -1,136 +1,148 @@
 # DevSpace
 
-**Lass ChatGPT, Claude oder eine andere KI-App in den Projekten auf deinem eigenen Windows-Computer arbeiten.**
+**Lassen Sie ChatGPT, Claude oder eine andere KI-App in den Projekten auf Ihrem eigenen Windows-Computer arbeiten.**
 
-DevSpace ist ein kleiner lokaler MCP-Server für Windows. Deine KI-App verbindet sich über einen öffentlichen Tunnel damit und kann dann Code in deinen lokalen Ordnern lesen, durchsuchen, bearbeiten und ausführen. Die Dateien bleiben auf deinem Computer, und nichts wird zu einem zusätzlichen Dienst hochgeladen: DevSpace öffnet nur den Tunnel und beantwortet die Anfragen der KI-App.
+DevSpace ist ein kleiner lokaler MCP-Server für Windows. Ihre KI-App verbindet sich über einen öffentlichen Tunnel damit und kann dann Code in Ihren lokalen Ordnern lesen, durchsuchen, bearbeiten und ausführen. Die Dateien bleiben auf Ihrem Computer, und es wird nichts in einen zusätzlichen Dienst hochgeladen: DevSpace öffnet nur den Tunnel und beantwortet die Anfragen der KI-App.
 
 ![DevSpace-Fenster, läuft](../docs/img/en-overview-dark.png)
 
-[English](../README.md) · [Polski](pl.md) · [weitere Sprachen](../README.md)
+[English](../README.md) · [Polski](pl.md) · [Andere Sprachen](../README.md)
 
 ## Inhalt
 
 - [Schnellstart](#schnellstart)
+- [Upgrade von DevSpace 2.x](#upgrade-von-devspace-2x)
 - [Das Fenster](#das-fenster)
 - [Einstellungen](#einstellungen)
 - [Tunnel und ihre Reihenfolge](#tunnel-und-ihre-reihenfolge)
-- [Verbindung mit ChatGPT, Claude und Gemini](#verbindung-mit-chatgpt-claude-und-gemini)
-- [Was die KI tun kann](#was-die-ki-tun-kann)
+- [ChatGPT, Claude und Gemini verbinden](#chatgpt-claude-und-gemini-verbinden)
+- [Was die KI kann](#was-die-ki-kann)
 - [Sicherheit](#sicherheit)
 - [Updates](#updates)
 - [Fehlerbehebung](#fehlerbehebung)
-- [Aus dem Quellcode erstellen](#aus-dem-quellcode-erstellen)
+- [Aus dem Quellcode bauen](#aus-dem-quellcode-bauen)
 
 ## Schnellstart
 
-1. Lade `devspace-gui.exe` von [Releases](https://github.com/snakex21/devspace-go/releases) herunter und lege sie in einen eigenen Ordner, zum Beispiel `C:\DevSpace`. `devspace.exe` ist derselbe Server ohne Fenster, für eine Konsole.
-2. Für eine stabile öffentliche Adresse richte ein kostenloses [ngrok](https://ngrok.com)-Konto ein. Lege `ngrok.exe` in einen Ordner `tools` neben DevSpace, führe einmal `ngrok config add-authtoken <dein Token>` aus und kopiere deine kostenlose feste Domain (zum Beispiel `name.ngrok-free.app`) aus dem ngrok-Dashboard.
-3. Doppelklicke auf `devspace-gui.exe`. Beim ersten Start schreibt es eine kommentierte `devspace.toml` neben sich selbst und startet den Server und den Tunnel.
-4. Füge im Reiter **Einstellungen** deine Projektordner hinzu und trage die ngrok-Domain ein. Klicke dann auf **Speichern** und **Neu starten**.
-5. Klicke neben „MCP-Serveradresse“ auf **Kopieren** und füge diese Adresse in deiner KI-App hinzu (siehe [Verbindung](#verbindung-mit-chatgpt-claude-und-gemini)).
+1. Laden Sie `devspace-gui.exe` von [Releases](https://github.com/snakex21/devspace-go/releases) herunter und legen Sie es in einen eigenen Ordner, zum Beispiel `C:\DevSpace`. `devspace.exe` ist derselbe Server ohne Fenster, für eine Konsole.
+2. Für eine stabile öffentliche Adresse holen Sie sich ein kostenloses Konto bei [ngrok](https://ngrok.com). Legen Sie `ngrok.exe` in einen Ordner `tools` neben DevSpace, führen Sie einmalig `ngrok config add-authtoken <your token>` aus und kopieren Sie Ihre kostenlose statische Domain (zum Beispiel `name.ngrok-free.app`) aus dem ngrok-Dashboard.
+3. Doppelklicken Sie auf `devspace-gui.exe`. Beim ersten Start schreibt es eine kommentierte `devspace.toml` neben sich selbst und startet Server und Tunnel.
+4. Fügen Sie unter **Einstellungen** Ihre Projektordner hinzu und tragen Sie die ngrok-Domain ein. Klicken Sie dann auf **Speichern** und **Neu starten**.
+5. Klicken Sie neben "MCP-Serveradresse" auf **Kopieren** und fügen Sie diese Adresse in Ihrer KI-App hinzu (siehe [Verbinden](#chatgpt-claude-und-gemini-verbinden)).
 
-Es ist weder ein Installationsprogramm noch eine Kommandozeile nötig. Alle Einstellungen befinden sich im Fenster und in `devspace.toml`; beide bleiben synchron.
+Es wird weder ein Installationsprogramm noch eine Kommandozeile benötigt. Alle Einstellungen befinden sich im Fenster und in `devspace.toml`; beide bleiben synchron.
+
+## Upgrade von DevSpace 2.x
+
+1. Beenden Sie DevSpace 2.x.
+2. Legen Sie `devspace-gui.exe` (und `devspace.exe`, falls Sie die Konsole nutzen) in den Ordner Ihres alten DevSpace oder in einen neuen Ordner und doppelklicken Sie auf `devspace-gui.exe`.
+3. **Fügen Sie die neue Adresse in Ihre KI-App ein.** DevSpace 2.x hatte keinen geheimen Pfad, daher endet die Adresse in Ihrer KI-App auf `/mcp` und funktioniert über den Tunnel nicht mehr. Kopieren Sie den neuen **MCP-Serveradresse** aus dem Fenster (er endet auf `/mcp/<secret>`) und ersetzen Sie die alte Adresse in Ihrer KI-App: Entfernen Sie den alten Connector und fügen Sie einen neuen mit dieser Adresse hinzu.
+
+Ihre Einstellungen werden übernommen: Beim ersten Start liest DevSpace 3 die alte Datei `.devspace\config.json` einmalig ein (Ordner, Port, Zugriffsmodus, Tunnel, ngrok-Domain) und schreibt `devspace.toml`. Der Ordner `tools` (`ngrok.exe`, `cloudflared.exe`) wird wie bisher verwendet. Wenn Sie eine dauerhafte Cloudflare-Adresse nutzen, richten Sie sie auf den neuen Tunnelport aus (siehe [Tunnel](#tunnel-und-ihre-reihenfolge)).
 
 ## Das Fenster
 
 **Übersicht** zeigt:
 
-- die **MCP-Serveradresse**: die öffentliche Adresse mit dem geheimen Pfad. Sie bleibt verborgen, bis du auf **Anzeigen** klickst; **Kopieren** kopiert sie;
-- den verwendeten **Tunnel** und seinen Zustand;
-- die **Lokale Adresse** (`http://127.0.0.1:7676/mcp`) und die Einstellungsdatei;
+- den **MCP-Serveradresse**: die öffentliche Adresse mit dem geheimen Pfad. Sie ist ausgeblendet, bis Sie auf **Anzeigen** klicken; **Kopieren** kopiert sie;
+- den verwendeten **Tunnel** und seinen Status;
+- das **Lokale Adresse** (`http://127.0.0.1:7676/mcp`) und die Einstellungsdatei;
 - **Starten**, **Beenden** und **Neu starten** sowie **Wie verbinde ich mich?**;
-- das **Protokoll**: eine Zeile für jeden Werkzeugaufruf der KI (was, wo, Ergebnis und Uhrzeit), dazu Verbindungsmeldungen und Fehler. Filtere mit Alle / Tools / Verbindung / Fehler oder durchsuche es.
+- das **Protokoll**: eine Zeile für jeden Werkzeugaufruf der KI (was, wo, das Ergebnis und die Uhrzeit) sowie Verbindungsmeldungen und Fehler. Filtern Sie es mit Alle / Tools / Verbindung / Fehler oder durchsuchen Sie es.
 
-![So verbindest du dich](../docs/img/en-help.png)
+![So verbinden Sie sich](../docs/img/en-help.png)
 
-Läuft bereits eine andere DevSpace-Instanz auf demselben Port (zum Beispiel die Konsolenversion), meldet das Fenster dies und bietet **Übernehmen** oder **Nur ansehen** an.
+Läuft bereits ein anderes DevSpace auf demselben Port (zum Beispiel die Konsolenversion), zeigt das Fenster dies an und bietet **Übernehmen** oder **Nur ansehen** an.
 
-DevSpace kann mit Windows starten (eine Verknüpfung im Autostart-Ordner) und im Benachrichtigungsbereich bleiben. Das Tray-Symbol zeigt den Zustand, und sein Menü enthält Anzeigen, Adresse kopieren, Neu starten und Beenden.
+DevSpace kann zusammen mit Windows starten (eine Verknüpfung in Ihrem Autostart-Ordner) und im Benachrichtigungsbereich bleiben. Das Symbol im Infobereich zeigt den Status, und sein Menü enthält Anzeigen, Adresse kopieren, Neu starten und Beenden.
 
 ## Einstellungen
 
 ![Einstellungen](../docs/img/en-settings-dark.png)
 
-| Abschnitt | Was du einstellst |
+| Abschnitt | Was Sie einstellen |
 |---|---|
-| Lokale Adresse | Listen-Adresse (`127.0.0.1` = nur dieser Computer, empfohlen) und Port (Standard `7676`). |
+| Lokale Adresse | Lauschadresse (`127.0.0.1` = nur dieser Computer, empfohlen) und Port (Standard `7676`). |
 | Ordner | Projektordner, die die KI öffnen darf; der erste ist der Standard. **Zugriff außerhalb des Projekts**: Ganzer Computer (Standard), Aufgeführte Ordner oder Nur Projekt. |
-| Darstellung und Sprache | 48 Sprachen (oder die Windows-Sprache), Design Hell, Dunkel oder System, Detailgrad des Protokolls. |
-| Starten | Server und Tunnel starten, wenn sich das Fenster öffnet (Standard: ein); mit Windows starten; Symbol im Benachrichtigungsbereich behalten. |
-| Tunnel | Die Tunnelreihenfolge, die ngrok-Domain und der Pfad zu `ngrok.exe`, eine dauerhafte Cloudflare-Adresse mit Token, der geheime Pfad. |
-| Updates | Nach Updates suchen, und ob beim Start geprüft wird (höchstens einmal am Tag). |
-| Wiederherstellen | **Standardeinstellungen wiederherstellen**: Die aktuelle Datei wird als `devspace.toml.bak-<Datum-Uhrzeit>` gesichert; der geheime Pfad bleibt erhalten, sofern du keinen neuen verlangst. Jeder Abschnitt hat außerdem einen eigenen Link **Standardwerte wiederherstellen**. |
+| Darstellung und Sprache | 47 Sprachen (oder die Windows-Sprache), das Design Hell, Dunkel oder System sowie der Detailgrad des Protokolls. |
+| Starten | Server und Tunnel beim Öffnen des Fensters starten (Standard: ein); mit Windows starten; das Symbol im Benachrichtigungsbereich behalten. |
+| Tunnel | Die Tunnelreihenfolge, die ngrok-Domain und den Pfad zu `ngrok.exe`, eine dauerhafte Cloudflare-Adresse und ihr Token sowie den geheimen Pfad. |
+| Updates | Nach Updates suchen und ob beim Start geprüft wird (höchstens einmal pro Tag). |
+| Wiederherstellen | **Standardeinstellungen wiederherstellen**: Die aktuelle Datei wird als `devspace.toml.bak-<date-time>` aufbewahrt, und der geheime Pfad bleibt erhalten, außer Sie fordern einen neuen an. Jeder Abschnitt hat außerdem einen eigenen Link **Standardwerte wiederherstellen**. |
 
-Änderungen werden mit **Speichern** gespeichert. Einige davon (Port, Tunnel) gelten erst nach **Neu starten**; das Fenster sagt dir Bescheid.
+Änderungen werden mit **Speichern** gespeichert. Einige davon (Port, Tunnel) gelten erst nach **Neu starten**; das Fenster zeigt Ihnen an, wann das der Fall ist.
 
 ## Tunnel und ihre Reihenfolge
 
-Die KI-App läuft in der Cloud und braucht deshalb eine öffentliche HTTPS-Adresse, die zu deinem Computer führt. DevSpace probiert die Tunnel von oben nach unten aus und verwendet den ersten, der funktioniert:
+Die KI-App läuft in der Cloud, daher braucht sie eine öffentliche HTTPS-Adresse, die zu Ihrem Computer führt. DevSpace probiert die Tunnel von oben nach unten in der Liste aus und verwendet den ersten, der funktioniert:
 
 ![Tunnelreihenfolge](../docs/img/en-tunnels-dark.png)
 
-| Tunnel | Adresse | Was er braucht |
+| Tunnel | Adresse | Was er benötigt |
 |---|---|---|
-| Dauerhafte Cloudflare-Adresse | Dein eigener Hostname, ändert sich nie | Eine Domain bei Cloudflare und ein Tunnel-Token aus Cloudflare Zero Trust; `cloudflared.exe` in `tools`. |
-| **ngrok (empfohlen)** | Deine kostenlose feste Domain, ändert sich nie | Ein kostenloses ngrok-Konto, `ngrok.exe` in `tools`, das mit `ngrok config add-authtoken` gespeicherte Authtoken und die Domain in Einstellungen. |
-| Schneller Cloudflare-Tunnel | Zufällig, bei jedem Start neu | `cloudflared.exe` in `tools`. Kein Konto. |
-| pinggy | Zufällig, bei jedem Start neu | `ssh.exe` (in Windows integriert). Kein Konto; kostenlose Sitzungen sind zeitlich begrenzt. |
+| Dauerhafte Cloudflare-Adresse | Ihr eigener Hostname, ändert sich nie | Eine Domain bei Cloudflare und ein Tunnel-Token aus Cloudflare Zero Trust; `cloudflared.exe` in `tools`. Stellen Sie in Cloudflare den Dienst des Tunnels auf `http://127.0.0.1:7677` ein (lokaler Port + 1). |
+| **ngrok (empfohlen)** | Ihre kostenlose statische Domain, ändert sich nie | Ein kostenloses ngrok-Konto, `ngrok.exe` in `tools`, das mit `ngrok config add-authtoken` gespeicherte Authtoken und die Domain unter **Einstellungen**. |
+| Schneller Cloudflare-Tunnel | Zufällig, bei jedem Start neu | `cloudflared.exe` in `tools`. Kein Konto nötig. |
+| pinggy | Zufällig, bei jedem Start neu | `ssh.exe` (in Windows integriert). Kein Konto nötig; kostenlose Sitzungen sind zeitlich begrenzt. |
 
-Eine stabile Adresse ist wichtig: Bei einer zufälligen musst du nach jedem Neustart die neue Adresse in deiner KI-App eintragen. Deshalb ist ngrok mit einer kostenlosen festen Domain die empfohlene Wahl. Entferne das Häkchen bei einem Tunnel, um ihn zu überspringen, verwende die Pfeile, um die Reihenfolge zu ändern, oder setze `provider = 'off'` in `devspace.toml`, damit DevSpace nur lokal läuft.
+Eine stabile Adresse ist wichtig: Bei einer zufälligen Adresse müssen Sie nach jedem Neustart die neue Adresse in Ihrer KI-App einfügen. Deshalb ist ngrok mit einer kostenlosen statischen Domain die empfohlene Wahl. Entfernen Sie das Häkchen bei einem Tunnel, um ihn zu überspringen, verwenden Sie die Pfeile, um die Reihenfolge zu ändern, oder setzen Sie `provider = 'off'` in `devspace.toml`, um DevSpace nur lokal zu betreiben.
 
-Bricht der Tunnel ab (Ruhezustand, Netzwerkwechsel, Limit des Anbieters), bemerkt DevSpace das und verbindet sich erneut; bei Bedarf wechselt es zum nächsten Tunnel.
+Wenn der Tunnel abbricht (Ruhezustand, Netzwerkwechsel, Limit des Anbieters), bemerkt DevSpace das, verbindet sich erneut und weicht bei Bedarf auf den nächsten Tunnel aus.
 
-## Verbindung mit ChatGPT, Claude und Gemini
+## ChatGPT, Claude und Gemini verbinden
 
-Kopiere die **MCP-Serveradresse** aus dem Fenster. Sie sieht etwa so aus: `https://name.ngrok-free.app/mcp/<secret>`. Füge sie in deiner KI-App als entfernten MCP-Server hinzu. DevSpace verwendet den Streamable-HTTP-Transport und braucht keine Anmeldung (OAuth).
+Kopieren Sie den **MCP-Serveradresse** aus dem Fenster. Er sieht so aus: `https://name.ngrok-free.app/mcp/<secret>`. Fügen Sie ihn in Ihrer KI-App als entfernten MCP-Server hinzu. DevSpace verwendet den Streamable-HTTP-Transport und benötigt keine Anmeldung (OAuth).
 
 - **ChatGPT**: Settings → Apps & Connectors → Advanced → Developer mode einschalten, dann Create → Adresse einfügen → Authentication: none.
 - **Claude** (claude.ai oder die Desktop-App): Settings → Connectors → Add custom connector → Adresse einfügen.
-- **Gemini**: Die Gemini CLI verbindet sich mit MCP-Servern (`"httpUrl"` in ihrer `settings.json`). Die Gemini-Web-App hatte zum Zeitpunkt der Erstellung keine eigenen Connectors.
+- **Gemini**: Die Gemini CLI verbindet sich mit MCP-Servern (`"httpUrl"` in ihrer `settings.json`). Die Gemini-Weboberfläche hatte zum Zeitpunkt der Erstellung keine eigenen Connectors.
 
 Menünamen in den KI-Apps können je nach Version und Sprache abweichen.
 
-DevSpace wurde mit ChatGPT getestet. Claude und Gemini folgen demselben MCP-Standard, wurden mit DevSpace aber noch nicht getestet.
+DevSpace wurde mit ChatGPT getestet. Claude und Gemini folgen demselben MCP-Standard, wurden aber noch nicht mit DevSpace getestet.
 
-## Was die KI tun kann
+## Was die KI kann
 
-Die KI öffnet einen deiner Projektordner als Arbeitsbereich und verwendet dann diese Werkzeuge:
+Die KI öffnet einen Ihrer Projektordner als Arbeitsbereich und verwendet dann diese Werkzeuge:
 
 | Werkzeug | Was es tut |
 |---|---|
-| `open_workspace`, `open_default_workspace` | Einen Projektordner öffnen (und dessen `AGENTS.md` / `CLAUDE.md` lesen). |
-| `read`, `write`, `edit` | Dateien lesen, schreiben, Teile davon ändern. |
-| `mkdir`, `move`, `ls` | Ordner anlegen, verschieben oder umbenennen, auflisten. |
-| `grep`, `glob` | Inhalte und Dateinamen durchsuchen. |
-| `bash`, `bash_jobs` | Befehle ausführen (standardmäßig PowerShell; cmd, pwsh oder bash nach Wahl), auch lange Befehle im Hintergrund, die du im Fenster stoppen kannst. |
+| `open_workspace`, `open_default_workspace` | Öffnet einen Projektordner (und liest dessen `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Liest Dateien, schreibt sie und ändert Teile davon. |
+| `mkdir`, `move`, `ls` | Erstellt Ordner, verschiebt oder benennt um, listet Inhalte auf. |
+| `grep`, `glob` | Durchsucht Inhalte und Dateinamen. |
+| `bash`, `bash_jobs` | Führt Befehle aus (standardmäßig PowerShell; cmd, pwsh oder bash, wenn Sie es wählen), auch lange Befehle im Hintergrund, die Sie im Fenster stoppen können. |
 
 ## Sicherheit
 
-- **Der geheime Pfad.** Die öffentliche Adresse endet mit `/mcp/<secret>`. Anfragen über den Tunnel ohne ihn erhalten `404`. So bleiben Fremde fern, die deine Tunneladresse finden. Behandle die vollständige Adresse wie ein Passwort. Wenn sie durchsickert, klicke in Einstellungen auf **Neu erzeugen** und füge die neue Adresse in deiner KI-App ein.
-- **Vollzugriff auf die Festplatte ist der Standard.** Im Modus „Ganzer Computer“ kann die KI jeden Ordner auf deinen Laufwerken lesen und beschreiben, nicht nur das geöffnete Projekt. Speicher für Zugangsdaten (SSH-Schlüssel, Browserpasswörter und Ähnliches) sowie die eigenen Einstellungen von DevSpace sind immer gesperrt. Um den Zugriff einzuschränken, wähle **Aufgeführte Ordner** oder **Nur Projekt**. Jeder Zugriff außerhalb des Projekts wird in `.devspace-state\outside-access.log` protokolliert.
-- **Befehle laufen als du.** Das Werkzeug `bash` führt Befehle mit den Rechten deines Windows-Kontos aus. Verbinde nur KI-Apps, denen du vertraust, und behalte das Protokoll im Auge.
+- **Der geheime Pfad.** Die öffentliche Adresse endet auf `/mcp/<secret>`. Anfragen über den Tunnel ohne ihn erhalten `404`. So bleiben Fremde, die Ihre Tunneladresse finden, ausgeschlossen. Behandeln Sie die vollständige Adresse wie ein Passwort. Falls sie durchsickert, klicken Sie in **Einstellungen** auf **Neu erzeugen** und fügen Sie die neue Adresse in Ihrer KI-App ein.
+- **Vollständiger Datenträgerzugriff ist der Standard.** Im Modus "Ganzer Computer" kann die KI jeden Ordner auf Ihren Laufwerken lesen und beschreiben, nicht nur das geöffnete Projekt. Speicher für Zugangsdaten (SSH-Schlüssel, Browser-Passwörter und Ähnliches) und die eigenen Einstellungen von DevSpace sind immer gesperrt. Um den Zugriff einzuschränken, wählen Sie **Aufgeführte Ordner** oder **Nur Projekt**. Jeder Zugriff außerhalb des Projekts wird in `.devspace-state\outside-access.log` protokolliert.
+- **Der Tunnelverkehr hat einen eigenen Port.** Tunnel leiten an einen separaten Port auf `127.0.0.1` weiter (lokaler Port + 1, standardmäßig `7677`). Alles, was dort ankommt, gilt als aus dem Internet kommend und benötigt den geheimen Pfad, unabhängig von seinen Headern. Der lokale Port antwortet nur Programmen auf diesem Computer; Anfragen von Tunnelprogrammen mit Weiterleitungs-Headern oder mit einem wiederholten `Host`-Header werden abgelehnt oder als extern behandelt.
+- **Die eigenen Geheimnisse von DevSpace sind gesperrt.** `devspace.toml` und jede Kopie davon (zum Beispiel `devspace.toml.bak-...`), der Ordner `.devspace-state` und `cloudflare-tunnel.json` können über die Dateiwerkzeuge weder gelesen noch geändert werden, in jedem Ordner und in jedem Zugriffsmodus.
+- **Das Abschalten des geheimen Pfads** bei eingerichtetem Tunnel verlangt eine Bestätigung, und das Fenster zeigt so lange eine rote Warnung, wie er ausgeschaltet bleibt.
+- **Befehle laufen in Ihrem Namen.** Das Werkzeug `bash` führt Befehle mit den Rechten Ihres Windows-Kontos aus. Verbinden Sie nur KI-Apps, denen Sie vertrauen, und behalten Sie das Protokoll im Blick.
 - **Nur lokal.** Mit `provider = 'off'` ist von außen nichts erreichbar; der Server lauscht auf `127.0.0.1`.
 
 ## Updates
 
-**Einstellungen → Updates → Nach Updates suchen** prüft die [GitHub-Releases](https://github.com/snakex21/devspace-go/releases) dieses Repositorys. Mit eingeschalteter Option „Beim Start von DevSpace prüfen (höchstens einmal täglich)“ (Standard) wird höchstens einmal am Tag geprüft, und DevSpace meldet nur; ohne deinen Klick wird nichts installiert.
+**Einstellungen → Updates → Nach Updates suchen** sieht in den [GitHub-Releases](https://github.com/snakex21/devspace-go/releases) dieses Repositorys nach. Ist "Beim Start von DevSpace prüfen (höchstens einmal täglich)" eingeschaltet (Standard), prüft es höchstens einmal täglich und teilt Ihnen nur mit, dass es Neuigkeiten gibt; ohne Ihren Klick wird nichts installiert.
 
-**Herunterladen und installieren** lädt `devspace-gui.exe`, `devspace.exe` und `SHA256SUMS` herunter und prüft beide Programmdateien anhand der Summen. Stimmt eine Summe nicht, ändert sich nichts. Andernfalls schließt sich DevSpace, ersetzt seine Dateien, behält die bisherigen als `.old` und startet neu. **Neuerungen** zeigt die Versionshinweise. **Vorherige Version wiederherstellen** stellt die `.old`-Dateien wieder her.
+**Herunterladen und installieren** lädt `devspace-gui.exe`, `devspace.exe` und `SHA256SUMS` herunter und prüft beide Dateien anhand der Prüfsummen. Stimmt eine Summe nicht, bleibt alles unverändert. Andernfalls beendet sich DevSpace, ersetzt seine Dateien, behält die bisherigen als `.old` und startet neu. **Neuerungen** zeigt die Versionshinweise. **Vorherige Version wiederherstellen** stellt die `.old`-Dateien wieder her.
 
-Deine `devspace.toml` und der Ordner `.devspace-state` werden durch ein Update nicht verändert.
+Ihre `devspace.toml` und der Ordner `.devspace-state` werden durch ein Update nicht verändert.
 
 ## Fehlerbehebung
 
 | Problem | Was zu tun ist |
 |---|---|
-| „Port 7676 ist belegt“ | Ein anderes Programm nutzt den Port. Das Fenster nennt es; wähle in Einstellungen einen anderen Port oder schließe das andere Programm. Ist es eine andere DevSpace-Instanz, verwende Übernehmen. |
-| Der Tunnel startet nicht | Prüfe das Protokoll (Filter Verbindung). Bei ngrok: Liegt `ngrok.exe` in `tools`, ist das Authtoken gespeichert, stimmt die Domain? DevSpace probiert danach den nächsten Tunnel. |
-| Die KI-App kann keine Verbindung herstellen | Kopiere die Adresse erneut (sie muss mit deinem geheimen Pfad enden), prüfe, ob der Zustand „Läuft“ ist und der Tunnel „ngrok — aktiv“ anzeigt. Bei einem zufälligen Tunnel ändert sich die Adresse bei jedem Start. |
-| Adresse nach Neustart geändert | Verwende einen stabilen Tunnel: ngrok mit fester Domain oder eine dauerhafte Cloudflare-Adresse. |
-| Einstellungen sind schiefgelaufen | Einstellungen → Wiederherstellen → Standardeinstellungen wiederherstellen. Die alte Datei bleibt als `devspace.toml.bak-...` erhalten. |
-| DevSpace ist abgestürzt | Es startet von selbst neu und zeigt beim nächsten Mal einen kurzen Bericht. Das vollständige Protokoll liegt in `.devspace-state\logs`. |
+| "Port 7676 is in use" | Ein anderes Programm verwendet den Port. Das Fenster nennt es; wählen Sie in Einstellungen einen anderen Port oder schließen Sie das andere Programm. Handelt es sich um ein anderes DevSpace, verwenden Sie Übernehmen. |
+| Der Tunnel startet nicht | Prüfen Sie das Protokoll (Filter Verbindung). Bei ngrok: Liegt `ngrok.exe` in `tools`, ist das Authtoken gespeichert, stimmt die Domain? DevSpace versucht dann den nächsten Tunnel. |
+| Die KI-App kann sich nicht verbinden | Kopieren Sie die Adresse erneut (sie muss auf Ihren geheimen Pfad enden), prüfen Sie, ob der Status "Läuft" lautet und der Tunnel "ngrok — aktiv" anzeigt. Bei einem zufälligen Tunnel ändert sich die Adresse bei jedem Start. |
+| Adresse hat sich nach einem Neustart geändert | Verwenden Sie einen stabilen Tunnel: ngrok mit einer statischen Domain oder eine dauerhafte Cloudflare-Adresse. |
+| Die Einstellungen sind durcheinander | Einstellungen → Wiederherstellen → Standardeinstellungen wiederherstellen. Die alte Datei bleibt als `devspace.toml.bak-...` erhalten. |
+| DevSpace ist abgestürzt | Es startet selbstständig neu und zeigt beim nächsten Mal einen kurzen Bericht. Das vollständige Protokoll liegt in `.devspace-state\logs`. |
 
-## Aus dem Quellcode erstellen
+## Aus dem Quellcode bauen
 
 DevSpace 3 ist in [Zig](https://ziglang.org) 0.15.2 geschrieben und hat keine weiteren Abhängigkeiten.
 
@@ -140,8 +152,8 @@ zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
-`zig.cmd` startet den festgelegten Compiler aus `tools\` (siehe [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Die GUI- und Resilienztests liegen in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) und [docs/RESILIENCE.md](../docs/RESILIENCE.md) beschreiben Entwurf und Testergebnisse.
+`zig.cmd` startet den festgelegten Compiler aus `tools\` (siehe [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Die GUI- und Robustheitstests liegen in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) und [docs/RESILIENCE.md](../docs/RESILIENCE.md) beschreiben das Design und die Testergebnisse.
 
-Versionen vor 3.0 waren in Go geschrieben. Dieser Code steht in der Git-Historie (Tag oder Commit vor dem Wechsel); DevSpace 3 liest deren alte `.devspace\config.json` einmalig ein und erzeugt daraus `devspace.toml`.
+Versionen vor 3.0 wurden in Go geschrieben. Dieser Code befindet sich in der Git-Historie (ein Tag oder Commit vor der Umstellung); DevSpace 3 liest die alte `.devspace\config.json` einmalig und schreibt daraus `devspace.toml`.
 
-Die Lizenzen der mitgelieferten Teile stehen in [NOTICE.md](../NOTICE.md).
+Die Lizenzen der mitgelieferten Teile finden Sie in [NOTICE.md](../NOTICE.md).

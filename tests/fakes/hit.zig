@@ -1,0 +1,45 @@
+//! Shared by the fake tunnel programs: when FAKE_TUNNEL_HIT_FILE is set,
+//! send requests that pretend to be local to where the tunnel forwards
+//! (`origin`, or FAKE_TUNNEL_HIT_ADDR for a named tunnel whose target is set
+//! in the Cloudflare dashboard) and write "<case> <status>" lines to the
+//! file. The server must treat all of them as remote.
+
+const std = @import("std");
+const ws2 = std.os.windows.ws2_32;
+
+const ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
+
+pub fn run(gpa: std.mem.Allocator, origin0: []const u8) void {
+    const file = std.process.getEnvVarOwned(gpa, "FAKE_TUNNEL_HIT_FILE") catch return;
+    const origin = std.process.getEnvVarOwned(gpa, "FAKE_TUNNEL_HIT_ADDR") catch gpa.dupe(u8, origin0) catch return;
+    const secret = std.process.getEnvVarOwned(gpa, "FAKE_TUNNEL_SECRET") catch gpa.dupe(u8, "") catch return;
+    const o = std.mem.trimLeft(u8, origin, "htp:/");
+    const colon = std.mem.lastIndexOfScalar(u8, o, ':') orelse return;
+    const port = std.fmt.parseInt(u16, o[colon + 1 ..], 10) catch return;
+    const addr = std.net.Address.parseIp(o[0..colon], port) catch return;
+    var out: std.ArrayList(u8) = .empty;
+    const cases = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ "spoof-local-host", "/mcp", "Host: 127.0.0.1\r\n" },
+        .{ "duplicate-host", "/mcp", "Host: abc.ngrok-free.app\r\nHost: 127.0.0.1\r\n" },
+        .{ "duplicate-host-reversed", "/mcp", "Host: 127.0.0.1\r\nHost: abc.ngrok-free.app\r\n" },
+        .{ "localhost", "/mcp", "Host: localhost\r\n" },
+        .{ "secret", "", "Host: 127.0.0.1\r\n" },
+    };
+    for (cases) |c| {
+        const path = if (c[1].len == 0) std.fmt.allocPrint(gpa, "/mcp/{s}", .{secret}) catch return else c[1];
+        const code = request(gpa, addr, path, c[2]) catch 0;
+        out.print(gpa, "{s} {d}\n", .{ c[0], code }) catch return;
+    }
+    std.fs.cwd().writeFile(.{ .sub_path = file, .data = out.items }) catch {};
+}
+
+fn request(gpa: std.mem.Allocator, addr: std.net.Address, path: []const u8, headers: []const u8) !u16 {
+    const s = try std.net.tcpConnectToAddress(addr);
+    defer s.close();
+    const msg = try std.fmt.allocPrint(gpa, "POST {s} HTTP/1.1\r\n{s}Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ path, headers, ping.len, ping });
+    _ = ws2.send(s.handle, msg.ptr, @intCast(msg.len), 0);
+    var buf: [256]u8 = undefined;
+    const n = ws2.recv(s.handle, &buf, buf.len, 0);
+    if (n < 12) return error.NoReply;
+    return std.fmt.parseInt(u16, buf[9..12], 10);
+}

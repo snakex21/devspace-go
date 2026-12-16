@@ -243,5 +243,8 @@
  "settings.update_rollback": "Restaura la versió anterior",
  "settings.update_rollback_hint": "La versió anterior (%s) es conserva com a fitxers .old.",
  "settings.update_offline": "No s'ha pogut comprovar si hi ha actualitzacions: %s",
- "window.update_notice": "Hi ha una nova versió de DevSpace disponible: %s. Consulta Configuració → Actualitzacions."
+ "window.update_notice": "Hi ha una nova versió de DevSpace disponible: %s. Consulta Configuració → Actualitzacions.",
+ "settings.secret_off_title": "Desactivar l'adreça secreta?",
+ "settings.secret_off_confirm": "Sense la ruta secreta, qualsevol que conegui l'adreça del túnel tindrà accés complet al disc i a la shell d'aquest ordinador.\n\nDesactivar igualment la ruta secreta?",
+ "window.no_secret_warning": "La ruta secreta està desactivada: qualsevol que conegui l'adreça del túnel té accés complet a aquest ordinador. Configuració → Túnel → Genera'n una de nova."
 }

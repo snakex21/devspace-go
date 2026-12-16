@@ -243,5 +243,8 @@
  "settings.update_rollback": "Herstel die vorige weergawe",
  "settings.update_rollback_hint": "Die vorige weergawe (%s) word as .old-lêers behou.",
  "settings.update_offline": "Kon nie vir opdaterings soek nie: %s",
- "window.update_notice": "'n Nuwe DevSpace-weergawe is beskikbaar: %s. Sien Instellings → Opdaterings."
+ "window.update_notice": "'n Nuwe DevSpace-weergawe is beskikbaar: %s. Sien Instellings → Opdaterings.",
+ "settings.secret_off_title": "Skakel die geheime adres af?",
+ "settings.secret_off_confirm": "Sonder die geheime pad kan enigiemand wat die tunneladres ken volle toegang tot hierdie rekenaar se skyf en skul kry.\n\nSkakel die geheime pad tog af?",
+ "window.no_secret_warning": "Die geheime pad is af: enigiemand wat die tunneladres ken, het volle toegang tot hierdie rekenaar. Instellings → Tonnel → Genereer nuwe."
 }

@@ -243,5 +243,8 @@
  "settings.update_rollback": "Przywróć poprzednią wersję",
  "settings.update_rollback_hint": "Poprzednia wersja (%s) jest zachowana jako pliki .old.",
  "settings.update_offline": "Nie udało się sprawdzić aktualizacji: %s",
- "window.update_notice": "Dostępna jest nowa wersja DevSpace: %s. Zobacz Ustawienia → Aktualizacje."
+ "window.update_notice": "Dostępna jest nowa wersja DevSpace: %s. Zobacz Ustawienia → Aktualizacje.",
+ "settings.secret_off_title": "Wyłączyć tajny adres?",
+ "settings.secret_off_confirm": "Bez tajnej ścieżki każdy, kto zna adres tunelu, dostanie pełny dostęp do dysku i powłoki tego komputera.\n\nMimo to wyłączyć tajną ścieżkę?",
+ "window.no_secret_warning": "Tajna ścieżka jest wyłączona: każdy, kto zna adres tunelu, ma pełny dostęp do tego komputera. Ustawienia → Tunel → Wygeneruj nową."
 }

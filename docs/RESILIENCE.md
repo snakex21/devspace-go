@@ -174,3 +174,20 @@ accepts an older DevSpace that answers as `devspace-go`.
 | update: rollback | pass | "Restore the previous version" swaps `.old` back and starts the window; the newer files become `.old` (U6) |
 | update: check on start | pass | at most once a day (`<state>\update-check.txt`), only in a real start; it only reports (U1, U2) |
 | language list | pass | owner-drawn rows on one baseline for every script, about 14 rows at 100/150/200 %, one wheel notch = the system's lines (high-resolution deltas add up), type-to-search ("pol" -> Polski) (L1-L4) |
+
+### 3.0.0 review fixes (2026-12-16)
+
+An independent review of 9ab8c64 found a local/remote bypass (two Host
+headers to plain /mcp were served as local; pinggy carried no forwarding
+header). Fixed structurally:
+
+| Row | Result | Notes |
+|---|---|---|
+| tunnel listener | pass | tunnels forward to a second listener on 127.0.0.1 (local port + 1, or a free port when taken); everything there is remote and needs the secret path, whatever the headers say (`m1.py --only sec`: ngrok, quick Cloudflare, pinggy, named Cloudflare pointed at the tunnel port) |
+| local listener | pass | local only with a loopback peer, no forwarding header, one loopback Host header, and a peer program that is not a tunnel program (`peer.zig`: owner of the client socket by `GetExtendedTcpTable`); a named tunnel still pointed at the old local port is remote (the fake runs as cloudflared.exe) |
+| duplicate headers | pass | two Host, token or forwarding headers: 400 on both listeners |
+| pinggy | pass | started with `x:xff` (X-Forwarded-For) as a further signal |
+| own secrets | pass | `devspace.toml*` (backups, temp files), `.devspace-state`, `.devspace`, `cloudflare-tunnel.json` are refused by name in every mode, also inside the workspace, and hidden from grep/glob/ls walks |
+| secret off | pass | with a tunnel set up, turning the secret off asks first (No keeps it); while it is off the overview shows a red warning and the console prints it (S1, S2) |
+| updater | pass | tags must be plain names (U7), downloads stop at the size limit while streaming (U8), the two exes are swapped all-or-nothing (unit test: a failure at every step of either file leaves the old pair, no `.new`/`.old` left) and rollback is all-or-nothing too |
+| stop | pass | the accept loops poll a stop flag instead of closing a socket under a blocked accept (in Debug that printed a stack trace per listener, which filled a test's stdout pipe and hung the console's exit) |

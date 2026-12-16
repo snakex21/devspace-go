@@ -11,6 +11,7 @@
 
 const std = @import("std");
 const ws2 = std.os.windows.ws2_32;
+const hit = @import("hit.zig");
 
 pub fn main() !void {
     const gpa = std.heap.smp_allocator;
@@ -55,6 +56,9 @@ pub fn main() !void {
     try out.print("t=2026-01-01T00:00:01+0000 lvl=info msg=\"starting web service\" obj=web addr=127.0.0.1:{d} allow_hosts=[]\n", .{server.listen_address.getPort()});
     try out.print("t=2026-01-01T00:00:01+0000 lvl=info msg=\"started tunnel\" obj=tunnels name=command_line addr=http://{s} url=https://{s}\n", .{ origin, domain });
     try out.flush();
+
+    // Traffic "from the internet" to where ngrok forwards (FAKE_TUNNEL_HIT_FILE).
+    _ = std.Thread.spawn(.{}, hit.run, .{ gpa, origin }) catch {};
 
     if (std.mem.eql(u8, mode, "die")) {
         const ms_s = std.process.getEnvVarOwned(gpa, "FAKE_NGROK_DIE_MS") catch try gpa.dupe(u8, "2000");

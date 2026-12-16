@@ -243,5 +243,8 @@
  "settings.update_rollback": "Athchóirigh an leagan roimhe",
  "settings.update_rollback_hint": "Coinnítear an leagan roimhe (%s) mar chomhaid .old.",
  "settings.update_offline": "Níorbh fhéidir seiceáil le haghaidh nuashonruithe: %s",
- "window.update_notice": "Tá leagan nua de DevSpace ar fáil: %s. Féach Socruithe → Nuashonruithe."
+ "window.update_notice": "Tá leagan nua de DevSpace ar fáil: %s. Féach Socruithe → Nuashonruithe.",
+ "settings.secret_off_title": "Cuir an seoladh rúnda as?",
+ "settings.secret_off_confirm": "Gan an conair rúnda, gheobhaidh duine ar bith a bhfuil eolas aige ar sheoladh an tonnáin rochtain iomlán ar dhiosca agus ar an sliogán an ríomhaire seo.\n\nCuir an conair rúnda as ar aon nós?",
+ "window.no_secret_warning": "Tá an conair rúnda as: tá rochtain iomlán ag duine ar bith a bhfuil eolas aige ar sheoladh an tonnáin ar an ríomhaire seo. Socruithe → Tonnán → Gin nua."
 }

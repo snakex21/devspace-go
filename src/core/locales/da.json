@@ -243,5 +243,8 @@
  "settings.update_rollback": "Gendan den forrige version",
  "settings.update_rollback_hint": "Den forrige version (%s) gemmes som .old-filer.",
  "settings.update_offline": "Kunne ikke søge efter opdateringer: %s",
- "window.update_notice": "En ny DevSpace-version er tilgængelig: %s. Se Indstillinger → Opdateringer."
+ "window.update_notice": "En ny DevSpace-version er tilgængelig: %s. Se Indstillinger → Opdateringer.",
+ "settings.secret_off_title": "Slå den hemmelige adresse fra?",
+ "settings.secret_off_confirm": "Uden den hemmelige sti får alle, der kender tunneladressen, fuld adgang til denne computers disk og shell.\n\nSlå den hemmelige sti fra alligevel?",
+ "window.no_secret_warning": "Den hemmelige sti er slået fra: alle, der kender tunneladressen, har fuld adgang til denne computer. Indstillinger → Tunnel → Generer ny."
 }

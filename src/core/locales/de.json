@@ -243,5 +243,8 @@
  "settings.update_rollback": "Vorherige Version wiederherstellen",
  "settings.update_rollback_hint": "Die vorherige Version (%s) wird als .old-Dateien aufbewahrt.",
  "settings.update_offline": "Updates konnten nicht geprüft werden: %s",
- "window.update_notice": "Eine neue DevSpace-Version ist verfügbar: %s. Siehe Einstellungen → Updates."
+ "window.update_notice": "Eine neue DevSpace-Version ist verfügbar: %s. Siehe Einstellungen → Updates.",
+ "settings.secret_off_title": "Geheime Adresse deaktivieren?",
+ "settings.secret_off_confirm": "Ohne den geheimen Pfad erhält jeder, der die Tunneladresse kennt, vollen Zugriff auf die Festplatte und die Shell dieses Computers.\n\nGeheimen Pfad trotzdem deaktivieren?",
+ "window.no_secret_warning": "Der geheime Pfad ist deaktiviert: Wer die Tunneladresse kennt, hat vollen Zugriff auf diesen Computer. Einstellungen → Tunnel → Neu erzeugen."
 }

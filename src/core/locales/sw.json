@@ -243,5 +243,8 @@
  "settings.update_rollback": "Rejesha toleo lililotangulia",
  "settings.update_rollback_hint": "Toleo lililotangulia (%s) linahifadhiwa kama faili za .old.",
  "settings.update_offline": "Imeshindwa kukagua masasisho: %s",
- "window.update_notice": "Toleo jipya la DevSpace linapatikana: %s. Angalia Mipangilio → Masasisho."
+ "window.update_notice": "Toleo jipya la DevSpace linapatikana: %s. Angalia Mipangilio → Masasisho.",
+ "settings.secret_off_title": "Zima anwani ya siri?",
+ "settings.secret_off_confirm": "Bila njia ya siri, yeyote anayejua anwani ya tuneli atapata ufikiaji kamili wa diski na shell ya kompyuta hii.\n\nZima njia ya siri hata hivyo?",
+ "window.no_secret_warning": "Njia ya siri imezimwa: yeyote anayejua anwani ya tuneli ana ufikiaji kamili wa kompyuta hii. Mipangilio → Tuneli → Tengeneza mpya."
 }

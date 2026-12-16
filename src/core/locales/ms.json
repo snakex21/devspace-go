@@ -243,5 +243,8 @@
  "settings.update_rollback": "Pulihkan versi sebelumnya",
  "settings.update_rollback_hint": "Versi sebelumnya (%s) disimpan sebagai fail .old.",
  "settings.update_offline": "Tidak dapat menyemak kemas kini: %s",
- "window.update_notice": "Versi baharu DevSpace tersedia: %s. Lihat Tetapan → Kemas kini."
+ "window.update_notice": "Versi baharu DevSpace tersedia: %s. Lihat Tetapan → Kemas kini.",
+ "settings.secret_off_title": "Matikan alamat rahsia?",
+ "settings.secret_off_confirm": "Tanpa laluan rahsia, sesiapa yang tahu alamat terowong mendapat akses penuh ke cakera dan shell komputer ini.\n\nMatikan laluan rahsia juga?",
+ "window.no_secret_warning": "Laluan rahsia dimatikan: sesiapa yang tahu alamat terowong mempunyai akses penuh ke komputer ini. Tetapan → Terowong → Jana baharu."
 }

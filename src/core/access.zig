@@ -63,7 +63,7 @@ pub const Policy = struct {
                 try builtinDenyRules(a, loc, &deny);
             }
             p.names_on = true;
-            for (s.own_paths) |own| try deny.append(a, .{ .path = own, .reason = "Dev Space Go configuration and state" });
+            for (s.own_paths) |own| try deny.append(a, .{ .path = own, .reason = "DevSpace settings and state" });
         }
         for (s.deny) |entry0| {
             const entry = std.mem.trim(u8, entry0, " \t");
@@ -223,6 +223,10 @@ pub const Policy = struct {
                 }
             } else |_| {}
         }
+        if (devspaceSecret(a, canonical) orelse devspaceSecret(a, candidate)) |reason| {
+            denial.* = try std.fmt.allocPrint(a, "it is a protected location ({s})", .{reason});
+            return canonical;
+        }
         if (p.mode == .full) {
             if (try p.denied(a, canonical, candidate)) |reason| denial.* = try std.fmt.allocPrint(a, "it is {s}", .{reason});
             return canonical;
@@ -270,6 +274,11 @@ pub const Guard = struct {
     pub fn resolve(g: Guard, a: std.mem.Allocator, ws_root: []const u8, input: []const u8, op: Op, d: *paths.Diag) paths.Error!Resolved {
         const p = g.policy;
         if (paths.resolveInRoot(a, ws_root, input, d)) |path| {
+            // DevSpace's own secrets: blocked in every mode, also inside the workspace.
+            if (devspaceSecret(a, path) orelse devspaceSecret(a, paths.canonicalize(a, path) catch path)) |reason| {
+                g.record(a, op, input, path, false, reason);
+                return d.set(a, "path {s} is a protected location ({s}): access denied", .{ input, reason });
+            }
             if (g.full() and p.hasDeny()) {
                 const canonical = paths.canonicalize(a, path) catch |e| return d.set(a, "resolve path {s}: {s}", .{ input, @errorName(e) });
                 if (try p.denied(a, canonical, path)) |reason| {
@@ -294,13 +303,15 @@ pub const Guard = struct {
 
     /// Returns a predicate for walking tools, or null when nothing is hidden.
     pub fn hidesWhileWalking(g: Guard, outside: bool) bool {
-        if (g.full()) return g.policy.hasDeny();
-        return outside;
+        _ = g;
+        _ = outside;
+        return true; // DevSpace's own secret files are always hidden
     }
 
     /// Go Guard.Hidden: entries a walking tool must skip.
     pub fn hidden(g: Guard, a: std.mem.Allocator, path: []const u8) bool {
         const p = g.policy;
+        if (devspaceSecret(a, path) != null) return true;
         if (g.full()) return (p.denied(a, path, path) catch return true) != null;
         const root = p.rootFor(a, path) orelse return true;
         if (p.matchDeny(a, path, path)) |rule| {
@@ -465,8 +476,8 @@ fn builtinDenyRules(a: std.mem.Allocator, loc: Locations, list: *std.ArrayList(D
 const denied_dir_names = std.StaticStringMap([]const u8).initComptime(.{
     .{ ".ssh", "SSH keys" },                 .{ ".gnupg", "GnuPG keys" },               .{ ".aws", "AWS credentials" },
     .{ ".azure", "Azure credentials" },      .{ ".kube", "Kubernetes credentials" },    .{ ".docker", "Docker credentials" },
-    .{ ".password-store", "password store" }, .{ ".devspace", "Dev Space Go configuration" }, .{ ".devspace-state", "Dev Space Go state" },
-    .{ ".webcoder", "Dev Space Go configuration" }, .{ ".webcoder-state", "Dev Space Go state" },
+    .{ ".password-store", "password store" }, .{ ".devspace", "DevSpace settings" }, .{ ".devspace-state", "DevSpace state" },
+    .{ ".webcoder", "DevSpace settings" }, .{ ".webcoder-state", "DevSpace state" },
 });
 const denied_file_names = std.StaticStringMap([]const u8).initComptime(.{
     .{ ".git-credentials", "git credentials" }, .{ ".netrc", "netrc credentials" }, .{ "_netrc", "netrc credentials" },
@@ -485,6 +496,20 @@ fn deniedName(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
         for (key_prefixes) |pre| if (std.mem.startsWith(u8, name, pre)) return "SSH private key";
         if (std.mem.eql(u8, name, ".git") and i + 1 < parts.items.len and std.ascii.eqlIgnoreCase(parts.items[i + 1], "config"))
             return "git config (may contain credentials)";
+    }
+    return null;
+}
+
+/// DevSpace's own secrets, by name, in every mode and every folder: the
+/// settings file and every copy of it (devspace.toml.bak-*, .tmp, ...), the
+/// state folders (instance token, tunnel token) and cloudflare-tunnel.json.
+pub fn devspaceSecret(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
+    var it = std.mem.tokenizeAny(u8, path, if (paths.is_windows) "\\/" else "/");
+    while (it.next()) |part| {
+        const name = paths.foldCase(a, part) catch part;
+        if (std.ascii.startsWithIgnoreCase(name, "devspace.toml")) return "DevSpace settings, contain the secret address";
+        if (std.ascii.eqlIgnoreCase(name, "cloudflare-tunnel.json")) return "Cloudflare tunnel token";
+        for ([_][]const u8{ ".devspace-state", ".devspace", ".webcoder", ".webcoder-state" }) |d| if (std.ascii.eqlIgnoreCase(name, d)) return "DevSpace state";
     }
     return null;
 }
@@ -509,6 +534,16 @@ fn deniedNameFull(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
 // ------------------------------------------------------------------ tests
 
 const testing = std.testing;
+
+test "DevSpace secrets by name" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "C:\\x\\devspace.toml", "C:\\x\\DevSpace.toml.bak-20261216-131213", "C:\\x\\devspace.toml.tmp", "C:\\x\\devspace.toml~", "C:\\x\\.devspace-state\\instance.json", "C:\\x\\cloudflare-tunnel.json", "C:\\x\\.devspace\\config.json" }) |p|
+        try testing.expect(devspaceSecret(a, p) != null);
+    try testing.expect(devspaceSecret(a, "C:\\x\\devspace-notes.md") == null);
+    try testing.expect(devspaceSecret(a, "C:\\x\\src\\main.zig") == null);
+}
 
 test "names" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);

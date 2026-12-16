@@ -1,35 +1,44 @@
 # DevSpace
 
-[English](../README.md) · [Polski](pl.md) · [andere talen](../README.md)
-
 **Laat ChatGPT, Claude of een andere AI-app werken in de projecten op je eigen Windows-computer.**
 
-DevSpace is een kleine lokale MCP-server voor Windows. Je AI-app verbindt ermee via een publieke tunnel en kan daarna code in je lokale mappen lezen, zoeken, bewerken en uitvoeren. De bestanden blijven op je computer en er wordt niets naar een extra dienst geüpload: DevSpace opent alleen de tunnel en beantwoordt de verzoeken van de AI-app.
+DevSpace is een kleine lokale MCP-server voor Windows. Je AI-app verbindt ermee via een publieke tunnel en kan vervolgens code in je lokale mappen lezen, zoeken, bewerken en uitvoeren. De bestanden blijven op je computer en er wordt niets naar een extra dienst geüpload: DevSpace opent alleen de tunnel en beantwoordt de verzoeken van de AI-app.
 
 ![DevSpace-venster, actief](../docs/img/en-overview-dark.png)
 
+[English](../README.md) · [Polski](pl.md) · [andere talen](../README.md)
+
 ## Inhoud
 
-- [Snelle start](#snelle-start)
+- [Snelstart](#snelstart)
+- [Upgraden vanaf DevSpace 2.x](#upgraden-vanaf-devspace-2x)
 - [Het venster](#het-venster)
 - [Instellingen](#instellingen)
 - [Tunnels en hun volgorde](#tunnels-en-hun-volgorde)
-- [ChatGPT, Claude en Gemini verbinden](#chatgpt-claude-en-gemini-verbinden)
+- [Verbinden met ChatGPT, Claude en Gemini](#verbinden-met-chatgpt-claude-en-gemini)
 - [Wat de AI kan doen](#wat-de-ai-kan-doen)
 - [Beveiliging](#beveiliging)
 - [Updates](#updates)
 - [Problemen oplossen](#problemen-oplossen)
 - [Bouwen vanuit de broncode](#bouwen-vanuit-de-broncode)
 
-## Snelle start
+## Snelstart
 
-1. Download `devspace-gui.exe` van [Releases](https://github.com/snakex21/devspace-go/releases) en zet het in een eigen map, bijvoorbeeld `C:\DevSpace`. `devspace.exe` is dezelfde server zonder venster, voor een console.
-2. Voor een vast publiek adres maak je een gratis [ngrok](https://ngrok.com)-account aan. Zet `ngrok.exe` in een map `tools` naast DevSpace, voer eenmalig `ngrok config add-authtoken <your token>` uit en kopieer je gratis statische domein (bijvoorbeeld `name.ngrok-free.app`) uit het ngrok-dashboard.
-3. Dubbelklik op `devspace-gui.exe`. Bij de eerste start schrijft het ernaast een `devspace.toml` met commentaar en start het de server en de tunnel.
-4. Voeg in **Instellingen** je projectmappen toe en plak het ngrok-domein, en klik daarna op **Opslaan** en **Opnieuw starten**.
-5. Klik op **Kopiëren** naast "MCP-serveradres" en voeg dat adres toe in je AI-app (zie [Verbinden](#chatgpt-claude-en-gemini-verbinden)).
+1. Download `devspace-gui.exe` via [Releases](https://github.com/snakex21/devspace-go/releases) en zet het in een eigen map, bijvoorbeeld `C:\DevSpace`. `devspace.exe` is dezelfde server zonder venster, voor een console.
+2. Voor een vast publiek adres maak je een gratis account aan bij [ngrok](https://ngrok.com). Zet `ngrok.exe` in een map `tools` naast DevSpace, voer eenmalig `ngrok config add-authtoken <your token>` uit en kopieer je gratis statische domein (bijvoorbeeld `name.ngrok-free.app`) uit het ngrok-dashboard.
+3. Dubbelklik op `devspace-gui.exe`. Bij de eerste start schrijft het naast zichzelf een becommentarieerd `devspace.toml` en start het de server en de tunnel.
+4. Voeg in **Instellingen** je projectmappen toe en plak het ngrok-domein, klik daarna op **Opslaan** en **Opnieuw starten**.
+5. Klik op **Kopiëren** naast "MCP-serveradres" en voeg dat adres toe in je AI-app (zie [Verbinden](#verbinden-met-chatgpt-claude-en-gemini)).
 
-Er is geen installatieprogramma en geen opdrachtregel nodig. Alle instellingen staan in het venster en in `devspace.toml`; beide blijven gesynchroniseerd.
+Er is geen installatieprogramma of opdrachtregel nodig. Alle instellingen staan in het venster en in `devspace.toml`; die blijven gelijk.
+
+## Upgraden vanaf DevSpace 2.x
+
+1. Sluit DevSpace 2.x af.
+2. Zet `devspace-gui.exe` (en `devspace.exe` als je de console gebruikt) in de map van je oude DevSpace, of in een nieuwe map, en dubbelklik op `devspace-gui.exe`.
+3. **Plak het nieuwe adres in je AI-app.** DevSpace 2.x had geen geheim pad, dus het adres in je AI-app eindigt op `/mcp` en werkt niet meer via de tunnel. Kopieer de nieuwe **MCP-serveradres** uit het venster (die eindigt op `/mcp/<secret>`) en vervang het oude adres in de AI-app: verwijder de oude connector en voeg een nieuwe toe met dit adres.
+
+Je instellingen worden overgenomen: bij de eerste start leest DevSpace 3 eenmalig het oude `.devspace\config.json` (mappen, poort, toegangsmodus, tunnel, ngrok-domein) en schrijft `devspace.toml`. De map `tools` (`ngrok.exe`, `cloudflared.exe`) wordt gebruikt zoals voorheen. Als je een permanent Cloudflare-adres gebruikt, wijs je dat naar de nieuwe tunnelpoort (zie [Tunnels](#tunnels-en-hun-volgorde)).
 
 ## Het venster
 
@@ -37,15 +46,15 @@ Er is geen installatieprogramma en geen opdrachtregel nodig. Alle instellingen s
 
 - het **MCP-serveradres**: het publieke adres met het geheime pad. Het is verborgen tot je op **Tonen** klikt; **Kopiëren** kopieert het;
 - de gebruikte **Tunnel** en de status ervan;
-- de **Lokaal adres** (`http://127.0.0.1:7676/mcp`) en het instellingenbestand;
+- het **Lokaal adres** (`http://127.0.0.1:7676/mcp`) en het instellingenbestand;
 - **Starten**, **Stoppen** en **Opnieuw starten**, en **Hoe verbind ik?**;
 - het **Logboek**: één regel voor elke toolaanroep die de AI doet (wat, waar, het resultaat en de tijd), plus verbindingsberichten en fouten. Filter het met Alles / Hulpmiddelen / Verbinding / Fouten, of zoek erin.
 
-![Hoe te verbinden](../docs/img/en-help.png)
+![Hoe verbind je](../docs/img/en-help.png)
 
-Als er al een andere DevSpace op dezelfde poort draait (bijvoorbeeld de consoleversie), meldt het venster dat en biedt het **Overnemen** of **Alleen bekijken** aan.
+Als er al een andere DevSpace draait op dezelfde poort (bijvoorbeeld de consoleversie), meldt het venster dat en biedt het **Overnemen** of **Alleen bekijken** aan.
 
-DevSpace kan meestarten met Windows (een snelkoppeling in je map Opstarten) en kan in het systeemvak blijven. Het pictogram in het systeemvak toont de status, en het menu heeft Tonen, Adres kopiëren, Opnieuw starten en Afsluiten.
+DevSpace kan meestarten met Windows (een snelkoppeling in de map Startup) en kan in het meldingsgebied blijven. Het systeemvakpictogram toont de status, en het menu heeft Tonen, Adres kopiëren, Opnieuw starten en Afsluiten.
 
 ## Instellingen
 
@@ -55,42 +64,42 @@ DevSpace kan meestarten met Windows (een snelkoppeling in je map Opstarten) en k
 |---|---|
 | Lokaal adres | Luisteradres (`127.0.0.1` = alleen deze computer, aanbevolen) en poort (standaard `7676`). |
 | Mappen | Projectmappen die de AI mag openen; de eerste is de standaard. **Toegang buiten het project**: Hele computer (standaard), Opgegeven mappen of Alleen project. |
-| Uiterlijk en taal | 48 talen (of de Windows-taal), Licht, Donker of Systeem thema, hoe gedetailleerd het log is. |
-| Starten | De server en tunnel starten wanneer het venster opent (standaard aan); starten met Windows; het pictogram in het systeemvak houden. |
-| Tunnel | De volgorde van de tunnels, het ngrok-domein en het pad naar `ngrok.exe`, een permanent Cloudflare-adres en het token ervan, het geheime pad. |
+| Uiterlijk en taal | 47 talen (of de Windows-taal), Licht, Donker of Systeem thema, hoe gedetailleerd het log is. |
+| Starten | De server en tunnel starten wanneer het venster opent (standaard aan); starten met Windows; het pictogram in het meldingsgebied houden. |
+| Tunnel | De volgorde van de tunnels, het ngrok-domein en het pad naar `ngrok.exe`, een permanent Cloudflare-adres en zijn token, het geheime pad. |
 | Updates | Controleren op updates, en of er bij het starten gecontroleerd wordt (hooguit één keer per dag). |
-| Herstellen | **Standaardinstellingen herstellen**: het huidige bestand wordt bewaard als `devspace.toml.bak-<date-time>`, en het geheime pad blijft behouden tenzij je om een nieuw pad vraagt. Elke sectie heeft ook een eigen link **Standaardwaarden herstellen**. |
+| Herstellen | **Standaardinstellingen herstellen**: het huidige bestand wordt bewaard als `devspace.toml.bak-<datum-tijd>`, en het geheime pad blijft staan tenzij je om een nieuwe vraagt. Elke sectie heeft ook een eigen **Standaardwaarden herstellen**-link. |
 
-Wijzigingen worden opgeslagen met **Opslaan**. Sommige ervan (poort, tunnel) gelden na **Opnieuw starten**; het venster laat je weten wanneer.
+Wijzigingen worden opgeslagen met **Opslaan**. Sommige ervan (poort, tunnel) gelden pas na **Opnieuw starten**; het venster laat je weten wanneer.
 
 ## Tunnels en hun volgorde
 
-De AI-app draait in de cloud, dus heeft die een publiek HTTPS-adres nodig dat naar je computer leidt. DevSpace probeert de tunnels van boven naar beneden in de lijst en gebruikt de eerste die werkt:
+De AI-app draait in de cloud, dus hij heeft een publiek HTTPS-adres nodig dat naar je computer leidt. DevSpace probeert de tunnels van boven naar beneden in de lijst en gebruikt de eerste die werkt:
 
-![Volgorde van de tunnels](../docs/img/en-tunnels-dark.png)
+![Volgorde van tunnels](../docs/img/en-tunnels-dark.png)
 
-| Tunnel | Adres | Wat er nodig is |
+| Tunnel | Adres | Wat je nodig hebt |
 |---|---|---|
-| Permanent Cloudflare-adres | Je eigen hostnaam, verandert nooit | Een domein op Cloudflare en een tunneltoken van Cloudflare Zero Trust; `cloudflared.exe` in `tools`. |
+| Permanent Cloudflare-adres | Je eigen hostnaam, verandert nooit | Een domein op Cloudflare en een tunneltoken uit Cloudflare Zero Trust; `cloudflared.exe` in `tools`. Stel in Cloudflare de service van de tunnel in op `http://127.0.0.1:7677` (de lokale poort + 1). |
 | **ngrok (aanbevolen)** | Je gratis statische domein, verandert nooit | Een gratis ngrok-account, `ngrok.exe` in `tools`, de authtoken opgeslagen met `ngrok config add-authtoken`, en het domein in Instellingen. |
-| Snelle Cloudflare-tunnel | Willekeurig, bij elke start nieuw | `cloudflared.exe` in `tools`. Geen account. |
-| pinggy | Willekeurig, bij elke start nieuw | `ssh.exe` (ingebouwd in Windows). Geen account; gratis sessies zijn in tijd beperkt. |
+| Snelle Cloudflare-tunnel | Willekeurig, bij elke start nieuw | `cloudflared.exe` in `tools`. Geen account nodig. |
+| pinggy | Willekeurig, bij elke start nieuw | `ssh.exe` (ingebouwd in Windows). Geen account nodig; gratis sessies zijn in tijd beperkt. |
 
-Een stabiel adres is belangrijk: met een willekeurig adres moet je na elke herstart het nieuwe adres in je AI-app plakken. Daarom is ngrok met een gratis statisch domein de aanbevolen keuze. Haal het vinkje weg om een tunnel over te slaan, gebruik de pijlen om de volgorde te wijzigen, of zet `provider = 'off'` in `devspace.toml` om DevSpace alleen lokaal te houden.
+Een stabiel adres is belangrijk: met een willekeurig adres moet je na elke herstart het nieuwe adres in je AI-app plakken. Daarom is ngrok met een gratis statisch domein de aanbevolen keuze. Schakel een tunnel uit door het vinkje weg te halen, gebruik de pijltjes om de volgorde te wijzigen, of zet `provider = 'off'` in `devspace.toml` om DevSpace alleen lokaal te laten draaien.
 
-Wanneer de tunnel wegvalt (slaapstand, netwerkwijziging, limiet van de aanbieder), merkt DevSpace dat op en maakt het opnieuw verbinding, indien nodig met de volgende tunnel.
+Wanneer de tunnel wegvalt (slaapstand, netwerkwijziging, limiet van de provider), merkt DevSpace dat en maakt het opnieuw verbinding, zo nodig met de volgende tunnel.
 
-## ChatGPT, Claude en Gemini verbinden
+## Verbinden met ChatGPT, Claude en Gemini
 
-Kopieer het **MCP-serveradres** uit het venster. Het ziet eruit als `https://name.ngrok-free.app/mcp/<secret>`. Voeg het toe aan je AI-app als externe MCP-server. DevSpace gebruikt het Streamable HTTP-transport en vereist geen inloggen (OAuth).
+Kopieer het **MCP-serveradres** uit het venster. Het ziet eruit als `https://name.ngrok-free.app/mcp/<secret>`. Voeg het toe aan je AI-app als externe MCP-server. DevSpace gebruikt het Streamable HTTP-transport en vereist geen aanmelding (OAuth).
 
-- **ChatGPT**: Settings → Apps & Connectors → Advanced → schakel Developer mode in, dan Create → plak het adres → Authentication: none.
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → zet Developer mode aan, dan Create → plak het adres → Authentication: none.
 - **Claude** (claude.ai of de desktopapp): Settings → Connectors → Add custom connector → plak het adres.
-- **Gemini**: de Gemini CLI verbindt met MCP-servers (`"httpUrl"` in het bestand `settings.json`). De Gemini-webapp had op het moment van schrijven geen aangepaste connectors.
+- **Gemini**: de Gemini CLI verbindt met MCP-servers (`"httpUrl"` in zijn `settings.json`). De Gemini-webapp had op het moment van schrijven geen aangepaste connectors.
 
-Menunamen in de AI-apps kunnen verschillen per versie en taal.
+Menunamen in de AI-apps kunnen per versie en taal verschillen.
 
-DevSpace is getest met ChatGPT. Claude en Gemini volgen dezelfde MCP-standaard, maar zijn nog niet getest met DevSpace.
+DevSpace is getest met ChatGPT. Claude en Gemini volgen dezelfde MCP-standaard, maar zijn nog niet met DevSpace getest.
 
 ## Wat de AI kan doen
 
@@ -98,7 +107,7 @@ De AI opent een van je projectmappen als werkruimte en gebruikt daarna deze tool
 
 | Tool | Wat het doet |
 |---|---|
-| `open_workspace`, `open_default_workspace` | Een projectmap openen (en de `AGENTS.md` / `CLAUDE.md` ervan lezen). |
+| `open_workspace`, `open_default_workspace` | Opent een projectmap (en leest de `AGENTS.md` / `CLAUDE.md` ervan). |
 | `read`, `write`, `edit` | Bestanden lezen, schrijven, delen ervan wijzigen. |
 | `mkdir`, `move`, `ls` | Mappen maken, verplaatsen of hernoemen, weergeven. |
 | `grep`, `glob` | Zoeken in inhoud en bestandsnamen. |
@@ -106,16 +115,19 @@ De AI opent een van je projectmappen als werkruimte en gebruikt daarna deze tool
 
 ## Beveiliging
 
-- **Het geheime pad.** Het publieke adres eindigt op `/mcp/<secret>`. Verzoeken via de tunnel zonder dat pad krijgen een `404`. Het houdt vreemden die je tunneladres vinden buiten de deur. Behandel het volledige adres als een wachtwoord. Als het uitlekt, klik je op **Nieuw genereren** in Instellingen en plak je het nieuwe adres in je AI-app.
-- **Toegang tot de hele schijf is standaard.** Met "Hele computer" kan de AI elke map op je schijven lezen en beschrijven, niet alleen het geopende project. Opslagplaatsen van inloggegevens (SSH-sleutels, browserwachtwoorden en dergelijke) en de eigen instellingen van DevSpace worden altijd geblokkeerd. Om de toegang te beperken, kies je **Opgegeven mappen** of **Alleen project**. Elke toegang buiten het project wordt vastgelegd in `.devspace-state\outside-access.log`.
+- **Het geheime pad.** Het publieke adres eindigt op `/mcp/<secret>`. Verzoeken via de tunnel zonder dat pad krijgen `404`. Het houdt vreemden die je tunneladres vinden buiten. Behandel het volledige adres als een wachtwoord. Als het uitlekt, klik je in Instellingen op **Nieuw genereren** en plak je het nieuwe adres in je AI-app.
+- **Volledige schijftoegang is de standaard.** In de modus "Hele computer" kan de AI elke map op je schijven lezen en beschrijven, niet alleen het geopende project. Opslagplaatsen voor inloggegevens (SSH-sleutels, browserwachtwoorden en dergelijke) en de eigen instellingen van DevSpace zijn altijd geblokkeerd. Om de toegang te beperken kies je **Opgegeven mappen** of **Alleen project**. Elke toegang buiten het project wordt vastgelegd in `.devspace-state\outside-access.log`.
+- **Tunnelverkeer heeft een eigen poort.** Tunnels sturen door naar een aparte poort op `127.0.0.1` (de lokale poort + 1, standaard `7677`). Alles wat daar binnenkomt geldt als afkomstig van het internet en heeft het geheime pad nodig, wat de headers ook zeggen. De lokale poort antwoordt alleen programma's op deze computer; verzoeken van tunnelprogramma's met doorstuurheaders of met een herhaalde `Host`-header worden geweigerd of als extern behandeld.
+- **De eigen geheimen van DevSpace zijn geblokkeerd.** `devspace.toml` en elke kopie ervan (bijvoorbeeld `devspace.toml.bak-...`), de map `.devspace-state` en `cloudflare-tunnel.json` kunnen niet via de bestandstools worden gelezen of gewijzigd, in elke map en in elke toegangsmodus.
+- **Het geheime pad uitschakelen** vraagt om bevestiging wanneer er een tunnel is ingesteld, en het venster toont een rode waarschuwing zolang het uit staat.
 - **Opdrachten draaien als jij.** De `bash`-tool voert opdrachten uit met de rechten van je Windows-account. Verbind alleen AI-apps die je vertrouwt en houd het log in de gaten.
-- **Alleen lokaal.** Met `provider = 'off'` is er niets van buitenaf bereikbaar; de server luistert op `127.0.0.1`.
+- **Alleen lokaal.** Met `provider = 'off'` is niets van buitenaf bereikbaar; de server luistert op `127.0.0.1`.
 
 ## Updates
 
-**Instellingen → Updates → Controleren op updates** kijkt naar de [GitHub-releases](https://github.com/snakex21/devspace-go/releases) van deze repository. Met "Controleren bij het starten van DevSpace (maximaal één keer per dag)" aan (standaard) kijkt het hooguit één keer per dag en meldt het alleen; er wordt niets geïnstalleerd zonder jouw klik.
+**Instellingen → Updates → Controleren op updates** kijkt naar de [GitHub-releases](https://github.com/snakex21/devspace-go/releases) van deze repository. Met "Controleren bij het starten van DevSpace (maximaal één keer per dag)" aan (standaard) kijkt het hooguit één keer per dag en meldt alleen; niets wordt geïnstalleerd zonder jouw klik.
 
-**Downloaden en installeren** downloadt `devspace-gui.exe`, `devspace.exe` en `SHA256SUMS`, en controleert beide bestanden tegen de checksums. Als een checksum niet klopt, verandert er niets. Anders sluit DevSpace af, vervangt het zijn bestanden, bewaart de vorige als `.old` en start het opnieuw. **Wat is er nieuw** toont de releasenotities. **De vorige versie herstellen** zet de `.old`-bestanden terug.
+**Downloaden en installeren** downloadt `devspace-gui.exe`, `devspace.exe` en `SHA256SUMS` en controleert beide bestanden aan de hand van de checksums. Als een checksum niet klopt, verandert er niets. Anders sluit DevSpace zichzelf af, vervangt zijn bestanden, bewaart de vorige als `.old` en start opnieuw. **Wat is er nieuw** toont de releasenotities. **De vorige versie herstellen** zet de `.old`-bestanden terug.
 
 Je `devspace.toml` en de map `.devspace-state` worden door een update niet aangeraakt.
 
@@ -123,11 +135,11 @@ Je `devspace.toml` en de map `.devspace-state` worden door een update niet aange
 
 | Probleem | Wat te doen |
 |---|---|
-| "Port 7676 is in use" | Een ander programma gebruikt de poort. Het venster noemt het; kies een andere poort in Instellingen, of sluit het andere programma. Als het een andere DevSpace is, gebruik dan Overnemen. |
-| De tunnel start niet | Controleer het log (filter Verbinding). Voor ngrok: staat `ngrok.exe` in `tools`, is de authtoken opgeslagen, klopt het domein? DevSpace probeert dan de volgende tunnel. |
-| De AI-app kan niet verbinden | Kopieer het adres opnieuw (het moet eindigen op je geheime pad), controleer of de status "Actief" is en of de tunnel "ngrok — actief" toont. Met een willekeurige tunnel verandert het adres bij elke start. |
+| "Port 7676 is in use" | Een ander programma gebruikt de poort. Het venster noemt het; kies een andere poort in Instellingen, of sluit het andere programma af. Als het een andere DevSpace is, gebruik Overnemen. |
+| De tunnel start niet | Kijk in het log (filter Verbinding). Voor ngrok: staat `ngrok.exe` in `tools`, is de authtoken opgeslagen, klopt het domein? DevSpace probeert dan de volgende tunnel. |
+| De AI-app kan niet verbinden | Kopieer het adres opnieuw (het moet eindigen op je geheime pad), controleer of de status "Actief" is en of de tunnel "ngrok — actief" toont. Bij een willekeurige tunnel verandert het adres bij elke start. |
 | Adres veranderd na een herstart | Gebruik een stabiele tunnel: ngrok met een statisch domein, of een permanent Cloudflare-adres. |
-| Instellingen zijn fout gegaan | Instellingen → Herstellen → Standaardinstellingen herstellen. Het oude bestand blijft bewaard als `devspace.toml.bak-...`. |
+| Instellingen zijn in de war | Instellingen → Herstellen → Standaardinstellingen herstellen. Het oude bestand blijft bewaard als `devspace.toml.bak-...`. |
 | DevSpace is gecrasht | Het start zichzelf opnieuw en toont de volgende keer een kort rapport. Het volledige log staat in `.devspace-state\logs`. |
 
 ## Bouwen vanuit de broncode
@@ -142,6 +154,6 @@ zig.cmd build -Doptimize=ReleaseSafe   # release build
 
 `zig.cmd` draait de vastgezette compiler uit `tools\` (zie [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). De GUI- en veerkrachttests staan in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) en [docs/RESILIENCE.md](../docs/RESILIENCE.md) beschrijven het ontwerp en de testresultaten.
 
-Versies vóór 3.0 zijn in Go geschreven. Die code staat in de git-geschiedenis (tag of commit vóór de overstap); DevSpace 3 leest eenmalig het oude `.devspace\config.json` en schrijft daaruit `devspace.toml`.
+Versies vóór 3.0 zijn geschreven in Go. Die code staat in de git-geschiedenis (de tag of commit vóór de overstap); DevSpace 3 leest het oude `.devspace\config.json` daarvan eenmalig en schrijft daaruit `devspace.toml`.
 
 Zie [NOTICE.md](../NOTICE.md) voor de licenties van de meegeleverde onderdelen.

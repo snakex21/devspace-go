@@ -243,5 +243,8 @@
  "settings.update_rollback": "Az előző verzió visszaállítása",
  "settings.update_rollback_hint": "Az előző verzió (%s) .old fájlokként marad meg.",
  "settings.update_offline": "A frissítések keresése nem sikerült: %s",
- "window.update_notice": "Elérhető a DevSpace új verziója: %s. Lásd: Beállítások → Frissítések."
+ "window.update_notice": "Elérhető a DevSpace új verziója: %s. Lásd: Beállítások → Frissítések.",
+ "settings.secret_off_title": "Kikapcsolja a titkos címet?",
+ "settings.secret_off_confirm": "A titkos útvonal nélkül bárki, aki ismeri az alagút címét, teljes hozzáférést kap ennek a számítógépnek a lemezéhez és a shellhez.\n\nMindenképpen kikapcsolja a titkos útvonalat?",
+ "window.no_secret_warning": "A titkos útvonal ki van kapcsolva: bárki, aki ismeri az alagút címét, teljes hozzáféréssel rendelkezik ehhez a számítógéphez. Beállítások → Alagút → Új létrehozása."
 }

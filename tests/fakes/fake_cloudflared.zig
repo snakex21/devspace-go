@@ -12,6 +12,7 @@
 //! FAKE_SSH_MODE (pinggy): ok (default), refused, silent, die.
 
 const std = @import("std");
+const hit = @import("hit.zig");
 
 pub fn main() !void {
     var gpa_state: std.heap.DebugAllocator(.{}) = .init;
@@ -23,7 +24,10 @@ pub fn main() !void {
 
     var pinggy = false;
     var named = false;
-    for (args) |a| {
+    var origin: []const u8 = "";
+    for (args, 0..) |a, i| {
+        if (std.mem.eql(u8, a, "--url") and i + 1 < args.len) origin = args[i + 1];
+        if (std.mem.startsWith(u8, a, "0:")) origin = a[2..];
         if (std.mem.eql(u8, a, "a.pinggy.io")) pinggy = true;
         if (std.mem.eql(u8, a, "run")) named = true;
     }
@@ -38,6 +42,7 @@ pub fn main() !void {
         }
         if (std.mem.eql(u8, ssh_mode, "silent")) return sleepForever();
         try w.writeAll("You are not authenticated.\r\nhttp://rnfake-1-2-3-4.a.free.pinggy.invalid\r\nhttps://rnfake-1-2-3-4.a.free.pinggy.link\r\n");
+        hit.run(gpa, origin);
         return finish(ssh_mode, die_ms);
     }
 
@@ -64,6 +69,7 @@ pub fn main() !void {
     }
     if (std.mem.eql(u8, mode, "noconn")) return sleepForever();
     try w.writeAll("2026-12-15T10:00:03Z INF Registered tunnel connection connIndex=0 connection=fake event=0 ip=198.51.100.1 location=waw01 protocol=quic\n");
+    hit.run(gpa, origin);
     return finish(mode, die_ms);
 }
 

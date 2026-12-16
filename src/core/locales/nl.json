@@ -243,5 +243,8 @@
  "settings.update_rollback": "De vorige versie herstellen",
  "settings.update_rollback_hint": "De vorige versie (%s) wordt bewaard als .old-bestanden.",
  "settings.update_offline": "Kon niet controleren op updates: %s",
- "window.update_notice": "Er is een nieuwe versie van DevSpace beschikbaar: %s. Zie Instellingen → Updates."
+ "window.update_notice": "Er is een nieuwe versie van DevSpace beschikbaar: %s. Zie Instellingen → Updates.",
+ "settings.secret_off_title": "Geheim adres uitschakelen?",
+ "settings.secret_off_confirm": "Zonder het geheime pad krijgt iedereen die het tunneladres kent volledige toegang tot de schijf en shell van deze computer.\n\nHet geheime pad toch uitschakelen?",
+ "window.no_secret_warning": "Het geheime pad is uitgeschakeld: iedereen die het tunneladres kent, heeft volledige toegang tot deze computer. Instellingen → Tunnel → Nieuw genereren."
 }

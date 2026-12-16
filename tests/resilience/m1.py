@@ -606,8 +606,8 @@ def t_tunnel(exe, work, port):
     s.start()
     try:
         ok = wait_for(s, "Switching to cloudflared.", 15)
-        check("named address not answering: 'must point to 127.0.0.1:<port>', then quick tunnel",
-              ok and f"must point to 127.0.0.1:{port}" in s.output(), last_lines(s, 3))
+        check("named address not answering: 'must point to 127.0.0.1:<tunnel port>', then quick tunnel",
+              ok and f"must point to 127.0.0.1:{port + 1}" in s.output(), last_lines(s, 3))
     finally:
         s.kill()
 
@@ -804,9 +804,71 @@ def t_m2(exe, work, port):
         s.kill()
 
 
+def raw_post(port, path, headers):
+    """POST with exact header lines (urllib cannot send two Host headers)."""
+    body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+    msg = (f"POST {path} HTTP/1.1\r\n{headers}Content-Type: application/json\r\nAccept: {ACCEPT}\r\n"
+           f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+        c.sendall(msg)
+        data = c.recv(256)
+    return int(data[9:12]) if len(data) >= 12 else 0
+
+
+def t_sec(exe, work, port):
+    """Blocker 1 of the 3.0.0 review: tunnel traffic is always remote."""
+    EXPECT = {"spoof-local-host": 404, "duplicate-host": 400, "duplicate-host-reversed": 400, "localhost": 404, "secret": 200}
+
+    def hits(s, path, secs=20):
+        end = time.time() + secs
+        while time.time() < end:
+            if os.path.exists(path) and open(path).read().count("\n") >= len(EXPECT):
+                return dict(l.split() for l in open(path).read().splitlines())
+            time.sleep(0.3)
+        return {}
+
+    cases = [
+        ("ngrok", "[tunnel]\nprovider = 'ngrok'\n[tunnel.ngrok]\ndomain = 'unit-test.invalid'\n", ("ngrok",), None),
+        ("cloudflare quick", "[tunnel]\nprovider = 'quick'\n", ("cloudflared",), None),
+        ("pinggy", "[tunnel]\nprovider = 'pinggy'\n", ("ssh",), None),
+        ("named, dashboard -> tunnel port", "[tunnel]\nprovider = 'cloudflare'\n", ("cloudflared",), "tunnel"),
+        ("named, dashboard -> old local port", "[tunnel]\nprovider = 'cloudflare'\n", ("cloudflared",), "local"),
+    ]
+    for i, (name, toml, programs, named) in enumerate(cases):
+        hit = os.path.join(work, f"hits-{i}.txt")
+        if os.path.exists(hit):
+            os.remove(hit)
+        env = {"FAKE_TUNNEL_HIT_FILE": hit, "FAKE_TUNNEL_SECRET": SECRET}
+        if named == "local":
+            env["FAKE_TUNNEL_HIT_ADDR"] = f"127.0.0.1:{port}"
+        elif named == "tunnel":
+            env["FAKE_TUNNEL_HIT_ADDR"] = f"127.0.0.1:{port + 1}"
+        s = tunnel_server(exe, work, f"sec-{i}", port, toml, env=env, programs=programs, start=False)
+        if named:
+            with open(os.path.join(s.dir, "cloudflare-tunnel.json"), "w") as f:
+                json.dump({"hostname": "https://named.devspace.invalid/", "token": "fake-named-token-0123456789"}, f)
+        s.start()
+        try:
+            got = hits(s, hit)
+            got = {k: int(v) for k, v in got.items()}
+            check(f"SEC {name}: tunnel traffic is remote (spoofed Host 404, duplicate Host 400, secret 200)", got == EXPECT, str(got))
+            if i == 0:
+                # The local port: a duplicate Host is refused, a tunnel Host is remote.
+                codes = (raw_post(port, "/mcp", "Host: abc.ngrok-free.app\r\nHost: 127.0.0.1\r\n"),
+                         raw_post(port, "/mcp", "Host: abc.ngrok-free.app\r\n"),
+                         raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4\r\n"),
+                         raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4\r\nX-Forwarded-For: 5.6.7.8\r\n"),
+                         raw_post(port, "/mcp", f"Host: 127.0.0.1:{port}\r\n"),
+                         raw_post(port + 1, "/mcp", f"Host: 127.0.0.1:{port + 1}\r\n"))
+                check("SEC local port: duplicate Host 400, tunnel Host 404, forwarded 404, duplicate forwarding 400, local 200; tunnel port plain 404",
+                      codes == (400, 404, 404, 400, 200, 404), str(codes))
+        finally:
+            s.kill()
+
+
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
          "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
-         "tunnel": t_tunnel, "activity": t_activity, "m2": t_m2}
+         "tunnel": t_tunnel, "sec": t_sec, "activity": t_activity, "m2": t_m2}
 
 
 def main():

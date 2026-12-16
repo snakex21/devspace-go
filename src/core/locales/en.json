@@ -243,5 +243,8 @@
  "settings.update_rollback": "Restore the previous version",
  "settings.update_rollback_hint": "The previous version (%s) is kept as .old files.",
  "settings.update_offline": "Could not check for updates: %s",
- "window.update_notice": "A new DevSpace version is available: %s. See Settings → Updates."
+ "window.update_notice": "A new DevSpace version is available: %s. See Settings → Updates.",
+ "settings.secret_off_title": "Turn off the secret address?",
+ "settings.secret_off_confirm": "Without the secret path, anyone who knows the tunnel address gets full access to this computer's disk and shell.\n\nTurn off the secret path anyway?",
+ "window.no_secret_warning": "The secret path is off: anyone who knows the tunnel address has full access to this computer. Settings → Tunnel → Generate new."
 }

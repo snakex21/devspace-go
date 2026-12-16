@@ -243,5 +243,8 @@
  "settings.update_rollback": "Restaurar a versão anterior",
  "settings.update_rollback_hint": "A versão anterior (%s) é mantida como arquivos .old.",
  "settings.update_offline": "Não foi possível verificar atualizações: %s",
- "window.update_notice": "Há uma nova versão do DevSpace: %s. Veja Configurações → Atualizações."
+ "window.update_notice": "Há uma nova versão do DevSpace: %s. Veja Configurações → Atualizações.",
+ "settings.secret_off_title": "Desativar o endereço secreto?",
+ "settings.secret_off_confirm": "Sem o caminho secreto, qualquer pessoa que conheça o endereço do túnel terá acesso total ao disco e ao shell deste computador.\n\nDesativar o caminho secreto mesmo assim?",
+ "window.no_secret_warning": "O caminho secreto está desativado: qualquer pessoa que conheça o endereço do túnel tem acesso total a este computador. Definições → Túnel → Gerar novo."
 }

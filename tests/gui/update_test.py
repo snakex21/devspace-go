@@ -20,19 +20,19 @@ U_AUTO, U_CHECK, U_INSTALL, U_CHANGES, U_ROLLBACK = 261, 262, 263, 264, 265
 MARK = b"\0DEVSPACE-TEST-UPDATE-3.9.0"
 REPO = "snakex21/devspace-go"
 
-work = os.path.join(gt.WORK, "update")
+work = os.path.normpath(os.path.abspath(os.path.join(gt.WORK, "update")))  # forward slashes in arguments work too
 shutil.rmtree(work, ignore_errors=True)
 app = os.path.join(work, "app")
 rel = os.path.join(work, "release")
 os.makedirs(os.path.join(app, "ws"))
 os.makedirs(rel)
-src_dir = os.path.dirname(os.path.abspath(gt.EXE))
+src_dir = os.path.dirname(os.path.normpath(os.path.abspath(gt.EXE)))
 for n in ("devspace-gui.exe", "devspace.exe"):
     shutil.copy(os.path.join(src_dir, n), os.path.join(app, n))
     data = open(os.path.join(src_dir, n), "rb").read() + MARK
     open(os.path.join(rel, n), "wb").write(data)
 
-state = {"bad": True}
+state = {"bad": True, "tag": "v3.9.0", "huge": False}
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -49,7 +49,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         base = f"http://127.0.0.1:{self.server.server_port}"
         if self.path == f"/repos/{REPO}/releases/latest":
-            j = {"tag_name": "v3.9.0", "body": "## Test release\n- mock notes",
+            j = {"tag_name": state["tag"], "body": "## Test release\n- mock notes",
                  "assets": [{"name": n, "browser_download_url": f"{base}/dl/{n}"} for n in ("devspace-gui.exe", "devspace.exe", "SHA256SUMS")]}
             return self.send(json.dumps(j).encode(), "application/json")
         if self.path == "/dl/SHA256SUMS":
@@ -59,7 +59,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 if state["bad"] and n == "devspace.exe":
                     h = "0" * 64
                 lines.append(f"{h}  {n}")
-            return self.send(("\n".join(lines) + "\n").encode(), "text/plain")
+            pad = ("#" * 1000 + "\n") * 100 if state["huge"] else ""  # 100 KB: over the 64 KB limit
+            return self.send(("\n".join(lines) + "\n" + pad).encode(), "text/plain")
         if self.path.startswith("/dl/"):
             p = os.path.join(rel, self.path[4:])
             if os.path.isfile(p):
@@ -126,8 +127,25 @@ try:
     gt.wait_for(lambda: not os.path.exists(stage), 30)
     gt.check("U3 a SHA256 mismatch: nothing staged, the files and the window stay",
              not os.path.exists(stage) and not marked("devspace.exe") and p.poll() is None)
-    # U4: the right sums: download, helper, swap, new window.
+    # U7: a tag that is not a plain name never becomes a path.
     state["bad"] = False
+    state["tag"] = "..\\..\\evil"
+    gt.click(c[U_CHECK])
+    time.sleep(3)
+    gt.check("U7 a release tag with path characters is refused (no Install, no folder made)",
+             not vis(c, U_INSTALL) and not os.path.exists(os.path.join(app, "evil")) and not os.path.exists(os.path.join(work, "evil")))
+    state["tag"] = "v3.9.0"
+    # U8: a SHA256SUMS over the size limit stops the download; nothing changes.
+    state["huge"] = True
+    gt.click(c[U_CHECK])
+    gt.wait_for(lambda: vis(c, U_INSTALL), 10)
+    gt.click(c[U_INSTALL])
+    gt.wait_for(lambda: os.path.exists(stage), 5, 0.05)
+    gt.wait_for(lambda: not os.path.exists(stage), 30)
+    gt.check("U8 a file over the size limit stops the download; the exes stay",
+             not os.path.exists(stage) and not marked("devspace.exe") and p.poll() is None)
+    state["huge"] = False
+    # U4: the right sums: download, helper, swap, new window.
     gt.click(c[U_CHECK])
     gt.wait_for(lambda: vis(c, U_INSTALL), 10)
     gt.click(c[U_INSTALL])

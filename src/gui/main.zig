@@ -177,6 +177,8 @@ var preview: struct {
     /// https://host when the public address is known in advance.
     public_base: Buf = .{},
     path: Buf = .{},
+    /// No secret path while a tunnel is set up: anyone with the address gets in.
+    no_secret: bool = false,
 } = .{};
 
 fn computePreview() void {
@@ -220,6 +222,7 @@ fn computePreview() void {
         .pinggy => "pinggy",
     };
     preview.tunnel.set(if (pick == .none) tr("window.tunnel_disabled") else i18n.t(a, "window.tunnel_not_started", &.{name}));
+    preview.no_secret = cfg.secret_path.len == 0 and pick != .none;
     switch (pick) {
         .named => if (named) |n| preview.public_base.set(std.fmt.allocPrint(a, "https://{s}", .{n.hostname}) catch ""),
         .ngrok => if (cfg.ngrok_domain.len > 0) preview.public_base.set(std.fmt.allocPrint(a, "https://{s}", .{cfg.ngrok_domain}) catch ""),
@@ -1330,6 +1333,7 @@ fn noticeText() ?struct { text: []const u8, tone: theme.Tone } {
         return .{ .text = std.fmt.allocPrint(a, "{s} {s}", .{ head, tail }) catch head, .tone = .text };
     }
     if (app.state == .stopped and app.other_gone) return .{ .text = tr("window.other_gone"), .tone = .muted };
+    if (preview.no_secret) return .{ .text = tr("window.no_secret_warning"), .tone = .bad };
     if (app.crash_note.n > 0) return .{ .text = app.crash_note.get(), .tone = .warn };
     if (app.restart_needed and app.state == .running) return .{ .text = tr("window.restart_needed"), .tone = .warn };
     return null;
@@ -1361,7 +1365,8 @@ fn command(id: u16, code: u32) void {
             app.crash_note.n = 0;
             if (app.state == .other or app.state == .viewing) app.taking_over = true;
             app.other_gone = false;
-            startService();
+            // Start while the server is still stopping: start once it has stopped.
+            if (app.state == .stopping) app.restart_pending = true else startService();
         },
         .stop => switch (app.state) {
             .running => stopService(),

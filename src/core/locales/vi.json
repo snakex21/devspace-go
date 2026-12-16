@@ -243,5 +243,8 @@
  "settings.update_rollback": "Khôi phục phiên bản trước",
  "settings.update_rollback_hint": "Phiên bản trước (%s) được giữ dưới dạng tệp .old.",
  "settings.update_offline": "Không thể kiểm tra cập nhật: %s",
- "window.update_notice": "Có phiên bản DevSpace mới: %s. Xem Cài đặt → Cập nhật."
+ "window.update_notice": "Có phiên bản DevSpace mới: %s. Xem Cài đặt → Cập nhật.",
+ "settings.secret_off_title": "Tắt địa chỉ bí mật?",
+ "settings.secret_off_confirm": "Nếu không có đường dẫn bí mật, bất kỳ ai biết địa chỉ đường hầm đều có toàn quyền truy cập vào ổ đĩa và shell của máy tính này.\n\nVẫn tắt đường dẫn bí mật?",
+ "window.no_secret_warning": "Đường dẫn bí mật đã tắt: bất kỳ ai biết địa chỉ đường hầm đều có toàn quyền truy cập vào máy tính này. Cài đặt → Đường hầm → Tạo mới."
 }

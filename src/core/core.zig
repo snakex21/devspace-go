@@ -18,6 +18,7 @@ pub const watchdog = @import("watchdog.zig");
 pub const crash = @import("crash.zig");
 pub const instance = @import("instance.zig");
 pub const updater = @import("updater.zig");
+pub const peer = @import("peer.zig");
 
 test {
     _ = config;
@@ -39,6 +40,7 @@ test {
     _ = crash;
     _ = instance;
     _ = updater;
+    _ = peer;
     _ = @import("paths.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");

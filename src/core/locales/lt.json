@@ -243,5 +243,8 @@
  "settings.update_rollback": "Atkurti ankstesnę versiją",
  "settings.update_rollback_hint": "Ankstesnė versija (%s) išsaugoma kaip .old failai.",
  "settings.update_offline": "Nepavyko patikrinti naujinimų: %s",
- "window.update_notice": "Galima nauja DevSpace versija: %s. Žr. Nustatymai → Naujinimai."
+ "window.update_notice": "Galima nauja DevSpace versija: %s. Žr. Nustatymai → Naujinimai.",
+ "settings.secret_off_title": "Išjungti slaptą adresą?",
+ "settings.secret_off_confirm": "Be slapto kelio kiekvienas, žinantis tunelio adresą, gaus visišką prieigą prie šio kompiuterio disko ir apvalkalo.\n\nVis tiek išjungti slaptą kelią?",
+ "window.no_secret_warning": "Slaptas kelias išjungtas: kiekvienas, žinantis tunelio adresą, turi visišką prieigą prie šio kompiuterio. Nustatymai → Tunelis → Generuoti naują."
 }

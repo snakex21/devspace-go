@@ -1,20 +1,21 @@
 # DevSpace
 
-[English](../README.md) · [Polski](pl.md) · [citas valodas](../README.md)
+**Ļaujiet ChatGPT, Claude vai citai AI lietotnei strādāt jūsu pašu Windows datora projektos.**
 
-**Ļaujiet ChatGPT, Claude vai citai AI lietotnei strādāt jūsu Windows datorā esošajos projektos.**
-
-DevSpace ir neliels lokāls MCP serveris operētājsistēmai Windows. Jūsu AI lietotne savienojas ar to caur publisku tuneli un pēc tam var lasīt, meklēt, rediģēt un palaist kodu jūsu lokālajās mapēs. Faili paliek jūsu datorā, un nekas netiek augšupielādēts citā pakalpojumā: DevSpace tikai atver tuneli un atbild uz AI lietotnes pieprasījumiem.
+DevSpace ir neliels lokāls MCP serveris Windows videi. Jūsu AI lietotne savienojas ar to caur publisku tuneli un pēc tam var lasīt, meklēt, rediģēt un palaist kodu jūsu lokālajās mapēs. Faili paliek jūsu datorā, un nekas netiek augšupielādēts papildu pakalpojumā: DevSpace tikai atver tuneli un atbild uz AI lietotnes pieprasījumiem.
 
 ![DevSpace logs, darbojas](../docs/img/en-overview-dark.png)
+
+[English](../README.md) · [Polski](pl.md) · [citas valodas](../README.md)
 
 ## Saturs
 
 - [Ātrais starts](#ātrais-starts)
+- [Jauninājums no DevSpace 2.x](#jauninājums-no-devspace-2x)
 - [Logs](#logs)
 - [Iestatījumi](#iestatījumi)
 - [Tuneļi un to secība](#tuneļi-un-to-secība)
-- [ChatGPT, Claude un Gemini savienošana](#chatgpt-claude-un-gemini-savienošana)
+- [Savienojums ar ChatGPT, Claude un Gemini](#savienojums-ar-chatgpt-claude-un-gemini)
 - [Ko AI var darīt](#ko-ai-var-darīt)
 - [Drošība](#drošība)
 - [Atjauninājumi](#atjauninājumi)
@@ -24,28 +25,36 @@ DevSpace ir neliels lokāls MCP serveris operētājsistēmai Windows. Jūsu AI l
 ## Ātrais starts
 
 1. Lejupielādējiet `devspace-gui.exe` no [Releases](https://github.com/snakex21/devspace-go/releases) un ievietojiet to atsevišķā mapē, piemēram, `C:\DevSpace`. `devspace.exe` ir tas pats serveris bez loga, konsolei.
-2. Lai iegūtu pastāvīgu publisku adresi, izveidojiet bezmaksas [ngrok](https://ngrok.com) kontu. Ievietojiet `ngrok.exe` mapē `tools` blakus DevSpace, vienreiz palaidiet `ngrok config add-authtoken <your token>` un no ngrok vadības paneļa nokopējiet savu bezmaksas statisko domēnu (piemēram, `name.ngrok-free.app`).
-3. Divreiz noklikšķiniet uz `devspace-gui.exe`. Pirmajā palaišanas reizē tas blakus ieraksta `devspace.toml` ar komentāriem un palaiž serveri un tuneli.
-4. Cilnē **Iestatījumi** pievienojiet savas projektu mapes un ievietojiet ngrok domēnu, pēc tam noklikšķiniet uz **Saglabāt** un **Restartēt**.
-5. Noklikšķiniet uz **Kopēt** blakus "MCP servera adrese" un pievienojiet šo adresi savā AI lietotnē (skat. [Savienošana](#chatgpt-claude-un-gemini-savienošana)).
+2. Lai iegūtu pastāvīgu publisku adresi, bezmaksas reģistrējieties [ngrok](https://ngrok.com). Ievietojiet `ngrok.exe` mapē `tools` blakus DevSpace, vienreiz palaidiet `ngrok config add-authtoken <your token>` un nokopējiet savu bezmaksas statisko domēnu (piemēram, `name.ngrok-free.app`) no ngrok vadības paneļa.
+3. Divreiz noklikšķiniet uz `devspace-gui.exe`. Pirmajā palaišanas reizē tas blakus sev ieraksta komentētu `devspace.toml` un palaiž serveri un tuneli.
+4. Sadaļā **Iestatījumi** pievienojiet savas projektu mapes un ievietojiet ngrok domēnu, pēc tam noklikšķiniet uz **Saglabāt** un **Restartēt**.
+5. Noklikšķiniet uz **Kopēt** blakus "MCP servera adrese" un pievienojiet šo adresi savā AI lietotnē (skatiet [Savienojums](#savienojums-ar-chatgpt-claude-un-gemini)).
 
-Instalētājs un komandrinda nav vajadzīgi. Visi iestatījumi atrodas logā un failā `devspace.toml`; abi vienmēr ir sinhronizēti.
+Instalētājs un komandrindas nav vajadzīgi. Visi iestatījumi atrodas logā un failā `devspace.toml`; abi paliek sinhronizēti.
+
+## Jauninājums no DevSpace 2.x
+
+1. Aizveriet DevSpace 2.x.
+2. Ievietojiet `devspace-gui.exe` (un `devspace.exe`, ja izmantojat konsoli) vecā DevSpace mapē vai jaunā mapē un divreiz noklikšķiniet uz `devspace-gui.exe`.
+3. **Ievietojiet jauno adresi savā AI lietotnē.** DevSpace 2.x nebija slepena ceļa, tāpēc adrese jūsu AI lietotnē beidzas ar `/mcp` un caur tuneli vairs nedarbosies. Nokopējiet jauno **MCP servera adrese** no loga (tas beidzas ar `/mcp/<secret>`) un aizstājiet veco adresi AI lietotnē: noņemiet veco savienotāju un pievienojiet jaunu ar šo adresi.
+
+Jūsu iestatījumi tiek pārnesti: pirmajā palaišanas reizē DevSpace 3 vienreiz nolasa veco `.devspace\config.json` (mapes, portu, piekļuves režīmu, tuneli, ngrok domēnu) un ieraksta `devspace.toml`. Mape `tools` (`ngrok.exe`, `cloudflared.exe`) tiek izmantota kā iepriekš. Ja izmantojat pastāvīgu Cloudflare adresi, novirziet to uz jauno tuneļa portu (skatiet [Tuneļi](#tuneļi-un-to-secība)).
 
 ## Logs
 
-**Pārskats** parāda:
+**Pārskats** rāda:
 
 - **MCP servera adrese**: publisko adresi ar slepeno ceļu. Tā ir paslēpta, līdz noklikšķiniet uz **Rādīt**; **Kopēt** to nokopē;
 - izmantoto **Tunelis** un tā stāvokli;
 - **Lokālā adrese** (`http://127.0.0.1:7676/mcp`) un iestatījumu failu;
 - **Sākt**, **Apturēt** un **Restartēt**, kā arī **Kā pieslēgties?**;
-- **Žurnāls**: pa vienai rindai katram AI veiktajam rīka izsaukumam (kas, kur, rezultāts un laiks), kā arī savienojuma ziņojumi un kļūdas. Filtrējiet to ar Visi / Rīki / Savienojums / Kļūdas vai meklējiet tajā.
+- **Žurnāls**: pa vienai rindai katram AI rīka izsaukumam (kas, kur, rezultāts un laiks), kā arī savienojuma ziņojumus un kļūdas. Filtrējiet to ar Visi / Rīki / Savienojums / Kļūdas vai meklējiet tajā.
 
 ![Kā savienoties](../docs/img/en-help.png)
 
 Ja tajā pašā portā jau darbojas cits DevSpace (piemēram, konsoles versija), logs to paziņo un piedāvā **Pārņemt** vai **Tikai skatīt**.
 
-DevSpace var startēt kopā ar Windows (saīsne jūsu Startup mapē) un var atrasties paziņojumu apgabalā. Paplātes ikona rāda stāvokli, un tās izvēlnē ir Rādīt, Kopēt adresi, Restartēt un Iziet.
+DevSpace var sākt kopā ar Windows (saīsne Startup mapē) un var atrasties paziņojumu apgabalā. Paplātes ikona rāda stāvokli, un tās izvēlnē ir Rādīt, Kopēt adresi, Restartēt un Iziet.
 
 ## Iestatījumi
 
@@ -55,84 +64,87 @@ DevSpace var startēt kopā ar Windows (saīsne jūsu Startup mapē) un var atra
 |---|---|
 | Lokālā adrese | Klausīšanās adrese (`127.0.0.1` = tikai šis dators, ieteicams) un ports (noklusējums `7676`). |
 | Mapes | Projektu mapes, ko AI drīkst atvērt; pirmā ir noklusējuma. **Piekļuve ārpus projekta**: Viss dators (noklusējums), Norādītās mapes vai Tikai projekts. |
-| Izskats un valoda | 48 valodas (vai Windows valoda), Gaišs, Tumšs vai Sistēmas motīvs un žurnāla detalizācijas līmenis. |
-| Sākt | Servera un tuneļa palaišana, atverot logu (noklusējumā ieslēgts); palaišana kopā ar Windows; ikonas turēšana paziņojumu apgabalā. |
-| Tunelis | Tuneļu secība, ngrok domēns un `ngrok.exe` ceļš, pastāvīga Cloudflare adrese un tās marķieris, slepenais ceļš. |
-| Atjauninājumi | Pārbaudīt atjauninājumus un vai pārbaudīt palaižot (ne vairāk kā reizi dienā). |
-| Atjaunot | **Atjaunot noklusējuma iestatījumus**: pašreizējais fails tiek saglabāts kā `devspace.toml.bak-<date-time>`, un slepenais ceļš paliek, ja vien nelūdzat jaunu. Katrai sadaļai ir arī sava saite **Atjaunot noklusējumus**. |
+| Izskats un valoda | 47 valodas (vai Windows valoda), Gaišs, Tumšs vai Sistēmas motīvs, žurnāla detalizācijas līmenis. |
+| Sākt | Palaist serveri un tuneli, atverot logu (noklusējums ieslēgts); palaist kopā ar Windows; paturēt ikonu paziņojumu apgabalā. |
+| Tunelis | Tuneļu secība, ngrok domēns un `ngrok.exe` ceļš, pastāvīga Cloudflare adrese un tās žetons, slepenais ceļš. |
+| Atjauninājumi | Pārbaudīt atjauninājumus un vai pārbaudīt palaišanas laikā (ne vairāk kā vienreiz dienā). |
+| Atjaunot | **Atjaunot noklusējuma iestatījumus**: pašreizējais fails tiek saglabāts kā `devspace.toml.bak-<datums-laiks>`, un slepenais ceļš paliek, ja vien nepieprasāt jaunu. Katrai sadaļai ir arī savs **Atjaunot noklusējumus** links. |
 
-Izmaiņas saglabā ar **Saglabāt**. Dažas no tām (ports, tunelis) stājas spēkā pēc **Restartēt**; logs jums pateiks, kad tas ir vajadzīgs.
+Izmaiņas saglabājas ar **Saglabāt**. Dažas no tām (ports, tunelis) stājas spēkā pēc **Restartēt**; logs jums pateiks, kad tas nepieciešams.
 
 ## Tuneļi un to secība
 
-AI lietotne darbojas mākonī, tāpēc tai ir vajadzīga publiska HTTPS adrese, kas ved uz jūsu datoru. DevSpace izmēģina tuneļus no saraksta augšas un izmanto pirmo, kas darbojas:
+AI lietotne darbojas mākonī, tāpēc tai nepieciešama publiska HTTPS adrese, kas ved uz jūsu datoru. DevSpace izmēģina tuneļus no saraksta augšas un izmanto pirmo, kas darbojas:
 
 ![Tuneļu secība](../docs/img/en-tunnels-dark.png)
 
 | Tunelis | Adrese | Kas nepieciešams |
 |---|---|---|
-| Pastāvīga Cloudflare adrese | Jūsu pašu resursdatora nosaukums, nekad nemainās | Domēns Cloudflare un tuneļa marķieris no Cloudflare Zero Trust; `cloudflared.exe` mapē `tools`. |
-| **ngrok (ieteicams)** | Jūsu bezmaksas statiskais domēns, nekad nemainās | Bezmaksas ngrok konts, `ngrok.exe` mapē `tools`, authtoken, kas saglabāts ar `ngrok config add-authtoken`, un domēns cilnē Iestatījumi. |
-| Ātrais Cloudflare tunelis | Nejaušs, katrā palaišanā jauns | `cloudflared.exe` mapē `tools`. Konts nav vajadzīgs. |
-| pinggy | Nejaušs, katrā palaišanā jauns | `ssh.exe` (iebūvēts operētājsistēmā Windows). Konts nav vajadzīgs; bezmaksas sesijām ir laika ierobežojums. |
+| Pastāvīga Cloudflare adrese | Jūsu pašu hosta nosaukums, nekad nemainās | Domēns Cloudflare un tuneļa žetons no Cloudflare Zero Trust; `cloudflared.exe` mapē `tools`. Cloudflare iestatiet tuneļa pakalpojumu uz `http://127.0.0.1:7677` (lokālais ports + 1). |
+| **ngrok (ieteicams)** | Jūsu bezmaksas statiskais domēns, nekad nemainās | Bezmaksas ngrok konts, `ngrok.exe` mapē `tools`, authtoken, kas saglabāts ar `ngrok config add-authtoken`, un domēns sadaļā Iestatījumi. |
+| Ātrais Cloudflare tunelis | Nejaušs, katrā palaišanas reizē jauns | `cloudflared.exe` mapē `tools`. Konts nav vajadzīgs. |
+| pinggy | Nejaušs, katrā palaišanas reizē jauns | `ssh.exe` (iebūvēts Windows). Konts nav vajadzīgs; bezmaksas sesijām ir laika ierobežojums. |
 
-Stabila adrese ir svarīga: ar nejaušu adresi pēc katras restartēšanas jaunā adrese AI lietotnē ir jāievieto no jauna. Tāpēc ieteicamā izvēle ir ngrok ar bezmaksas statisko domēnu. Lai izlaistu tuneli, noņemiet atzīmi, bultiņām mainiet secību vai failā `devspace.toml` iestatiet `provider = 'off'`, lai DevSpace darbotos tikai lokāli.
+Stabila adrese ir svarīga: ar nejaušu adresi pēc katras restartēšanas jums jāievieto jauna adrese AI lietotnē. Tāpēc ieteicams ngrok ar bezmaksas pastāvīgu domēnu. Lai izlaistu tuneli, noņemiet atzīmi, bultiņām mainiet secību vai failā `devspace.toml` iestatiet `provider = 'off'`, lai DevSpace darbotos tikai lokāli.
 
-Kad tunelis pārtrūkst (miegs, tīkla maiņa, pakalpojumu sniedzēja ierobežojums), DevSpace to pamana un atkal savienojas, vajadzības gadījumā pārslēdzoties uz nākamo tuneli.
+Kad tunelis pārtrūkst (miegs, tīkla maiņa, pakalpojumu sniedzēja ierobežojums), DevSpace to pamana un atkal savienojas, vajadzības gadījumā pārejot uz nākamo tuneli.
 
-## ChatGPT, Claude un Gemini savienošana
+## Savienojums ar ChatGPT, Claude un Gemini
 
-Nokopējiet **MCP servera adrese** no loga. Tā izskatās kā `https://name.ngrok-free.app/mcp/<secret>`. Pievienojiet to savai AI lietotnei kā attālu MCP serveri. DevSpace izmanto Streamable HTTP transportu un nepieprasa pierakstīšanos (OAuth).
+Nokopējiet **MCP servera adrese** no loga. Tas izskatās šādi: `https://name.ngrok-free.app/mcp/<secret>`. Pievienojiet to AI lietotnei kā attālu MCP serveri. DevSpace izmanto Streamable HTTP transportu un nepieprasa pierakstīšanos (OAuth).
 
 - **ChatGPT**: Settings → Apps & Connectors → Advanced → ieslēdziet Developer mode, pēc tam Create → ievietojiet adresi → Authentication: none.
 - **Claude** (claude.ai vai darbvirsmas lietotne): Settings → Connectors → Add custom connector → ievietojiet adresi.
-- **Gemini**: Gemini CLI savienojas ar MCP serveriem (`"httpUrl"` tā `settings.json` failā). Gemini tīmekļa lietotnē šī apraksta rakstīšanas laikā pielāgotu savienotāju nebija.
+- **Gemini**: Gemini CLI savienojas ar MCP serveriem (`"httpUrl"` tā `settings.json`). Gemini tīmekļa lietotnei šī ceļveža rakstīšanas brīdī nebija pielāgotu savienotāju.
 
 Izvēlņu nosaukumi AI lietotnēs var atšķirties atkarībā no versijas un valodas.
 
-DevSpace ir pārbaudīts ar ChatGPT. Claude un Gemini ievēro to pašu MCP standartu, bet ar DevSpace vēl nav pārbaudīti.
+DevSpace ir pārbaudīts ar ChatGPT. Claude un Gemini ievēro to pašu MCP standartu, bet vēl nav pārbaudīti ar DevSpace.
 
 ## Ko AI var darīt
 
-AI atver vienu no jūsu projektu mapēm kā darba vidi un pēc tam izmanto šos rīkus:
+AI atver vienu no jūsu projektu mapēm kā darba vietu un pēc tam izmanto šos rīkus:
 
 | Rīks | Ko tas dara |
 |---|---|
 | `open_workspace`, `open_default_workspace` | Atver projekta mapi (un nolasa tās `AGENTS.md` / `CLAUDE.md`). |
-| `read`, `write`, `edit` | Nolasa failus, raksta tos, maina to daļas. |
+| `read`, `write`, `edit` | Lasa failus, raksta tos, maina to daļas. |
 | `mkdir`, `move`, `ls` | Izveido mapes, pārvieto vai pārdēvē, uzskaita. |
-| `grep`, `glob` | Meklē saturā un failu nosaukumos. |
-| `bash`, `bash_jobs` | Palaiž komandas (pēc noklusējuma PowerShell; cmd, pwsh vai bash, ja izvēlaties), arī garas komandas fonā, ko var apturēt no loga. |
+| `grep`, `glob` | Meklē saturu un failu nosaukumus. |
+| `bash`, `bash_jobs` | Palaiž komandas (pēc noklusējuma PowerShell; var izvēlēties cmd, pwsh vai bash), arī garas komandas fonā, ko var apturēt no loga. |
 
 ## Drošība
 
-- **Slepenais ceļš.** Publiskā adrese beidzas ar `/mcp/<secret>`. Pieprasījumi caur tuneli bez tā saņem `404`. Tas attur svešus cilvēkus, kuri atrod jūsu tuneļa adresi. Ar pilnu adresi rīkojieties kā ar paroli. Ja tā noplūst, noklikšķiniet uz **Ģenerēt jaunu** cilnē Iestatījumi un ievietojiet jauno adresi AI lietotnē.
-- **Piekļuve visam diskam ir noklusējums.** Ar "Viss dators" AI var lasīt un rakstīt jebkurā mapē jūsu diskos, ne tikai atvērtajā projektā. Akreditācijas datu glabātuves (SSH atslēgas, pārlūka paroles un tamlīdzīgi) un paša DevSpace iestatījumi vienmēr ir bloķēti. Lai ierobežotu piekļuvi, izvēlieties **Norādītās mapes** vai **Tikai projekts**. Katra piekļuve ārpus projekta tiek ierakstīta `.devspace-state\outside-access.log`.
-- **Komandas tiek izpildītas jūsu vārdā.** `bash` rīks palaiž komandas ar jūsu Windows konta tiesībām. Savienojiet tikai AI lietotnes, kurām uzticaties, un uzraugiet žurnālu.
-- **Tikai lokāli.** Ar `provider = 'off'` no ārpuses nekas nav sasniedzams; serveris klausās uz `127.0.0.1`.
+- **Slepenais ceļš.** Publiskā adrese beidzas ar `/mcp/<secret>`. Pieprasījumi caur tuneli bez tā saņem `404`. Tas neļauj svešiniekiem, kas atrod jūsu tuneļa adresi, piekļūt. Ar pilnu adresi rīkojieties kā ar paroli. Ja tā ir noplūdusi, sadaļā Iestatījumi noklikšķiniet uz **Ģenerēt jaunu** un ievietojiet jauno adresi AI lietotnē.
+- **Piekļuve visam diskam ir noklusējums.** Ar "Viss dators" AI var lasīt un rakstīt jebkurā jūsu disku mapē, ne tikai atvērtajā projektā. Akreditācijas datu glabātuves (SSH atslēgas, pārlūkprogrammu paroles un tamlīdzīgi) un pats DevSpace iestatījumi vienmēr ir bloķēti. Lai ierobežotu piekļuvi, izvēlieties **Norādītās mapes** vai **Tikai projekts**. Katra piekļuve ārpus projekta tiek ierakstīta failā `.devspace-state\outside-access.log`.
+- **Tuneļa trafikam ir savs ports.** Tuneļi pārsūta uz atsevišķu portu `127.0.0.1` (lokālais ports + 1, noklusējums `7677`). Viss, kas tur ierodas, tiek uzskatīts par nākušu no interneta un prasa slepeno ceļu, neatkarīgi no tā, ko saka tā galvenes. Lokālais ports atbild tikai šī datora programmām; pieprasījumi no tuneļa programmām ar pārsūtīšanas galvenēm vai ar atkārtotu `Host` galveni tiek noraidīti vai uzskatīti par attāliem.
+- **DevSpace paša noslēpumi ir bloķēti.** `devspace.toml` un visas tā kopijas (piemēram, `devspace.toml.bak-...`), mape `.devspace-state` un `cloudflare-tunnel.json` nevar tikt lasīti vai mainīti ar failu rīkiem, jebkurā mapē un jebkurā piekļuves režīmā.
+- **Slepenā ceļa izslēgšana**, ja ir iestatīts tunelis, prasa apstiprinājumu, un logs rāda sarkanu brīdinājumu, kamēr tas ir izslēgts.
+- **Komandas tiek izpildītas jūsu vārdā.** Rīks `bash` palaiž komandas ar jūsu Windows konta tiesībām. Savienojiet tikai AI lietotnes, kurām uzticaties, un sekojiet žurnālam.
+- **Tikai lokāli.** Ar `provider = 'off'` no ārpuses nekas nav sasniedzams; serveris klausās `127.0.0.1`.
 
 ## Atjauninājumi
 
-**Iestatījumi → Atjauninājumi → Pārbaudīt atjauninājumus** pārbauda šī repozitorija [GitHub laidienus](https://github.com/snakex21/devspace-go/releases). Ar ieslēgtu "Pārbaudīt, startējot DevSpace (ne vairāk kā reizi dienā)" (noklusējums) pārbaude notiek ne vairāk kā reizi dienā, un tā tikai paziņo; bez jūsu klikšķa nekas netiek instalēts.
+**Iestatījumi → Atjauninājumi → Pārbaudīt atjauninājumus** pārbauda šī repozitorija [GitHub laidienus](https://github.com/snakex21/devspace-go/releases). Ja "Pārbaudīt, startējot DevSpace (ne vairāk kā reizi dienā)" ir ieslēgts (noklusējums), pārbaude notiek ne vairāk kā vienreiz dienā, un tā tikai informē; bez jūsu klikšķa nekas netiek instalēts.
 
-**Lejupielādēt un instalēt** lejupielādē `devspace-gui.exe`, `devspace.exe` un `SHA256SUMS` un pārbauda abus failus pret kontrolsummām. Ja kontrolsumma nesakrīt, nekas nemainās. Pretējā gadījumā DevSpace aizveras, nomaina savus failus, iepriekšējos saglabā kā `.old` un restartējas. **Kas jauns** parāda laidiena piezīmes. **Atjaunot iepriekšējo versiju** atjauno `.old` failus.
+**Lejupielādēt un instalēt** lejupielādē `devspace-gui.exe`, `devspace.exe` un `SHA256SUMS` un pārbauda abus failus pēc kontrolsummām. Ja summa nesakrīt, nekas nemainās. Pretējā gadījumā DevSpace aizveras, nomaina savus failus, iepriekšējos saglabā kā `.old` un atkal startē. **Kas jauns** rāda laidiena piezīmes. **Atjaunot iepriekšējo versiju** atjauno `.old` failus.
 
-Jūsu `devspace.toml` un mape `.devspace-state` atjauninājums neskar.
+Atjaunināšana neskar jūsu `devspace.toml` un mapi `.devspace-state`.
 
 ## Problēmu novēršana
 
 | Problēma | Ko darīt |
 |---|---|
-| "Port 7676 is in use" | Portu izmanto cita programma. Logs norāda tās nosaukumu; cilnē Iestatījumi izvēlieties citu portu vai aizveriet otru programmu. Ja tas ir cits DevSpace, izmantojiet Pārņemt. |
-| Tunelis nesākas | Pārbaudiet žurnālu (filtrs Savienojums). ngrok gadījumā: vai `ngrok.exe` ir mapē `tools`, vai authtoken ir saglabāts, vai domēns ir pareizs? Tad DevSpace izmēģina nākamo tuneli. |
-| AI lietotne nevar savienoties | Nokopējiet adresi vēlreiz (tai jābeidzas ar jūsu slepeno ceļu), pārbaudiet, vai stāvoklis ir "Darbojas", un vai tunelis rāda "ngrok — darbojas". Ar nejaušu tuneli adrese mainās katrā palaišanā. |
-| Pēc restartēšanas adrese mainījās | Izmantojiet stabilu tuneli: ngrok ar statisko domēnu vai pastāvīgu Cloudflare adresi. |
+| "Port 7676 is in use" | Portu izmanto cita programma. Logs norāda tās nosaukumu; izvēlieties citu portu sadaļā Iestatījumi vai aizveriet citu programmu. Ja tas ir cits DevSpace, izmantojiet Pārņemt. |
+| Tunelis nesākas | Pārbaudiet žurnālu (filtrs Savienojums). ngrok gadījumā: vai `ngrok.exe` ir mapē `tools`, vai authtoken ir saglabāts, vai domēns ir pareizs? DevSpace tad mēģina nākamo tuneli. |
+| AI lietotne nevar savienoties | Vēlreiz nokopējiet adresi (tai jābeidzas ar jūsu slepeno ceļu), pārbaudiet, vai stāvoklis ir "Darbojas" un vai tunelis rāda "ngrok — darbojas". Ar nejaušu tuneli adrese mainās katrā palaišanas reizē. |
+| Pēc restartēšanas adrese ir mainījusies | Izmantojiet stabilu tuneli: ngrok ar statisku domēnu vai pastāvīgu Cloudflare adresi. |
 | Iestatījumi ir sabojāti | Iestatījumi → Atjaunot → Atjaunot noklusējuma iestatījumus. Vecais fails paliek kā `devspace.toml.bak-...`. |
-| DevSpace avarēja | Tas pats restartējas un nākamreiz parāda īsu pārskatu. Pilnais žurnāls atrodas `.devspace-state\logs`. |
+| DevSpace avarēja | Tas pats atkal sāk darbu un nākamreiz parāda īsu ziņojumu. Pilns žurnāls atrodas `.devspace-state\logs`. |
 
 ## Būvēšana no pirmkoda
 
-DevSpace 3 ir rakstīts valodā [Zig](https://ziglang.org) 0.15.2, un tam nav citu atkarību.
+DevSpace 3 ir rakstīts ar [Zig](https://ziglang.org) 0.15.2 un nav citu atkarību.
 
 ```
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
@@ -140,8 +152,8 @@ zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
-`zig.cmd` palaiž piespraustu kompilatoru no `tools\` (skat. [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI un noturības testi atrodas `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) un [docs/RESILIENCE.md](../docs/RESILIENCE.md) apraksta dizainu un testu rezultātus.
+`zig.cmd` palaiž piesaistīto kompilatoru no `tools\` (skatiet [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI un noturības testi atrodas `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) un [docs/RESILIENCE.md](../docs/RESILIENCE.md) apraksta dizainu un testu rezultātus.
 
-Versijas pirms 3.0 bija rakstītas Go valodā. Šis kods ir git vēsturē (tags vai commit pirms pārejas); DevSpace 3 vienreiz nolasa veco failu `.devspace\config.json` un no tā ieraksta `devspace.toml`.
+Versijas pirms 3.0 bija rakstītas Go valodā. Šis kods ir git vēsturē (tagā vai commit pirms pārejas); DevSpace 3 vienreiz nolasa šo versiju veco `.devspace\config.json` un no tā ieraksta `devspace.toml`.
 
-Par iekļautajām daļām licences skatiet [NOTICE.md](../NOTICE.md).
+Par iekļauto daļu licencēm skatiet [NOTICE.md](../NOTICE.md).

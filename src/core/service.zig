@@ -134,7 +134,8 @@ pub const Service = struct {
             .ngrok_domain = s.cfg.ngrok_domain,
             .base_dir = s.cfg.base_dir,
             .exe_dir = exe_dir,
-            .origin = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{s.server.port()}),
+            // The tunnel listener: everything that comes through it is remote.
+            .origin = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{s.server.tunnelPort()}),
             .public_path = try s.publicPath(a),
             .on_event = onTunnelEvent,
             .ctx = s,

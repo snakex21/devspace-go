@@ -620,7 +620,7 @@ pub const Supervisor = struct {
                 try proc.appendQuotedArg(a, &cmd, exe);
                 // -T: plain URL lines instead of a full-screen UI. BatchMode:
                 // never wait for a password or host-key answer.
-                try cmd.print(a, " -T -p 443 -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 0:{s} a.pinggy.io", .{s.opts.origin});
+                try cmd.print(a, " -T -p 443 -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 0:{s} a.pinggy.io x:xff", .{s.opts.origin});
                 timeout_ms = pinggy_connect_ms;
             },
         }

@@ -243,5 +243,8 @@
  "settings.update_rollback": "Restabilește versiunea anterioară",
  "settings.update_rollback_hint": "Versiunea anterioară (%s) se păstrează ca fișiere .old.",
  "settings.update_offline": "Nu s-a putut verifica existența actualizărilor: %s",
- "window.update_notice": "E disponibilă o versiune nouă de DevSpace: %s. Vezi Setări → Actualizări."
+ "window.update_notice": "E disponibilă o versiune nouă de DevSpace: %s. Vezi Setări → Actualizări.",
+ "settings.secret_off_title": "Dezactivezi adresa secretă?",
+ "settings.secret_off_confirm": "Fără calea secretă, oricine cunoaște adresa tunelului va avea acces complet la discul și shell-ul acestui computer.\n\nDezactivezi totuși calea secretă?",
+ "window.no_secret_warning": "Calea secretă este dezactivată: oricine cunoaște adresa tunelului are acces complet la acest computer. Setări → Tunel → Generează una nouă."
 }

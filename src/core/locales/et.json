@@ -243,5 +243,8 @@
  "settings.update_rollback": "Taasta eelmine versioon",
  "settings.update_rollback_hint": "Eelmine versioon (%s) säilitatakse .old-failidena.",
  "settings.update_offline": "Värskenduste kontrollimine ebaõnnestus: %s",
- "window.update_notice": "DevSpace'i uus versioon on saadaval: %s. Vaata Seaded → Värskendused."
+ "window.update_notice": "DevSpace'i uus versioon on saadaval: %s. Vaata Seaded → Värskendused.",
+ "settings.secret_off_title": "Kas lülitada salajane aadress välja?",
+ "settings.secret_off_confirm": "Ilma salajase teeta saab igaüks, kes teab tunneli aadressi, täieliku juurdepääsu selle arvuti kettale ja käsurealt.\n\nKas lülitada salajane tee sellegipoolest välja?",
+ "window.no_secret_warning": "Salajane tee on välja lülitatud: igaüks, kes teab tunneli aadressi, pääseb sellele arvutile täielikult ligi. Seaded → Tunnel → Genereeri uus."
 }

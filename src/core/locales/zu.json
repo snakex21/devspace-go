@@ -243,5 +243,8 @@
  "settings.update_rollback": "Buyisela inguqulo yangaphambilini",
  "settings.update_rollback_hint": "Inguqulo yangaphambilini (%s) igcinwa njengamafayela e-.old.",
  "settings.update_offline": "Ayikwazanga ukuhlola izibuyekezo: %s",
- "window.update_notice": "Inguqulo entsha ye-DevSpace iyatholakala: %s. Bheka Izilungiselelo → Izibuyekezo."
+ "window.update_notice": "Inguqulo entsha ye-DevSpace iyatholakala: %s. Bheka Izilungiselelo → Izibuyekezo.",
+ "settings.secret_off_title": "Vala ikheli elifihliwe?",
+ "settings.secret_off_confirm": "Ngaphandle kwendlela efihliwe, noma ubani owazi ikheli letonnela uzothola ukufinyelela okugcwele kudiski nakushell yalolu khompyutha.\n\nVala noma kunjalo indlela efihliwe?",
+ "window.no_secret_warning": "Indlela efihliwe ivaliwe: noma ubani owazi ikheli letonnela unokufinyelela okugcwele kulolu khompyutha. Izilungiselelo → Ithaneli → Dala entsha."
 }

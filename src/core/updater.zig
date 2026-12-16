@@ -62,22 +62,39 @@ pub fn releasesPage(a: std.mem.Allocator) []const u8 {
     return std.fmt.allocPrint(a, "github.com/{s}/releases", .{repo}) catch repo;
 }
 
+/// GET with the size limit enforced while reading: a larger body (or a
+/// larger Content-Length) stops the download with error.TooLarge.
 fn get(a: std.mem.Allocator, url: []const u8, limit: usize) ![]u8 {
     var client: std.http.Client = .{ .allocator = a };
     defer client.deinit();
-    var out: std.Io.Writer.Allocating = .init(a);
-    const res = try client.fetch(.{
-        .location = .{ .url = url },
-        .response_writer = &out.writer,
-        .extra_headers = &.{
-            .{ .name = "user-agent", .value = "devspace-updater" },
-            .{ .name = "accept", .value = "application/vnd.github+json" },
-        },
+    const uri = try std.Uri.parse(url);
+    var req = try client.request(.GET, uri, .{
+        .redirect_behavior = @enumFromInt(5),
         .keep_alive = false,
+        .headers = .{ .accept_encoding = .{ .override = "identity" }, .user_agent = .{ .override = "devspace-updater" } },
+        .extra_headers = &.{.{ .name = "accept", .value = "application/vnd.github+json, application/octet-stream" }},
     });
-    if (res.status != .ok) return error.HttpStatus;
-    if (out.written().len > limit) return error.TooLarge;
-    return out.written();
+    defer req.deinit();
+    try req.sendBodiless();
+    var redirect_buf: [8 * 1024]u8 = undefined;
+    var res = try req.receiveHead(&redirect_buf);
+    if (res.head.status != .ok) return error.HttpStatus;
+    if (res.head.content_length) |n| if (n > limit) return error.TooLarge;
+    var tb: [4096]u8 = undefined;
+    const rd = res.reader(&tb);
+    return rd.allocRemaining(a, .limited(limit)) catch |e| switch (e) {
+        error.StreamTooLong => error.TooLarge,
+        error.ReadFailed => res.bodyErr() orelse error.ReadFailed,
+        else => |x| x,
+    };
+}
+
+/// Tags become folder names: letters, digits, '.', '-', '_' only, no "..".
+pub fn validTag(tag: []const u8) bool {
+    if (tag.len == 0 or tag.len > 64) return false;
+    if (std.mem.indexOf(u8, tag, "..") != null or tag[0] == '.') return false;
+    for (tag) |c| if (!(std.ascii.isAlphanumeric(c) or c == '.' or c == '-' or c == '_')) return false;
+    return true;
 }
 
 /// The newest release (not drafts or pre-releases: GitHub's "latest").
@@ -91,6 +108,7 @@ pub fn latest(a: std.mem.Allocator) !Release {
     };
     const v = try std.json.parseFromSliceLeaky(J, a, body, .{ .ignore_unknown_fields = true });
     if (v.tag_name.len == 0) return error.NoRelease;
+    if (!validTag(v.tag_name)) return error.BadTag;
     var r: Release = .{ .tag = v.tag_name, .notes = v.body orelse "" };
     for (v.assets) |as| {
         if (std.mem.eql(u8, as.name, sums_name)) r.sums_url = as.browser_download_url;
@@ -102,6 +120,7 @@ pub fn latest(a: std.mem.Allocator) !Release {
 }
 
 pub fn stageDir(a: std.mem.Allocator, state_dir: []const u8, tag: []const u8) ![]const u8 {
+    if (!validTag(tag)) return error.BadTag;
     return std.fs.path.join(a, &.{ state_dir, "update", tag });
 }
 
@@ -149,36 +168,114 @@ pub fn download(a: std.mem.Allocator, rel: Release, stage: []const u8) DownloadE
 
 // ------------------------------------------------------------ the swap
 
-/// Renames `dir\X` to `dir\X.old` and copies `stage\X` in, for every asset.
-/// Done by the helper after the old window has exited.
+/// Puts the staged exes in place, both or neither:
+///   1. copy every new file next to its target as `X.new` (nothing live changes);
+///   2. rename every `X` to `X.old` (an older `.old` is removed first);
+///   3. rename every `X.new` to `X`.
+/// A failure in any step undoes the steps done so far, so the folder keeps
+/// the version it had. Done by the helper after the old window has exited.
 pub fn install(stage: []const u8, dir: []const u8) !void {
-    var buf: [3][std.fs.max_path_bytes]u8 = undefined;
-    for (assets) |name| {
-        const cur = try std.fmt.bufPrint(&buf[0], "{s}\\{s}", .{ dir, name });
-        const old = try std.fmt.bufPrint(&buf[1], "{s}\\{s}.old", .{ dir, name });
-        const new = try std.fmt.bufPrint(&buf[2], "{s}\\{s}", .{ stage, name });
-        std.fs.cwd().deleteFile(old) catch {};
-        std.fs.cwd().rename(cur, old) catch |e| if (e != error.FileNotFound) return e;
-        std.fs.cwd().copyFile(new, std.fs.cwd(), cur, .{}) catch |e| {
-            std.fs.cwd().rename(old, cur) catch {}; // put the old one back
-            return e;
-        };
+    return swapIn(stage, dir, .{});
+}
+
+pub const Fail = struct { at: ?usize = null, step: u8 = 0 }; // tests: fail at asset `at`, step `step`
+
+fn names(buf: *[4][std.fs.max_path_bytes]u8, stage: []const u8, dir: []const u8, name: []const u8) ![4][]const u8 {
+    return .{
+        try std.fmt.bufPrint(&buf[0], "{s}\\{s}", .{ dir, name }),
+        try std.fmt.bufPrint(&buf[1], "{s}\\{s}.old", .{ dir, name }),
+        try std.fmt.bufPrint(&buf[2], "{s}\\{s}.new", .{ dir, name }),
+        try std.fmt.bufPrint(&buf[3], "{s}\\{s}", .{ stage, name }),
+    };
+}
+
+pub fn swapIn(stage: []const u8, dir: []const u8, fail: Fail) !void {
+    const cwd = std.fs.cwd();
+    var b: [4][std.fs.max_path_bytes]u8 = undefined;
+    // 1. Copies next to the targets.
+    var copied: usize = 0;
+    errdefer for (assets[0..copied]) |name| {
+        const n = names(&b, stage, dir, name) catch continue;
+        cwd.deleteFile(n[2]) catch {};
+    };
+    for (assets, 0..) |name, i| {
+        const n = try names(&b, stage, dir, name);
+        if (fail.at == i and fail.step == 1) return error.TestFailure;
+        try cwd.copyFile(n[3], cwd, n[2], .{});
+        copied += 1;
+    }
+    // 2. Current -> .old. Remember which ones moved, to move them back.
+    var moved: [assets.len]bool = @splat(false);
+    var had_old: [assets.len]bool = @splat(false);
+    errdefer for (assets, 0..) |name, i| if (moved[i]) {
+        const n = names(&b, stage, dir, name) catch continue;
+        cwd.deleteFile(n[0]) catch {}; // a .new already renamed in
+        cwd.rename(n[1], n[0]) catch {};
+    };
+    for (assets, 0..) |name, i| {
+        const n = try names(&b, stage, dir, name);
+        if (fail.at == i and fail.step == 2) return error.TestFailure;
+        if (cwd.access(n[0], .{})) |_| {
+            cwd.deleteFile(n[1]) catch {};
+            had_old[i] = true;
+            try cwd.rename(n[0], n[1]);
+            moved[i] = true;
+        } else |_| {}
+    }
+    // 3. .new -> current.
+    for (assets, 0..) |name, i| {
+        const n = try names(&b, stage, dir, name);
+        if (fail.at == i and fail.step == 3) return error.TestFailure;
+        try cwd.rename(n[2], n[0]);
     }
 }
 
 /// Swaps `X` and `X.old` back (the previous version returns; the newer one
 /// becomes `.old`, so the step can be repeated).
 pub fn rollback(dir: []const u8) !void {
-    var buf: [3][std.fs.max_path_bytes]u8 = undefined;
+    const cwd = std.fs.cwd();
+    var b: [3][std.fs.max_path_bytes]u8 = undefined;
+    const N = struct {
+        fn of(buf: *[3][std.fs.max_path_bytes]u8, d: []const u8, name: []const u8) ![3][]const u8 {
+            return .{
+                try std.fmt.bufPrint(&buf[0], "{s}\\{s}", .{ d, name }),
+                try std.fmt.bufPrint(&buf[1], "{s}\\{s}.old", .{ d, name }),
+                try std.fmt.bufPrint(&buf[2], "{s}\\{s}.swap", .{ d, name }),
+            };
+        }
+    };
+    // Both previous files must be there, or nothing changes.
     for (assets) |name| {
-        const cur = try std.fmt.bufPrint(&buf[0], "{s}\\{s}", .{ dir, name });
-        const old = try std.fmt.bufPrint(&buf[1], "{s}\\{s}.old", .{ dir, name });
-        const tmp = try std.fmt.bufPrint(&buf[2], "{s}\\{s}.swap", .{ dir, name });
-        if (std.fs.cwd().access(old, .{})) |_| {} else |_| continue;
-        std.fs.cwd().deleteFile(tmp) catch {};
-        try std.fs.cwd().rename(cur, tmp);
-        try std.fs.cwd().rename(old, cur);
-        try std.fs.cwd().rename(tmp, old);
+        const n = try N.of(&b, dir, name);
+        try cwd.access(n[1], .{});
+    }
+    // 1. current -> .swap
+    var parked: usize = 0;
+    errdefer for (assets[0..parked]) |name| {
+        const n = N.of(&b, dir, name) catch continue;
+        cwd.rename(n[2], n[0]) catch {};
+    };
+    for (assets) |name| {
+        const n = try N.of(&b, dir, name);
+        cwd.deleteFile(n[2]) catch {};
+        try cwd.rename(n[0], n[2]);
+        parked += 1;
+    }
+    // 2. .old -> current
+    var restored: usize = 0;
+    errdefer for (assets[0..restored]) |name| {
+        const n = N.of(&b, dir, name) catch continue;
+        cwd.rename(n[0], n[1]) catch {};
+    };
+    for (assets) |name| {
+        const n = try N.of(&b, dir, name);
+        try cwd.rename(n[1], n[0]);
+        restored += 1;
+    }
+    // 3. .swap -> .old (the newer version becomes the one to go back to)
+    for (assets) |name| {
+        const n = try N.of(&b, dir, name);
+        cwd.rename(n[2], n[1]) catch {};
     }
 }
 
@@ -215,6 +312,41 @@ test "versions and sums" {
         "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *devspace-gui.exe\n";
     try std.testing.expectEqualStrings("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", sumFor(sums, "devspace-gui.exe").?);
     try std.testing.expect(sumFor(sums, "other.exe") == null);
+}
+
+test "tags" {
+    try std.testing.expect(validTag("v3.0.0"));
+    try std.testing.expect(validTag("v3.1.0-rc_1"));
+    try std.testing.expect(!validTag("..\\..\\x"));
+    try std.testing.expect(!validTag("v3/../x"));
+    try std.testing.expect(!validTag("a:b"));
+    try std.testing.expect(!validTag(""));
+}
+
+test "install is all or nothing" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root = try tmp.dir.realpathAlloc(a, ".");
+    try tmp.dir.makePath("app");
+    try tmp.dir.makePath("stage");
+    for (assets) |n| {
+        try tmp.dir.writeFile(.{ .sub_path = try std.fmt.allocPrint(a, "app/{s}", .{n}), .data = "old" });
+        try tmp.dir.writeFile(.{ .sub_path = try std.fmt.allocPrint(a, "stage/{s}", .{n}), .data = "new" });
+    }
+    const app = try std.fs.path.join(a, &.{ root, "app" });
+    const stage = try std.fs.path.join(a, &.{ root, "stage" });
+    var b: [8]u8 = undefined;
+    for ([_]u8{ 1, 2, 3 }) |step| for (0..assets.len) |at| {
+        try std.testing.expectError(error.TestFailure, swapIn(stage, app, .{ .at = at, .step = step }));
+        for (assets) |n| {
+            try std.testing.expectEqualStrings("old", try tmp.dir.readFile(try std.fmt.allocPrint(a, "app/{s}", .{n}), &b));
+            try std.testing.expectError(error.FileNotFound, tmp.dir.access(try std.fmt.allocPrint(a, "app/{s}.new", .{n}), .{}));
+            try std.testing.expectError(error.FileNotFound, tmp.dir.access(try std.fmt.allocPrint(a, "app/{s}.old", .{n}), .{}));
+        }
+    };
 }
 
 test "install keeps .old and rollback swaps back" {

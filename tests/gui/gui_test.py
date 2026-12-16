@@ -161,6 +161,7 @@ provider = 'off'
         startup_tray_test()
     if os.environ.get("GUI_TEST_RESET", "1") == "1":
         reset_test()
+        secret_off_test()
     if os.environ.get("GUI_TEST_X2") == "1":
         x2_test()
     failed = [n for n, ok in RESULTS if not ok]
@@ -370,6 +371,62 @@ def reset_test():
         check("R4 per-section restore (appearance): theme back to system after Save",
               wait_for(lambda: "theme = 'system'" in open(cfg, encoding="utf-8").read() or 'theme = "system"' in open(cfg, encoding="utf-8").read(), 5)
               and f"port = {PORT + 12}" in open(cfg, encoding="utf-8").read())
+        user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        p.wait(20)
+    finally:
+        if p.poll() is None:
+            p.kill()
+
+
+S_SECRET_OFF = 228
+
+
+def dialog_of(pid):
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(h, _):
+        p = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(ctypes.c_void_p(h), cls, 64)
+        if p.value == pid and cls.value == "#32770" and user32.IsWindowVisible(ctypes.c_void_p(h)):
+            found.append(h)
+        return True
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+
+def secret_off_test():
+    """Turning the secret off with a tunnel set up asks first (No keeps it)."""
+    work = os.path.join(WORK, "secretoff")
+    os.makedirs(os.path.join(work, "ws"), exist_ok=True)
+    cfg = os.path.join(work, "devspace.toml")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"[server]\nport = {PORT + 14}\nlang = 'pl'\nstate_dir = 'state'\nsecret_path = 'secretofftest0000000000000000abc'\n"
+                f"[workspaces]\nroots = ['{work}\\\\ws']\n[tunnel]\nprovider = 'auto'\n[gui]\nstart_server = false\n")
+    p = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-supervise", "--view=settings", "--no-start"])
+    try:
+        h = wait_for(lambda: window_of(p.pid), 15) and window_of(p.pid)
+        time.sleep(0.8)
+        c = descendants(h)
+        parent = user32.GetParent(ctypes.c_void_p(c[S_SECRET_OFF]))
+        def press(answer):
+            user32.PostMessageW(ctypes.c_void_p(parent), 0x111, S_SECRET_OFF, ctypes.c_void_p(c[S_SECRET_OFF]))
+            d = wait_for(lambda: dialog_of(p.pid), 5) and dialog_of(p.pid)
+            if d:
+                user32.PostMessageW(ctypes.c_void_p(d), 0x111, answer, 0)
+                wait_for(lambda: not dialog_of(p.pid), 5)
+            return bool(d)
+        asked = press(7)  # IDNO
+        time.sleep(0.3)
+        kept = user32.IsWindowEnabled(ctypes.c_void_p(c[S_SAVE])) == 0
+        check("S1 secret off with a tunnel asks first; No keeps the secret", asked and kept)
+        asked = press(6)  # IDYES
+        time.sleep(0.3)
+        click(c[S_SAVE])
+        off = wait_for(lambda: "secret_path = ''" in open(cfg, encoding="utf-8").read(), 5)
+        check("S2 Yes turns it off (saved)", asked and off)
         user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
         p.wait(20)
     finally:

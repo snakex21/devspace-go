@@ -243,5 +243,8 @@
  "settings.update_rollback": "שחזור הגרסה הקודמת",
  "settings.update_rollback_hint": "הגרסה הקודמת (%s) נשמרת כקבצי .old.",
  "settings.update_offline": "לא ניתן לבדוק עדכונים: %s",
- "window.update_notice": "גרסה חדשה של DevSpace זמינה: %s. ראו הגדרות → עדכונים."
+ "window.update_notice": "גרסה חדשה של DevSpace זמינה: %s. ראו הגדרות → עדכונים.",
+ "settings.secret_off_title": "לכבות את הכתובת הסודית?",
+ "settings.secret_off_confirm": "ללא הנתיב הסודי, כל מי שמכיר את כתובת המנהרה יקבל גישה מלאה לדיסק ולשורת הפקודה של המחשב הזה.\n\nלכבות את הנתיב הסודי בכל זאת?",
+ "window.no_secret_warning": "הנתיב הסודי כבוי: כל מי שמכיר את כתובת המנהרה נהנה מגישה מלאה למחשב הזה. הגדרות → מנהרה → צור חדש."
 }

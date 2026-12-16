@@ -243,5 +243,8 @@
  "settings.update_rollback": "Obnovi prejšnjo različico",
  "settings.update_rollback_hint": "Prejšnja različica (%s) se ohrani kot datoteke .old.",
  "settings.update_offline": "Posodobitve ni bilo mogoče preveriti: %s",
- "window.update_notice": "Na voljo je nova različica programa DevSpace: %s. Glejte Nastavitve → Posodobitve."
+ "window.update_notice": "Na voljo je nova različica programa DevSpace: %s. Glejte Nastavitve → Posodobitve.",
+ "settings.secret_off_title": "Izklopim skrivni naslov?",
+ "settings.secret_off_confirm": "Brez skrivne poti bo vsak, ki pozna naslov predora, dobil poln dostop do diska in lupine tega računalnika.\n\nAli kljub temu izklopim skrivno pot?",
+ "window.no_secret_warning": "Skrivna pot je izklopljena: kdor pozna naslov predora, ima poln dostop do tega računalnika. Nastavitve → Tunel → Ustvari novo."
 }

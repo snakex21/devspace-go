@@ -1326,6 +1326,12 @@ fn command(id: u16, code: u32) void {
         },
         .secret_copy => _ = wx.copyText(main.app.hwnd, form.secret.get()),
         .secret_off => {
+            // With a tunnel, no secret means the whole disk for anyone with the address.
+            if (form.provider != .off) {
+                var tb: [1024]u16 = undefined;
+                var hb: [128]u16 = undefined;
+                if (w.MessageBoxW(main.app.hwnd, wx.utf16z(&tb, i18n.get("settings.secret_off_confirm")).ptr, wx.utf16z(&hb, i18n.get("settings.secret_off_title")).ptr, 0x4 | 0x30 | 0x100) != 6) return; // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2; IDYES
+            }
             form.secret.n = 0;
             showSecret();
             changed();

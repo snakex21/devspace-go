@@ -243,5 +243,8 @@
  "settings.update_rollback": "Obnoviť predchádzajúcu verziu",
  "settings.update_rollback_hint": "Predchádzajúca verzia (%s) sa ponechá ako súbory .old.",
  "settings.update_offline": "Aktualizácie sa nepodarilo skontrolovať: %s",
- "window.update_notice": "Je dostupná nová verzia DevSpace: %s. Pozri Nastavenia → Aktualizácie."
+ "window.update_notice": "Je dostupná nová verzia DevSpace: %s. Pozri Nastavenia → Aktualizácie.",
+ "settings.secret_off_title": "Vypnúť tajnú adresu?",
+ "settings.secret_off_confirm": "Bez tajnej cesty získa každý, kto pozná adresu tunela, úplný prístup k disku a shellu tohto počítača.\n\nNapriek tomu vypnúť tajnú cestu?",
+ "window.no_secret_warning": "Tajná cesta je vypnutá: každý, kto pozná adresu tunela, má úplný prístup k tomuto počítaču. Nastavenia → Tunel → Vygenerovať novú."
 }

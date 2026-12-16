@@ -243,5 +243,8 @@
  "settings.update_rollback": "Atjaunot iepriekšējo versiju",
  "settings.update_rollback_hint": "Iepriekšējā versija (%s) tiek saglabāta kā .old faili.",
  "settings.update_offline": "Nevarēja pārbaudīt atjauninājumus: %s",
- "window.update_notice": "Ir pieejama jauna DevSpace versija: %s. Skatiet Iestatījumi → Atjauninājumi."
+ "window.update_notice": "Ir pieejama jauna DevSpace versija: %s. Skatiet Iestatījumi → Atjauninājumi.",
+ "settings.secret_off_title": "Izslēgt slepeno adresi?",
+ "settings.secret_off_confirm": "Bez slēptā ceļa ikviens, kas zina tuneļa adresi, iegūst pilnu piekļuvi šī datora diskam un čaulai.\n\nVai tomēr izslēgt slēpto ceļu?",
+ "window.no_secret_warning": "Slēptais ceļš ir izslēgts: ikviens, kas zina tuneļa adresi, var pilnībā piekļūt šim datoram. Iestatījumi → Tunelis → Ģenerēt jaunu."
 }

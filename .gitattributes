@@ -1,3 +1,7 @@
 * text=auto eol=lf
 *.json text eol=lf
 *.manifest text eol=crlf
+
+# Embedded at build time: the same bytes on every checkout.
+src/core/locales_base/*.json text eol=lf
+src/core/locales/*.json text eol=lf

@@ -243,5 +243,8 @@
  "settings.update_rollback": "恢复到上一版本",
  "settings.update_rollback_hint": "上一版本（%s）将以 .old 文件形式保留。",
  "settings.update_offline": "无法检查更新：%s",
- "window.update_notice": "DevSpace 有新版本：%s。请查看 设置 → 更新。"
+ "window.update_notice": "DevSpace 有新版本：%s。请查看 设置 → 更新。",
+ "settings.secret_off_title": "关闭秘密地址？",
+ "settings.secret_off_confirm": "没有秘密路径时，任何知道隧道地址的人都将完全访问这台电脑的磁盘和命令行。\n\n仍要关闭秘密路径吗？",
+ "window.no_secret_warning": "秘密路径已关闭：任何知道隧道地址的人都可以完全访问这台电脑。设置 → 隧道 → 生成新的。"
 }

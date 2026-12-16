@@ -243,5 +243,8 @@
  "settings.update_rollback": "Återställ föregående version",
  "settings.update_rollback_hint": "Den föregående versionen (%s) sparas som .old-filer.",
  "settings.update_offline": "Kunde inte söka efter uppdateringar: %s",
- "window.update_notice": "En ny version av DevSpace finns: %s. Se Inställningar → Uppdateringar."
+ "window.update_notice": "En ny version av DevSpace finns: %s. Se Inställningar → Uppdateringar.",
+ "settings.secret_off_title": "Stäng av den hemliga adressen?",
+ "settings.secret_off_confirm": "Utan den hemliga sökvägen får alla som känner till tunneladressen full åtkomst till denna dators disk och shell.\n\nVill du stänga av den hemliga sökvägen ändå?",
+ "window.no_secret_warning": "Den hemliga sökvägen är avstängd: alla som känner till tunneladressen har full åtkomst till den här datorn. Inställningar → Tunnel → Skapa ny."
 }

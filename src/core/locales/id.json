@@ -243,5 +243,8 @@
  "settings.update_rollback": "Pulihkan versi sebelumnya",
  "settings.update_rollback_hint": "Versi sebelumnya (%s) disimpan sebagai berkas .old.",
  "settings.update_offline": "Tidak dapat memeriksa pembaruan: %s",
- "window.update_notice": "Versi baru DevSpace tersedia: %s. Lihat Pengaturan → Pembaruan."
+ "window.update_notice": "Versi baru DevSpace tersedia: %s. Lihat Pengaturan → Pembaruan.",
+ "settings.secret_off_title": "Matikan alamat rahasia?",
+ "settings.secret_off_confirm": "Tanpa jalur rahasia, siapa pun yang mengetahui alamat tunnel akan mendapat akses penuh ke disk dan shell komputer ini.\n\nTetap matikan jalur rahasia?",
+ "window.no_secret_warning": "Jalur rahasia dimatikan: siapa pun yang mengetahui alamat tunnel memiliki akses penuh ke komputer ini. Pengaturan → Tunnel → Buat baru."
 }

@@ -11,6 +11,7 @@ DevSpace is a small local MCP server for Windows. Your AI app connects to it thr
 ## Contents
 
 - [Quick start](#quick-start)
+- [Upgrading from DevSpace 2.x](#upgrading-from-devspace-2x)
 - [The window](#the-window)
 - [Settings](#settings)
 - [Tunnels and their order](#tunnels-and-their-order)
@@ -30,6 +31,14 @@ DevSpace is a small local MCP server for Windows. Your AI app connects to it thr
 5. Click **Copy** next to "MCP server address" and add that address in your AI app (see [Connecting](#connecting-chatgpt-claude-and-gemini)).
 
 No installer and no command line are needed. All settings are in the window and in `devspace.toml`; both stay in sync.
+
+## Upgrading from DevSpace 2.x
+
+1. Close DevSpace 2.x.
+2. Put `devspace-gui.exe` (and `devspace.exe` if you use the console) in the folder of your old DevSpace, or in a new folder, and double-click `devspace-gui.exe`.
+3. **Paste the new address into your AI app.** DevSpace 2.x had no secret path, so the address in your AI app ends with `/mcp` and will no longer work through the tunnel. Copy the new **MCP server address** from the window (it ends with `/mcp/<secret>`) and replace the old address in your AI app: remove the old connector and add a new one with this address.
+
+Your settings carry over: on its first start DevSpace 3 reads the old `.devspace\config.json` once (folders, port, access mode, tunnel, ngrok domain) and writes `devspace.toml`. The `tools` folder (`ngrok.exe`, `cloudflared.exe`) is used as before. If you use a permanent Cloudflare address, point it at the new tunnel port (see [Tunnels](#tunnels-and-their-order)).
 
 ## The window
 
@@ -55,7 +64,7 @@ DevSpace can start with Windows (a shortcut in your Startup folder) and can live
 |---|---|
 | Local address | Listen address (`127.0.0.1` = only this computer, recommended) and port (default `7676`). |
 | Folders | Project folders the AI may open; the first one is the default. **Access outside the project**: Whole computer (default), Listed folders, or Project only. |
-| Appearance and language | 48 languages (or the Windows language), Light, Dark or System theme, how detailed the log is. |
+| Appearance and language | 47 languages (or the Windows language), Light, Dark or System theme, how detailed the log is. |
 | Start | Start the server and tunnel when the window opens (default on); start with Windows; keep the icon in the notification area. |
 | Tunnel | The tunnel order, the ngrok domain and `ngrok.exe` path, a permanent Cloudflare address and its token, the secret path. |
 | Updates | Check for updates, and whether to check on start (at most once a day). |
@@ -71,7 +80,7 @@ The AI app runs in the cloud, so it needs a public HTTPS address that leads to y
 
 | Tunnel | Address | What it needs |
 |---|---|---|
-| Permanent Cloudflare address | Your own hostname, never changes | A domain on Cloudflare and a tunnel token from Cloudflare Zero Trust; `cloudflared.exe` in `tools`. |
+| Permanent Cloudflare address | Your own hostname, never changes | A domain on Cloudflare and a tunnel token from Cloudflare Zero Trust; `cloudflared.exe` in `tools`. In Cloudflare, set the tunnel's service to `http://127.0.0.1:7677` (the local port + 1). |
 | **ngrok (recommended)** | Your free static domain, never changes | A free ngrok account, `ngrok.exe` in `tools`, the authtoken saved with `ngrok config add-authtoken`, and the domain in Settings. |
 | Quick Cloudflare tunnel | Random, new at every start | `cloudflared.exe` in `tools`. No account. |
 | pinggy | Random, new at every start | `ssh.exe` (built into Windows). No account; free sessions are time-limited. |
@@ -106,6 +115,9 @@ The AI opens one of your project folders as a workspace and then uses these tool
 
 - **The secret path.** The public address ends with `/mcp/<secret>`. Requests through the tunnel without it get `404`. It keeps strangers who find your tunnel address out. Treat the full address like a password. If it leaks, click **Generate new** in Settings and paste the new address into your AI app.
 - **Full-disk access is the default.** With "Whole computer", the AI can read and write any folder on your drives, not only the open project. Credential stores (SSH keys, browser passwords and similar) and DevSpace's own settings are always blocked. To limit access, choose **Listed folders** or **Project only**. Every access outside the project is recorded in `.devspace-state\outside-access.log`.
+- **Tunnel traffic has its own port.** Tunnels forward to a separate port on `127.0.0.1` (the local port + 1, `7677` by default). Everything that arrives there counts as coming from the internet and needs the secret path, whatever its headers say. The local port answers only to programs on this computer; requests from tunnel programs, with forwarding headers or with a repeated `Host` header are refused or treated as remote.
+- **DevSpace's own secrets are blocked.** `devspace.toml` and every copy of it (for example `devspace.toml.bak-...`), the `.devspace-state` folder and `cloudflare-tunnel.json` cannot be read or changed through the file tools, in any folder and in any access mode.
+- **Turning the secret path off** with a tunnel set up asks for confirmation, and the window shows a red warning as long as it stays off.
 - **Commands run as you.** The `bash` tool runs commands with your Windows account's rights. Only connect AI apps you trust, and watch the log.
 - **Local only.** With `provider = 'off'`, nothing is reachable from outside; the server listens on `127.0.0.1`.
 

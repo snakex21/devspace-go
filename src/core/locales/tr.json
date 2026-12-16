@@ -243,5 +243,8 @@
  "settings.update_rollback": "Önceki sürüme dön",
  "settings.update_rollback_hint": "Önceki sürüm (%s) .old dosyaları olarak saklanır.",
  "settings.update_offline": "Güncellemeler denetlenemedi: %s",
- "window.update_notice": "DevSpace'in yeni bir sürümü mevcut: %s. Ayarlar → Güncellemeler bölümüne bakın."
+ "window.update_notice": "DevSpace'in yeni bir sürümü mevcut: %s. Ayarlar → Güncellemeler bölümüne bakın.",
+ "settings.secret_off_title": "Gizli adres kapatılsın mı?",
+ "settings.secret_off_confirm": "Gizli yol olmadan, tünel adresini bilen herkes bu bilgisayarın diskine ve kabuğuna tam erişim elde eder.\n\nYine de gizli yol kapatılsın mı?",
+ "window.no_secret_warning": "Gizli yol kapalı: tünel adresini bilen herkes bu bilgisayara tam erişime sahip. Ayarlar → Tünel → Yeni oluştur."
 }

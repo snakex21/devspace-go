@@ -3,8 +3,13 @@
 //! Routes: POST /mcp and /mcp/<secret> (JSON-RPC), GET/other -> 405,
 //! DELETE -> 400 (no sessions), /healthz, everything else -> 404.
 //!
-//! * Origin (L14): local only if the TCP peer is loopback, no proxy
-//!   forwarding header is present and the Host header names this machine.
+//! * Two listeners. Tunnels forward to the tunnel listener (127.0.0.1, the
+//!   local port + 1, or a free port when that is taken): everything that
+//!   arrives there is remote, whatever its headers say. The local listener
+//!   serves only local clients: a request is local only if the TCP peer is
+//!   loopback, the peer program is not a tunnel program (peer.zig), no proxy
+//!   forwarding header is present and the one Host header names this machine.
+//! * Duplicate Host, token or forwarding headers: 400.
 //! * Secret path (D1): when set, remote requests are served only on
 //!   /mcp/<secret>; plain /mcp answers 404 to them. Local clients may use both.
 //! * Bounded: at most `max_connections` connections; idle and slow clients
@@ -16,6 +21,7 @@ const builtin = @import("builtin");
 const mcp = @import("mcp.zig");
 const access = @import("access.zig");
 const log = @import("log.zig");
+const peer = @import("peer.zig");
 const ws2 = std.os.windows.ws2_32;
 const windows = std.os.windows;
 
@@ -45,6 +51,9 @@ pub const Options = struct {
     /// Token for /control/* (instance.zig); "" = no control routes.
     token: []const u8 = "",
     control: ?Control = null,
+    /// Port of the tunnel listener; null = the local port + 1 (a free port
+    /// when that one is taken; 0 = always a free port).
+    tunnel_port: ?u16 = null,
 };
 
 /// /control/<name>: local requests with the token only. Returns the JSON
@@ -60,6 +69,8 @@ pub const Server = struct {
     gpa: std.mem.Allocator,
     app: *const mcp.App,
     listener: std.net.Server,
+    /// Tunnels connect here; always remote.
+    tunnel_listener: std.net.Server,
     host: []u8,
     secret: []u8,
     kind: []const u8 = "console",
@@ -68,6 +79,7 @@ pub const Server = struct {
     stopping: std.atomic.Value(bool) = .init(false),
     active: std.atomic.Value(u32) = .init(0),
     thread: ?std.Thread = null,
+    tunnel_thread: ?std.Thread = null,
     reaper: ?std.Thread = null,
     slots: [max_connections]Slot = [_]Slot{.{}} ** max_connections,
 
@@ -103,8 +115,19 @@ pub const Server = struct {
             error.AddressNotAvailable => error.AddressUnavailable,
             else => error.ListenFailed,
         };
+        var listener_v = listener;
+        errdefer listener_v.deinit();
+        const local_port = listener.listen_address.getPort();
+        const want: u16 = opts.tunnel_port orelse (if (local_port < 65535) local_port + 1 else 0);
+        const loop = std.net.Address.parseIp("127.0.0.1", want) catch unreachable;
+        const tl = loop.listen(.{ .reuse_address = false }) catch blk: {
+            const any = std.net.Address.parseIp("127.0.0.1", 0) catch unreachable;
+            break :blk any.listen(.{ .reuse_address = false }) catch return error.ListenFailed;
+        };
+        var tl_v = tl;
+        errdefer tl_v.deinit();
         const s = try gpa.create(Server);
-        s.* = .{ .gpa = gpa, .app = app, .listener = listener, .host = try gpa.dupe(u8, opts.host), .secret = try gpa.dupe(u8, opts.secret), .kind = opts.kind, .token = try gpa.dupe(u8, opts.token), .control = opts.control };
+        s.* = .{ .gpa = gpa, .app = app, .listener = listener, .tunnel_listener = tl, .host = try gpa.dupe(u8, opts.host), .secret = try gpa.dupe(u8, opts.secret), .kind = opts.kind, .token = try gpa.dupe(u8, opts.token), .control = opts.control };
         return s;
     }
 
@@ -112,17 +135,25 @@ pub const Server = struct {
         return self.listener.listen_address.getPort();
     }
 
+    /// Where tunnel programs must forward to (always 127.0.0.1).
+    pub fn tunnelPort(self: *const Server) u16 {
+        return self.tunnel_listener.listen_address.getPort();
+    }
+
     pub fn start(self: *Server) !void {
-        self.thread = try std.Thread.spawn(.{ .stack_size = 256 * 1024 }, serveForever, .{self});
+        self.thread = try std.Thread.spawn(.{ .stack_size = 256 * 1024 }, serveForever, .{ self, &self.listener, false });
+        self.tunnel_thread = try std.Thread.spawn(.{ .stack_size = 256 * 1024 }, serveForever, .{ self, &self.tunnel_listener, true });
         self.reaper = try std.Thread.spawn(.{ .stack_size = 64 * 1024 }, reap, .{self});
     }
 
     /// Stops accepting, waits (bounded) for active requests, frees the server.
     pub fn stopAndDestroy(self: *Server) void {
         self.stopping.store(true, .release);
-        self.listener.deinit(); // unblocks accept
-        // bounded: closing the listener ends accept; the reaper checks `stopping` every 500 ms.
+        // bounded: the accept loops poll `stopping` every 250 ms; the reaper every 500 ms.
         if (self.thread) |t| t.join();
+        if (self.tunnel_thread) |t| t.join(); // bounded: see above
+        self.listener.deinit();
+        self.tunnel_listener.deinit();
         if (self.reaper) |t| t.join(); // bounded: see above
         // Unblock connections waiting for their next request.
         for (&self.slots) |*sl| {
@@ -143,10 +174,18 @@ pub const Server = struct {
         self.gpa.destroy(self);
     }
 
-    fn serveForever(self: *Server) void {
+    fn serveForever(self: *Server, listener: *std.net.Server, via_tunnel: bool) void {
         while (!self.stopping.load(.acquire)) {
-            // bounded: stopAndDestroy closes the listener, which ends accept.
-            const conn = self.listener.accept() catch {
+            // Wait for a connection in 250 ms steps, so a stop needs no
+            // socket closed under a blocked accept.
+            var fds = [_]ws2.pollfd{.{ .fd = listener.stream.handle, .events = ws2.POLL.RDNORM, .revents = 0 }};
+            const ready = ws2.WSAPoll(&fds, 1, 250);
+            if (ready == 0) continue;
+            if (ready < 0) {
+                std.Thread.sleep(50 * std.time.ns_per_ms);
+                continue;
+            }
+            const conn = listener.accept() catch { // bounded: WSAPoll above said a connection is waiting
                 if (self.stopping.load(.acquire)) return;
                 std.Thread.sleep(10 * std.time.ns_per_ms);
                 continue;
@@ -159,7 +198,7 @@ pub const Server = struct {
                 continue;
             }
             _ = self.active.fetchAdd(1, .acq_rel);
-            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self, conn, slot.? }) catch {
+            const t = std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, handleConnection, .{ self, conn, slot.?, via_tunnel }) catch {
                 _ = self.active.fetchSub(1, .acq_rel);
                 slot.?.sock.store(0, .release);
                 conn.stream.close();
@@ -170,7 +209,7 @@ pub const Server = struct {
     }
 };
 
-fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slot) void {
+fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slot, via_tunnel: bool) void {
     defer _ = server.active.fetchSub(1, .acq_rel);
     defer slot.sock.store(0, .release);
     defer conn.stream.close();
@@ -194,7 +233,7 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
         // cost nothing here and go back to the OS when the request ends.
         var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer arena_state.deinit();
-        handleRequest(server, conn, slot, arena_state.allocator(), &req) catch return;
+        handleRequest(server, conn, slot, arena_state.allocator(), &req, via_tunnel) catch return;
     }
 }
 
@@ -260,16 +299,38 @@ pub fn isLocalHostHeader(host_header: []const u8, listen_host: []const u8) bool 
     return lower.len > 0 and std.ascii.eqlIgnoreCase(lower, lh) and !std.mem.eql(u8, lh, "0.0.0.0") and !std.mem.eql(u8, lh, "::");
 }
 
-fn classify(conn: std.net.Server.Connection, req: *std.http.Server.Request, listen_host: []const u8) access.Origin {
+/// Local only when every check says so; anything unclear is remote.
+fn classify(conn: std.net.Server.Connection, req: *std.http.Server.Request, listen_host: []const u8, via_tunnel: bool) access.Origin {
+    if (via_tunnel) return .remote;
     if (!isLoopback(conn.address)) return .remote;
-    var host: []const u8 = "";
+    var host: ?[]const u8 = null;
     var it = req.iterateHeaders();
     while (it.next()) |h| {
         for (forwarding_headers) |f| if (std.ascii.eqlIgnoreCase(h.name, f)) return .remote;
-        if (std.ascii.eqlIgnoreCase(h.name, "host")) host = h.value;
+        if (std.ascii.eqlIgnoreCase(h.name, "host")) {
+            if (host != null) return .remote; // two Host headers (also refused with 400)
+            host = h.value;
+        }
     }
-    if (!isLocalHostHeader(host, listen_host)) return .remote;
+    if (!isLocalHostHeader(host orelse "", listen_host)) return .remote;
+    if (peer.fromTunnelProgram(conn.address)) return .remote;
     return .local;
+}
+
+/// Headers that decide who a request is: at most one of each.
+const single_headers = [_][]const u8{ "host", "x-devspace-token" } ++ forwarding_headers;
+
+/// The first security-relevant header that appears more than once.
+fn duplicateHeader(req: *std.http.Server.Request) ?[]const u8 {
+    var seen: [single_headers.len]bool = @splat(false);
+    var it = req.iterateHeaders();
+    while (it.next()) |h| {
+        for (single_headers, 0..) |name, i| if (std.ascii.eqlIgnoreCase(h.name, name)) {
+            if (seen[i]) return name;
+            seen[i] = true;
+        };
+    }
+    return null;
 }
 
 // ---------------------------------------------------- disconnect watcher
@@ -312,8 +373,12 @@ fn constEql(a: []const u8, b: []const u8) bool {
     return d == 0;
 }
 
-fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, arena: std.mem.Allocator, req: *std.http.Server.Request) !void {
+fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, arena: std.mem.Allocator, req: *std.http.Server.Request, via_tunnel: bool) !void {
     const target = req.head.target;
+    if (duplicateHeader(req)) |name| {
+        log.detail("http: refused a request with two {s} headers", .{name});
+        return respondText(req, .bad_request, "Bad Request: duplicate header\n", &.{});
+    }
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
     if (std.mem.eql(u8, path, "/healthz")) {
@@ -325,7 +390,7 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     }
     if (builtin.mode == .Debug and std.mem.eql(u8, path, "/debug/panic") and std.process.hasEnvVarConstant("DEVSPACE_TEST_PANIC"))
         @panic("test panic requested through /debug/panic");
-    const origin = classify(conn, req, server.host);
+    const origin = classify(conn, req, server.host, via_tunnel);
     if (std.mem.startsWith(u8, path, "/control/")) {
         // Never through a tunnel, never without the token from the state folder.
         var tok: []const u8 = "";
