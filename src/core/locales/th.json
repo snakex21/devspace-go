@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "พอร์ต 65535 ไม่เหลือที่ว่างสำหรับพอร์ตอุโมงค์ (พอร์ตในเครื่อง + 1) เลือกพอร์ตที่ต่ำกว่าในการตั้งค่า",
  "window.tunnel_port": "พอร์ตอุโมงค์: 127.0.0.1:%s",
  "console.tunnel_port": "พอร์ตอุโมงค์",
- "console.tunnel_port_value": "127.0.0.1:%s  (อุโมงค์ Cloudflare แบบถาวรต้องชี้มาที่นี่)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (อุโมงค์ Cloudflare แบบถาวรต้องชี้มาที่นี่)",
+ "settings.tool_found": "พบแล้ว: %s",
+ "settings.tool_found_path": "พบใน PATH: %s",
+ "settings.tool_version": "%s (เวอร์ชัน %s)",
+ "settings.tool_not_found": "ไม่พบในโฟลเดอร์ tools หรือใน PATH",
+ "settings.tool_file_missing": "ไม่มีไฟล์นี้",
+ "settings.tool_get_ngrok": "วิธีรับ: ดาวน์โหลด ngrok สำหรับ Windows จาก ngrok.com/download แล้ววาง ngrok.exe ไว้ในโฟลเดอร์ tools ข้าง DevSpace",
+ "settings.tool_get_cloudflared": "วิธีรับ: ดาวน์โหลด cloudflared-windows-amd64.exe จาก github.com/cloudflare/cloudflared/releases เปลี่ยนชื่อเป็น cloudflared.exe แล้ววางไว้ในโฟลเดอร์ tools ข้าง DevSpace",
+ "settings.tool_get_ssh": "วิธีรับ: การตั้งค่า → ระบบ → คุณสมบัติเสริม → เพิ่ม “OpenSSH Client”"
 }

@@ -10,10 +10,12 @@ Leaves a picture of the window with real activity lines in
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 import urllib.request
+from ctypes import wintypes
 
 EXE, WORK = sys.argv[1], sys.argv[2]
 PORT = int(sys.argv[3]) if len(sys.argv) > 3 else 17794
@@ -162,6 +164,7 @@ provider = 'off'
     if os.environ.get("GUI_TEST_RESET", "1") == "1":
         reset_test()
         secret_off_test()
+        tool_status_test()
     if os.environ.get("GUI_TEST_X2") == "1":
         x2_test()
     failed = [n for n, ok in RESULTS if not ok]
@@ -379,6 +382,7 @@ def reset_test():
 
 
 S_SECRET_OFF = 228
+S_NGROK_PATH = 220
 
 
 def dialog_of(pid):
@@ -428,6 +432,75 @@ def secret_off_test():
         off = wait_for(lambda: "secret_path = ''" in open(cfg, encoding="utf-8").read(), 5)
         check("S2 Yes turns it off (saved)", asked and off)
         user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        p.wait(20)
+    finally:
+        if p.poll() is None:
+            p.kill()
+
+
+def tool_status_test():
+    """Settings: under the ngrok.exe field (and for cloudflared and ssh) a
+    live line says where the program was found, with its version, or that
+    it is missing and how to get it."""
+    work = os.path.join(WORK, "toolstatus")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(os.path.join(work, "tools"))
+    os.makedirs(os.path.join(work, "ws"))
+    exe = os.path.join(work, "devspace-gui.exe")
+    shutil.copy(EXE, exe)
+    shutil.copy(os.path.join(os.path.dirname(EXE), "fake-ngrok.exe"), os.path.join(work, "tools", "ngrok.exe"))
+    cfg = os.path.join(work, "devspace.toml")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"[server]\nport = {PORT + 16}\nlang = 'en'\nstate_dir = 'state'\n[workspaces]\nroots = ['ws']\n"
+                "[tunnel]\nprovider = 'auto'\n[gui]\nstart_server = false\n")
+    dump = os.path.join(work, "dump.txt")
+    # Only the Windows folder on PATH: no cloudflared, and ssh (System32\OpenSSH) out of reach.
+    env = dict(os.environ, DEVSPACE_TEST_SETTINGS_DUMP=dump, PATH=os.environ.get("SystemRoot", r"C:\Windows"))
+    p = subprocess.Popen([exe, "--config", cfg, "--theme=dark", "--no-supervise", "--view=settings", "--no-start"], env=env)
+
+    def lines():
+        try:
+            return [l.split("\t", 1) for l in open(dump, encoding="utf-8").read().splitlines() if "\t" in l]
+        except OSError:
+            return []
+
+    def has(kind, *parts):
+        return any(k == kind and all(x in t for x in parts) for k, t in lines())
+
+    try:
+        h = wait_for(lambda: window_of(p.pid), 15) and window_of(p.pid)
+        c = descendants(h)
+        ok = wait_for(lambda: has("good", "Found: tools\\ngrok.exe", "(version 3.99.0-test)"), 10)
+        check("TS1 empty ngrok.exe field: 'Found: tools\\ngrok.exe (version ...)' from the tunnel's lookup, in green", ok,
+              " | ".join(t for k, t in lines() if "ngrok" in t)[:200])
+        check("TS2 cloudflared and ssh not found: red line and how to get them",
+              has("err", "cloudflared.exe: Not found in the tools folder or in PATH") and has("hint", "github.com/cloudflare/cloudflared/releases")
+              and has("err", "ssh.exe (pinggy): Not found") and has("hint", "OpenSSH"),
+              " | ".join(t for k, t in lines() if "found" in t.lower())[:240])
+        set_text(c[S_NGROK_PATH], os.path.join(work, "nowhere", "ngrok.exe"))
+        check("TS3 a path that does not exist: 'The file does not exist.' at once",
+              wait_for(lambda: has("err", "The file does not exist."), 5))
+        set_text(c[S_NGROK_PATH], os.path.join(work, "tools", "ngrok.exe"))
+        check("TS4 an existing path typed in: found again, with the version",
+              wait_for(lambda: has("good", "ngrok.exe", "(version 3.99.0-test)") and not has("err", "The file does not exist."), 10))
+        set_text(c[S_NGROK_PATH], "")
+        wait_for(lambda: has("good", "Found: tools\\ngrok.exe"), 5)
+        # Scroll the form so the tunnel programs are in view, then take the picture.
+        ct = user32.GetParent(ctypes.c_void_p(c[S_NGROK_PATH]))
+        for _ in range(80):
+            r = wintypes.RECT()
+            user32.GetWindowRect(ctypes.c_void_p(c[S_NGROK_PATH]), ctypes.byref(r))
+            wr = wintypes.RECT()
+            user32.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(wr))
+            if r.top < wr.top + (wr.bottom - wr.top) * 0.55:
+                break
+            user32.SendMessageW(ctypes.c_void_p(ct), 0x020A, ctypes.c_size_t((-120 & 0xFFFF) << 16), 0)
+        time.sleep(0.5)
+        shot(h, os.path.join(WORK, "tool-status.bmp"))
+        check("TS5 the field stays empty with auto-detection (no placeholder)", get_text(c[S_NGROK_PATH]) == "")
+        user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        if wait_for(lambda: dialog_of(p.pid), 3):
+            user32.PostMessageW(ctypes.c_void_p(dialog_of(p.pid)), 0x111, 7, 0)  # discard unsaved: No
         p.wait(20)
     finally:
         if p.poll() is None:

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "ポート 65535 では、トンネルポート（ローカルポート + 1）を確保できません。設定でより小さいポートを選択してください。",
  "window.tunnel_port": "トンネルポート: 127.0.0.1:%s",
  "console.tunnel_port": "トンネルポート",
- "console.tunnel_port_value": "127.0.0.1:%s（永続的な Cloudflare トンネルはここを指定してください）"
+ "console.tunnel_port_value": "127.0.0.1:%s（永続的な Cloudflare トンネルはここを指定してください）",
+ "settings.tool_found": "見つかりました: %s",
+ "settings.tool_found_path": "PATH 内に見つかりました: %s",
+ "settings.tool_version": "%s (バージョン %s)",
+ "settings.tool_not_found": "tools フォルダーにも PATH にも見つかりません。",
+ "settings.tool_file_missing": "ファイルが存在しません。",
+ "settings.tool_get_ngrok": "入手方法: ngrok.com/download から Windows 版の ngrok をダウンロードし、ngrok.exe を DevSpace の横にある tools フォルダーに入れてください。",
+ "settings.tool_get_cloudflared": "入手方法: github.com/cloudflare/cloudflared/releases から cloudflared-windows-amd64.exe をダウンロードし、名前を cloudflared.exe に変更して、DevSpace の横にある tools フォルダーに入れてください。",
+ "settings.tool_get_ssh": "入手方法: Windows の設定 → システム → オプション機能 → 「OpenSSH Client」を追加"
 }

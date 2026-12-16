@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Prievadas 65535 nepalieka vietos tunelio prievadui (vietinis prievadas + 1). Pasirinkite žemesnį prievadą skiltyje Nustatymai.",
  "window.tunnel_port": "tunelio prievadas: 127.0.0.1:%s",
  "console.tunnel_port": "Tunelio prievadas",
- "console.tunnel_port_value": "127.0.0.1:%s  (nuolatinis Cloudflare tunelis turi nukreipti čia)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (nuolatinis Cloudflare tunelis turi nukreipti čia)",
+ "settings.tool_found": "Rasta: %s",
+ "settings.tool_found_path": "Rasta PATH kelyje: %s",
+ "settings.tool_version": "%s (versija %s)",
+ "settings.tool_not_found": "Nerasta aplanke tools ar PATH kelyje.",
+ "settings.tool_file_missing": "Failas neegzistuoja.",
+ "settings.tool_get_ngrok": "Kaip gauti: atsisiųskite ngrok, skirtą Windows, iš ngrok.com/download ir įdėkite ngrok.exe į aplanką tools šalia DevSpace.",
+ "settings.tool_get_cloudflared": "Kaip gauti: atsisiųskite cloudflared-windows-amd64.exe iš github.com/cloudflare/cloudflared/releases, pervadinkite į cloudflared.exe ir įdėkite į aplanką tools šalia DevSpace.",
+ "settings.tool_get_ssh": "Kaip gauti: Parametrai → Sistema → Papildomos funkcijos → pridėkite „OpenSSH Client“."
 }

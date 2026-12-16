@@ -119,19 +119,34 @@ extern "kernel32" fn SearchPathW(?[*:0]const u16, [*:0]const u16, ?[*:0]const u1
 /// Go findToolExecutable: <dir>\tools and <dir> for the exe folder and its
 /// parents, then PATH.
 pub fn findTool(a: std.mem.Allocator, base_dir: []const u8, name: []const u8) ?[]const u8 {
+    return if (locateTool(a, base_dir, name, true)) |f| f.path else null;
+}
+
+pub const Found = struct { path: []const u8, in_path: bool };
+
+/// `tools\name` or `name` in `base_dir` and each folder above it, then
+/// (with `use_path`) the PATH search. The tunnel and the Settings status
+/// line use this same lookup.
+pub fn locateTool(a: std.mem.Allocator, base_dir: []const u8, name: []const u8, use_path: bool) ?Found {
     var dir: ?[]const u8 = base_dir;
     while (dir) |d| {
         for ([_][]const u8{ "tools", "" }) |sub| {
             const p = (if (sub.len > 0) std.fs.path.join(a, &.{ d, sub, name }) else std.fs.path.join(a, &.{ d, name })) catch return null;
-            if (std.fs.cwd().access(p, .{})) |_| return p else |_| {}
+            if (std.fs.cwd().access(p, .{})) |_| return .{ .path = p, .in_path = false } else |_| {}
         }
         dir = std.fs.path.dirname(d);
     }
+    if (!use_path) return null;
     const wname = std.unicode.utf8ToUtf16LeAllocZ(a, name) catch return null;
     var out: [1024]u16 = undefined;
     const n = SearchPathW(null, wname.ptr, null, out.len, &out, null);
     if (n == 0 or n >= out.len) return null;
-    return std.unicode.utf16LeToUtf8Alloc(a, out[0..n]) catch null;
+    return .{ .path = std.unicode.utf16LeToUtf8Alloc(a, out[0..n]) catch return null, .in_path = true };
+}
+
+/// The tunnel's lookup: next to the exe first, then next to the settings.
+pub fn locateProgram(a: std.mem.Allocator, exe_dir: []const u8, base_dir: []const u8, name: []const u8) ?Found {
+    return locateTool(a, exe_dir, name, false) orelse locateTool(a, base_dir, name, false) orelse locateTool(a, exe_dir, name, true);
 }
 
 test "web address, classification, loopback" {
@@ -147,4 +162,20 @@ test "web address, classification, loopback" {
     try std.testing.expect(isLoopbackAddr("127.0.0.1:4040"));
     try std.testing.expect(isLoopbackAddr("[::1]:4040"));
     try std.testing.expect(!isLoopbackAddr("10.0.0.5:4040"));
+}
+
+/// "ngrok version 3.22.1", "cloudflared version 2025.8.0 (built ...)".
+pub fn parseVersion(out: []const u8) ?[]const u8 {
+    const at = std.ascii.indexOfIgnoreCase(out, "version ") orelse return null;
+    const rest = std.mem.trimLeft(u8, out[at + 8 ..], " ");
+    const end = std.mem.indexOfAny(u8, rest, " \t\r\n,()") orelse rest.len;
+    const v = rest[0..end];
+    if (v.len == 0 or !std.ascii.isDigit(v[0])) return null;
+    return v;
+}
+
+test "tool versions" {
+    try std.testing.expectEqualStrings("3.22.1", parseVersion("ngrok version 3.22.1\n").?);
+    try std.testing.expectEqualStrings("2025.8.0", parseVersion("cloudflared version 2025.8.0 (built 2025-08-01)").?);
+    try std.testing.expect(parseVersion("usage: x") == null);
 }

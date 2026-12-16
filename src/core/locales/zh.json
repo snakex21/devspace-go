@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "端口 65535 没有为隧道端口（本地端口 + 1）留出空间。请在设置中选择较小的端口。",
  "window.tunnel_port": "隧道端口：127.0.0.1:%s",
  "console.tunnel_port": "隧道端口",
- "console.tunnel_port_value": "127.0.0.1:%s（永久的 Cloudflare 隧道必须指向此处）"
+ "console.tunnel_port_value": "127.0.0.1:%s（永久的 Cloudflare 隧道必须指向此处）",
+ "settings.tool_found": "已找到：%s",
+ "settings.tool_found_path": "在 PATH 中找到：%s",
+ "settings.tool_version": "%s（版本 %s）",
+ "settings.tool_not_found": "在 tools 文件夹和 PATH 中均未找到。",
+ "settings.tool_file_missing": "文件不存在。",
+ "settings.tool_get_ngrok": "获取方法：从 ngrok.com/download 下载适用于 Windows 的 ngrok，并将 ngrok.exe 放入 DevSpace 旁边的 tools 文件夹。",
+ "settings.tool_get_cloudflared": "获取方法：从 github.com/cloudflare/cloudflared/releases 下载 cloudflared-windows-amd64.exe，将其重命名为 cloudflared.exe，并放入 DevSpace 旁边的 tools 文件夹。",
+ "settings.tool_get_ssh": "获取方法：设置 → 系统 → 可选功能 → 添加“OpenSSH Client”。"
 }

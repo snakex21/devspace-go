@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "পোর্ট 65535 টানেল পোর্টের (লোকাল পোর্ট + 1) জায়গা রাখে না। সেটিংস-এ একটি নিচু পোর্ট বেছে নিন।",
  "window.tunnel_port": "টানেল পোর্ট: 127.0.0.1:%s",
  "console.tunnel_port": "টানেল পোর্ট",
- "console.tunnel_port_value": "127.0.0.1:%s  (একটি স্থায়ী Cloudflare টানেল এখানে নির্দেশ করতে হবে)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (একটি স্থায়ী Cloudflare টানেল এখানে নির্দেশ করতে হবে)",
+ "settings.tool_found": "পাওয়া গেছে: %s",
+ "settings.tool_found_path": "PATH-এ পাওয়া গেছে: %s",
+ "settings.tool_version": "%s (সংস্করণ %s)",
+ "settings.tool_not_found": "tools ফোল্ডারে বা PATH-এ পাওয়া যায়নি।",
+ "settings.tool_file_missing": "ফাইলটি নেই।",
+ "settings.tool_get_ngrok": "কীভাবে পাবেন: ngrok.com/download থেকে Windows-এর জন্য ngrok ডাউনলোড করুন এবং ngrok.exe-কে DevSpace-এর পাশের tools ফোল্ডারে রাখুন।",
+ "settings.tool_get_cloudflared": "কীভাবে পাবেন: github.com/cloudflare/cloudflared/releases থেকে cloudflared-windows-amd64.exe ডাউনলোড করুন, নাম বদলে cloudflared.exe করুন এবং DevSpace-এর পাশের tools ফোল্ডারে রাখুন।",
+ "settings.tool_get_ssh": "কীভাবে পাবেন: সেটিংস → সিস্টেম → ঐচ্ছিক বৈশিষ্ট্য → “OpenSSH Client” যোগ করুন।"
 }

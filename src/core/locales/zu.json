@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Ipoti 65535 ayishiyi indawo yeport yeshaneli (isixhumi sendawo + 1). Khetha ipoti ephansi ku-Izilungiselelo.",
  "window.tunnel_port": "ipoti yeshaneli: 127.0.0.1:%s",
  "console.tunnel_port": "Ipoti yeshaneli",
- "console.tunnel_port_value": "127.0.0.1:%s  (ishaneli elingunomphela le-Cloudflare kumele libheke lapha)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (ishaneli elingunomphela le-Cloudflare kumele libheke lapha)",
+ "settings.tool_found": "Kutholakele: %s",
+ "settings.tool_found_path": "Kutholakele ku-PATH: %s",
+ "settings.tool_version": "%s (inguqulo %s)",
+ "settings.tool_not_found": "Akutholakalanga efolda ye-tools nakuPATH.",
+ "settings.tool_file_missing": "Ifayela alikho.",
+ "settings.tool_get_ngrok": "Indlela yokuyithola: landa i-ngrok ye-Windows kusuka ku-ngrok.com/download bese ufaka i-ngrok.exe efolda ye-tools eduze kwe-DevSpace.",
+ "settings.tool_get_cloudflared": "Indlela yokuyithola: landa i-cloudflared-windows-amd64.exe kusuka ku-github.com/cloudflare/cloudflared/releases, uyibize ibe yi-cloudflared.exe bese uyifaka efolda ye-tools eduze kwe-DevSpace.",
+ "settings.tool_get_ssh": "Indlela yokuyithola: Izilungiselelo → Isistimu → Izici ezizikhethelwayo → engeza “OpenSSH Client”."
 }

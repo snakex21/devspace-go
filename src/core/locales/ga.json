@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Ní fhágann port 65535 spás don phort tuneala (an port áitiúil + 1). Roghnaigh port níos ísle in Socruithe.",
  "window.tunnel_port": "port tuneala: 127.0.0.1:%s",
  "console.tunnel_port": "Port tuneala",
- "console.tunnel_port_value": "127.0.0.1:%s  (ní mór do thuneal buan Cloudflare a bheith ag díriú anseo)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (ní mór do thuneal buan Cloudflare a bheith ag díriú anseo)",
+ "settings.tool_found": "Aimsithe: %s",
+ "settings.tool_found_path": "Aimsithe i PATH: %s",
+ "settings.tool_version": "%s (leagan %s)",
+ "settings.tool_not_found": "Níor aimsíodh é sa fhillteán tools ná i PATH.",
+ "settings.tool_file_missing": "Níl an comhad ann.",
+ "settings.tool_get_ngrok": "Conas é a fháil: íoslódáil ngrok do Windows ó ngrok.com/download agus cuir ngrok.exe sa fhillteán tools in aice le DevSpace.",
+ "settings.tool_get_cloudflared": "Conas é a fháil: íoslódáil cloudflared-windows-amd64.exe ó github.com/cloudflare/cloudflared/releases, athainmnigh go cloudflared.exe é agus cuir sa fhillteán tools in aice le DevSpace é.",
+ "settings.tool_get_ssh": "Conas é a fháil: Socruithe → Córas → Gnéithe roghnacha → cuir „OpenSSH Client” leis."
 }

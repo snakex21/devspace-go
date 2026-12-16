@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Port 65535 ei jäta ruumi tunneli pordile (kohalik port + 1). Valige jaotises Seaded madalam port.",
  "window.tunnel_port": "tunneli port: 127.0.0.1:%s",
  "console.tunnel_port": "Tunneli port",
- "console.tunnel_port_value": "127.0.0.1:%s  (püsiv Cloudflare'i tunnel peab osutama siia)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (püsiv Cloudflare'i tunnel peab osutama siia)",
+ "settings.tool_found": "Leitud: %s",
+ "settings.tool_found_path": "Leitud PATH-ist: %s",
+ "settings.tool_version": "%s (versioon %s)",
+ "settings.tool_not_found": "Kaustast tools ega PATH-ist ei leitud.",
+ "settings.tool_file_missing": "Faili pole olemas.",
+ "settings.tool_get_ngrok": "Kuidas saada: laadi ngrok Windowsi jaoks alla lehelt ngrok.com/download ja aseta ngrok.exe kausta tools DevSpace'i kõrvale.",
+ "settings.tool_get_cloudflared": "Kuidas saada: laadi cloudflared-windows-amd64.exe alla lehelt github.com/cloudflare/cloudflared/releases, nimeta see ümber failiks cloudflared.exe ja aseta kausta tools DevSpace'i kõrvale.",
+ "settings.tool_get_ssh": "Kuidas saada: Seaded → Süsteem → Valikulised funktsioonid → lisa „OpenSSH Client“."
 }

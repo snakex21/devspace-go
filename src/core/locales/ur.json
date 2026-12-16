@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "پورٹ 65535 ٹنل پورٹ (لوکل پورٹ + 1) کے لیے جگہ نہیں چھوڑتا۔ ترتیبات میں کم پورٹ منتخب کریں۔",
  "window.tunnel_port": "ٹنل پورٹ: 127.0.0.1:%s",
  "console.tunnel_port": "ٹنل پورٹ",
- "console.tunnel_port_value": "127.0.0.1:%s  (مستقل Cloudflare ٹنل کو یہاں اشارہ کرنا ہوگا)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (مستقل Cloudflare ٹنل کو یہاں اشارہ کرنا ہوگا)",
+ "settings.tool_found": "ملا: %s",
+ "settings.tool_found_path": "PATH میں ملا: %s",
+ "settings.tool_version": "%s (ورژن %s)",
+ "settings.tool_not_found": "tools فولڈر یا PATH میں نہیں ملا۔",
+ "settings.tool_file_missing": "فائل موجود نہیں ہے۔",
+ "settings.tool_get_ngrok": "حاصل کرنے کا طریقہ: ngrok.com/download سے Windows کے لیے ngrok ڈاؤن لوڈ کریں اور ngrok.exe کو DevSpace کے ساتھ والے tools فولڈر میں رکھیں۔",
+ "settings.tool_get_cloudflared": "حاصل کرنے کا طریقہ: github.com/cloudflare/cloudflared/releases سے cloudflared-windows-amd64.exe ڈاؤن لوڈ کریں، اس کا نام cloudflared.exe رکھیں اور DevSpace کے ساتھ والے tools فولڈر میں رکھیں۔",
+ "settings.tool_get_ssh": "حاصل کرنے کا طریقہ: ترتیبات ← سسٹم ← اختیاری خصوصیات ← “OpenSSH Client” شامل کریں۔"
 }

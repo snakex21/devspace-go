@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Η θύρα 65535 δεν αφήνει χώρο για τη θύρα σήραγγας (τοπική θύρα + 1). Επιλέξτε χαμηλότερη θύρα στις Ρυθμίσεις.",
  "window.tunnel_port": "θύρα σήραγγας: 127.0.0.1:%s",
  "console.tunnel_port": "Θύρα σήραγγας",
- "console.tunnel_port_value": "127.0.0.1:%s  (μια μόνιμη σήραγγα Cloudflare πρέπει να δείχνει εδώ)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (μια μόνιμη σήραγγα Cloudflare πρέπει να δείχνει εδώ)",
+ "settings.tool_found": "Βρέθηκε: %s",
+ "settings.tool_found_path": "Βρέθηκε στο PATH: %s",
+ "settings.tool_version": "%s (έκδοση %s)",
+ "settings.tool_not_found": "Δεν βρέθηκε στον φάκελο tools ή στο PATH.",
+ "settings.tool_file_missing": "Το αρχείο δεν υπάρχει.",
+ "settings.tool_get_ngrok": "Πώς να το αποκτήσετε: κατεβάστε το ngrok για Windows από το ngrok.com/download και τοποθετήστε το ngrok.exe στον φάκελο tools δίπλα στο DevSpace.",
+ "settings.tool_get_cloudflared": "Πώς να το αποκτήσετε: κατεβάστε το cloudflared-windows-amd64.exe από το github.com/cloudflare/cloudflared/releases, μετονομάστε το σε cloudflared.exe και τοποθετήστε το στον φάκελο tools δίπλα στο DevSpace.",
+ "settings.tool_get_ssh": "Πώς να το αποκτήσετε: Ρυθμίσεις → Σύστημα → Προαιρετικές λειτουργίες → προσθέστε το «OpenSSH Client»."
 }

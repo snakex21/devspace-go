@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Port 65535 nenechá miesto pre tunelový port (lokálny port + 1). V Nastavenia zvoľte nižší port.",
  "window.tunnel_port": "tunelový port: 127.0.0.1:%s",
  "console.tunnel_port": "Tunelový port",
- "console.tunnel_port_value": "127.0.0.1:%s  (trvalý tunel Cloudflare musí smerovať sem)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (trvalý tunel Cloudflare musí smerovať sem)",
+ "settings.tool_found": "Nájdené: %s",
+ "settings.tool_found_path": "Nájdené v PATH: %s",
+ "settings.tool_version": "%s (verzia %s)",
+ "settings.tool_not_found": "Nenašlo sa v priečinku tools ani v PATH.",
+ "settings.tool_file_missing": "Súbor neexistuje.",
+ "settings.tool_get_ngrok": "Ako to získať: stiahnite ngrok pre Windows z ngrok.com/download a vložte ngrok.exe do priečinka tools vedľa DevSpace.",
+ "settings.tool_get_cloudflared": "Ako to získať: stiahnite cloudflared-windows-amd64.exe z github.com/cloudflare/cloudflared/releases, premenujte ho na cloudflared.exe a vložte do priečinka tools vedľa DevSpace.",
+ "settings.tool_get_ssh": "Ako to získať: Nastavenia → Systém → Voliteľné funkcie → pridajte „OpenSSH Client“."
 }

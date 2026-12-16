@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "المنفذ 65535 لا يترك مجالاً لمنفذ النفق (المنفذ المحلي + 1). اختر منفذاً أقل في الإعدادات.",
  "window.tunnel_port": "منفذ النفق: 127.0.0.1:%s",
  "console.tunnel_port": "منفذ النفق",
- "console.tunnel_port_value": "127.0.0.1:%s  (يجب أن يشير نفق Cloudflare الدائم إلى هنا)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (يجب أن يشير نفق Cloudflare الدائم إلى هنا)",
+ "settings.tool_found": "تم العثور عليه: %s",
+ "settings.tool_found_path": "تم العثور عليه في PATH: %s",
+ "settings.tool_version": "%s (الإصدار %s)",
+ "settings.tool_not_found": "لم يُعثر عليه في مجلد tools أو في PATH.",
+ "settings.tool_file_missing": "الملف غير موجود.",
+ "settings.tool_get_ngrok": "طريقة الحصول عليه: نزّل ngrok لنظام Windows من ngrok.com/download وضع ngrok.exe في مجلد tools بجانب DevSpace.",
+ "settings.tool_get_cloudflared": "طريقة الحصول عليه: نزّل cloudflared-windows-amd64.exe من github.com/cloudflare/cloudflared/releases، وأعد تسميته إلى cloudflared.exe وضعه في مجلد tools بجانب DevSpace.",
+ "settings.tool_get_ssh": "طريقة الحصول عليه: الإعدادات ← النظام ← الميزات الاختيارية ← أضف “OpenSSH Client”."
 }

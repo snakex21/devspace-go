@@ -18,6 +18,10 @@ pub fn main() !void {
     var gpa_state: std.heap.DebugAllocator(.{}) = .init;
     const gpa = gpa_state.allocator();
     const args = try std.process.argsAlloc(gpa);
+    if (args.len == 2 and std.mem.eql(u8, args[1], "--version")) {
+        std.fs.File.stdout().writeAll("cloudflared version 2099.1.0-test (built 2099-01-01)\n") catch {};
+        return;
+    }
     var env = try std.process.getEnvMap(gpa);
     const mode = env.get("FAKE_TUNNEL_MODE") orelse "ok";
     const die_ms = std.fmt.parseInt(u64, env.get("FAKE_TUNNEL_DIE_MS") orelse "4000", 10) catch 4000;

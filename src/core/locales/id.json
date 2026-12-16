@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Port 65535 tidak menyisakan ruang untuk port tunel (port lokal + 1). Pilih port yang lebih rendah di Pengaturan.",
  "window.tunnel_port": "port tunel: 127.0.0.1:%s",
  "console.tunnel_port": "Port tunel",
- "console.tunnel_port_value": "127.0.0.1:%s  (tunel Cloudflare permanen harus mengarah ke sini)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (tunel Cloudflare permanen harus mengarah ke sini)",
+ "settings.tool_found": "Ditemukan: %s",
+ "settings.tool_found_path": "Ditemukan di PATH: %s",
+ "settings.tool_version": "%s (versi %s)",
+ "settings.tool_not_found": "Tidak ditemukan di folder tools maupun di PATH.",
+ "settings.tool_file_missing": "File tidak ada.",
+ "settings.tool_get_ngrok": "Cara mendapatkannya: unduh ngrok untuk Windows dari ngrok.com/download dan letakkan ngrok.exe di folder tools di samping DevSpace.",
+ "settings.tool_get_cloudflared": "Cara mendapatkannya: unduh cloudflared-windows-amd64.exe dari github.com/cloudflare/cloudflared/releases, ganti namanya menjadi cloudflared.exe dan letakkan di folder tools di samping DevSpace.",
+ "settings.tool_get_ssh": "Cara mendapatkannya: Pengaturan → Sistem → Fitur opsional → tambahkan “OpenSSH Client”."
 }

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Port 65535 efterlader ingen plads til tunnelporten (den lokale port + 1). Vælg en lavere port i Indstillinger.",
  "window.tunnel_port": "tunnelport: 127.0.0.1:%s",
  "console.tunnel_port": "Tunnelport",
- "console.tunnel_port_value": "127.0.0.1:%s  (en permanent Cloudflare-tunnel skal pege her)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (en permanent Cloudflare-tunnel skal pege her)",
+ "settings.tool_found": "Fundet: %s",
+ "settings.tool_found_path": "Fundet i PATH: %s",
+ "settings.tool_version": "%s (version %s)",
+ "settings.tool_not_found": "Ikke fundet i mappen tools eller i PATH.",
+ "settings.tool_file_missing": "Filen findes ikke.",
+ "settings.tool_get_ngrok": "Sådan får du den: Download ngrok til Windows fra ngrok.com/download, og læg ngrok.exe i mappen tools ved siden af DevSpace.",
+ "settings.tool_get_cloudflared": "Sådan får du den: Download cloudflared-windows-amd64.exe fra github.com/cloudflare/cloudflared/releases, omdøb den til cloudflared.exe, og læg den i mappen tools ved siden af DevSpace.",
+ "settings.tool_get_ssh": "Sådan får du den: Indstillinger → System → Valgfrie funktioner → tilføj „OpenSSH Client“."
 }

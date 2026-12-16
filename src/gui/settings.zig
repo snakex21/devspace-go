@@ -22,6 +22,7 @@ const theme = @import("ferrumscope/theme.zig");
 const skin = @import("ferrumscope/skin.zig");
 const main = @import("main.zig");
 const startup = @import("startup.zig");
+const toolstatus = @import("toolstatus.zig");
 
 const config = core.config;
 const toml = core.toml;
@@ -1247,7 +1248,12 @@ fn command(id: u16, code: u32) void {
     defer arena.deinit();
     const a = arena.allocator();
     switch (c) {
-        .host, .port, .ngrok_path => if (code == wx.EN_CHANGE) changed(),
+        .host, .port => if (code == wx.EN_CHANGE) changed(),
+        // The status line under the field follows what is typed.
+        .ngrok_path => if (code == wx.EN_CHANGE) {
+            changed();
+            if (!loading) layout();
+        },
         // These decide which providers are set up (the order list's notes).
         .ngrok_domain, .cf_host, .cf_token => if (code == wx.EN_CHANGE) {
             changed();
@@ -1476,7 +1482,7 @@ fn command(id: u16, code: u32) void {
 // ------------------------------------------------------------------ layout
 
 const Item = struct {
-    kind: enum { card, header, label, hint, err, frame },
+    kind: enum { card, header, label, hint, err, good, frame },
     r: w.RECT,
     text: []const u8 = "",
 };
@@ -1558,6 +1564,19 @@ pub fn layout() void {
         _ = wx.RedrawWindow(ct, null, null, rdw_all);
     }
     layoutInner(ct);
+    dumpForTests();
+}
+
+/// Tests only (DEVSPACE_TEST_SETTINGS_DUMP=<file>): the painted texts, one
+/// "<kind>\t<text>" line each, so a test can read the status lines.
+fn dumpForTests() void {
+    var pb: [std.fs.max_path_bytes]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&pb);
+    const path = std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_SETTINGS_DUMP") catch return;
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(gpa);
+    for (paint_items[0..n_items]) |it| out.print(gpa, "{s}\t{s}\n", .{ @tagName(it.kind), it.text }) catch return;
+    std.fs.cwd().writeFile(.{ .sub_path = path, .data = out.items }) catch {};
 }
 
 fn layoutInner(ct: w.HWND) void {
@@ -1754,6 +1773,8 @@ fn layoutInner(ct: w.HWND) void {
         const dw = bw(dc, "settings.order_default");
         place(.ord_default, xv, y, dw, ch);
         y += ch + px(4);
+        toolLine(dc, &y, xv, vw, .cloudflared, "cloudflared.exe: ");
+        toolLine(dc, &y, xv, vw, .ssh, "ssh.exe (pinggy): ");
         afterRow(dc, &y, xv, vw, if (form.order_explicit and std.mem.indexOfScalar(bool, &form.enabled, true) == null) "settings.order_empty_hint" else "settings.order_hint", null);
     }
     S.label(y, "settings.ngrok_domain", xl, label_w, ch);
@@ -1765,6 +1786,7 @@ fn layoutInner(ct: w.HWND) void {
     place(.ngrok_path, xv, y + @divTrunc(ch - eh, 2), @max(px(100), vw - browse_w - gap), eh);
     place(.ngrok_browse, xv + @max(px(100), vw - browse_w - gap) + gap, y, browse_w, ch);
     y += ch + px(4);
+    if (errs[@intFromEnum(Field.ngrok_path)].n == 0) toolLine(dc, &y, xv, vw, .ngrok, "");
     afterRow(dc, &y, xv, vw, "settings.ngrok_path_hint", .ngrok_path);
     S.label(y, "settings.cf_host", xl, label_w, ch);
     place(.cf_host, xv, y + @divTrunc(ch - eh, 2), @min(vw, px(360)), eh);
@@ -1863,6 +1885,31 @@ fn addText(d: wx.HDC, yy: *i32, x: i32, width: i32, text: []const u8, kind: @Typ
     yy.* += hh + px(4);
 }
 
+var tool_bufs: [3][1200]u8 = undefined;
+var exe_dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+var exe_dir: ?[]const u8 = null;
+pub const WM_TOOLS = wx.WM_APP + 21;
+
+/// Where a tunnel program was found (the tunnel's own lookup) and its
+/// version, or that it is missing and how to get it. Live: laid out again
+/// when the path field changes and when a version arrives.
+fn toolLine(d: wx.HDC, yy: *i32, x: i32, width: i32, t: toolstatus.Tool, prefix: []const u8) void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    if (exe_dir == null) exe_dir = std.fs.selfExeDirPath(&exe_dir_buf) catch main.app.base_dir;
+    const explicit = if (t == .ngrok) std.mem.trim(u8, editText(a, .ngrok_path), " \"") else "";
+    const line = toolstatus.describe(a, t, explicit, exe_dir.?, main.app.base_dir, content, WM_TOOLS);
+    const buf = &tool_bufs[@intFromEnum(t)];
+    const text = std.fmt.bufPrint(buf, "{s}{s}", .{ prefix, line.text }) catch line.text;
+    if (text.len > 0) {
+        const hh = wx.wrappedHeight(d, text, width);
+        push(.{ .kind = if (line.tone == .good) .good else .err, .r = .{ .left = x, .top = yy.*, .right = x + width, .bottom = yy.* + hh }, .text = text });
+        yy.* += hh + px(4);
+    }
+    if (line.hint) |h| addText(d, yy, x, width, h, .hint);
+}
+
 /// Under a row: the field's problem (red), then the hint (grey).
 fn afterRow(d: wx.HDC, yy: *i32, x: i32, width: i32, hint_key: ?[]const u8, field: ?Field) void {
     if (field) |fl| if (errs[@intFromEnum(fl)].n > 0) addText(d, yy, x, width, errs[@intFromEnum(fl)].get(), .err);
@@ -1907,6 +1954,7 @@ fn paintContent(hwnd: w.HWND) void {
         .label => wx.drawText(dc, it.text, it.r, pal.muted, wx.DT_SINGLELINE | wx.DT_VCENTER | wx.DT_END_ELLIPSIS),
         .hint => wx.drawText(dc, it.text, it.r, pal.muted, wx.DT_WORDBREAK),
         .err => wx.drawText(dc, it.text, it.r, pal.bad, wx.DT_WORDBREAK),
+        .good => wx.drawText(dc, it.text, it.r, pal.good, wx.DT_WORDBREAK),
     };
 }
 
@@ -1970,6 +2018,10 @@ fn contentProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.win
         w.WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, w.WM_CTLCOLORSTATIC => return colors(wp, pal.value_bg),
         WM_UPDATE => {
             updateDone(wp);
+            return 0;
+        },
+        WM_TOOLS => {
+            layout(); // a program's version arrived
             return 0;
         },
         WM_DRAWITEM => {

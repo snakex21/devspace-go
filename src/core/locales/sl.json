@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Vrata 65535 ne pustijo prostora za vrata predora (lokalna vrata + 1). Izberite nižja vrata v Nastavitve.",
  "window.tunnel_port": "vrata predora: 127.0.0.1:%s",
  "console.tunnel_port": "Vrata predora",
- "console.tunnel_port_value": "127.0.0.1:%s  (trajni predor Cloudflare mora kazati sem)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (trajni predor Cloudflare mora kazati sem)",
+ "settings.tool_found": "Najdeno: %s",
+ "settings.tool_found_path": "Najdeno v PATH: %s",
+ "settings.tool_version": "%s (različica %s)",
+ "settings.tool_not_found": "Ni najdeno v mapi tools ali v PATH.",
+ "settings.tool_file_missing": "Datoteka ne obstaja.",
+ "settings.tool_get_ngrok": "Kako dobiti: prenesite ngrok za Windows z ngrok.com/download in datoteko ngrok.exe dajte v mapo tools poleg DevSpace.",
+ "settings.tool_get_cloudflared": "Kako dobiti: prenesite cloudflared-windows-amd64.exe z github.com/cloudflare/cloudflared/releases, preimenujte jo v cloudflared.exe in jo dajte v mapo tools poleg DevSpace.",
+ "settings.tool_get_ssh": "Kako dobiti: Nastavitve → Sistem → Izbirne funkcije → dodajte »OpenSSH Client«."
 }

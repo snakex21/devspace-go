@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Mlango 65535 hauachi nafasi kwa mlango wa tuneli (mlango wa ndani + 1). Chagua mlango wa chini zaidi katika Mipangilio.",
  "window.tunnel_port": "mlango wa tuneli: 127.0.0.1:%s",
  "console.tunnel_port": "Mlango wa tuneli",
- "console.tunnel_port_value": "127.0.0.1:%s  (tuneli ya kudumu ya Cloudflare lazima ielekeze hapa)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (tuneli ya kudumu ya Cloudflare lazima ielekeze hapa)",
+ "settings.tool_found": "Imepatikana: %s",
+ "settings.tool_found_path": "Imepatikana kwenye PATH: %s",
+ "settings.tool_version": "%s (toleo %s)",
+ "settings.tool_not_found": "Haijapatikana kwenye folda ya tools wala kwenye PATH.",
+ "settings.tool_file_missing": "Faili haipo.",
+ "settings.tool_get_ngrok": "Jinsi ya kuipata: pakua ngrok ya Windows kutoka ngrok.com/download kisha weka ngrok.exe kwenye folda ya tools karibu na DevSpace.",
+ "settings.tool_get_cloudflared": "Jinsi ya kuipata: pakua cloudflared-windows-amd64.exe kutoka github.com/cloudflare/cloudflared/releases, ibadilishe jina kuwa cloudflared.exe kisha uiweke kwenye folda ya tools karibu na DevSpace.",
+ "settings.tool_get_ssh": "Jinsi ya kuipata: Mipangilio → Mfumo → Vipengele vya hiari → ongeza “OpenSSH Client”."
 }

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "포트 65535에서는 터널 포트(로컬 포트 + 1)를 쓸 수 없습니다. 설정에서 더 낮은 포트를 선택하세요.",
  "window.tunnel_port": "터널 포트: 127.0.0.1:%s",
  "console.tunnel_port": "터널 포트",
- "console.tunnel_port_value": "127.0.0.1:%s  (영구 Cloudflare 터널은 여기를 가리켜야 합니다)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (영구 Cloudflare 터널은 여기를 가리켜야 합니다)",
+ "settings.tool_found": "찾음: %s",
+ "settings.tool_found_path": "PATH에서 찾음: %s",
+ "settings.tool_version": "%s (버전 %s)",
+ "settings.tool_not_found": "tools 폴더나 PATH에서 찾을 수 없습니다.",
+ "settings.tool_file_missing": "파일이 없습니다.",
+ "settings.tool_get_ngrok": "얻는 방법: ngrok.com/download 에서 Windows용 ngrok을 내려받아 ngrok.exe를 DevSpace 옆의 tools 폴더에 넣으세요.",
+ "settings.tool_get_cloudflared": "얻는 방법: github.com/cloudflare/cloudflared/releases 에서 cloudflared-windows-amd64.exe를 내려받아 이름을 cloudflared.exe로 바꾸고 DevSpace 옆의 tools 폴더에 넣으세요.",
+ "settings.tool_get_ssh": "얻는 방법: Windows 설정 → 시스템 → 선택적 기능 → “OpenSSH Client” 추가"
 }

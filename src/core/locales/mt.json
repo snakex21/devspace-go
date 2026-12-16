@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Il-port 65535 ma jħalli l-ebda spazju għall-port tat-tunnel (il-port lokali + 1). Agħżel port aktar baxx f'Impostazzjonijiet.",
  "window.tunnel_port": "port tat-tunnel: 127.0.0.1:%s",
  "console.tunnel_port": "Port tat-tunnel",
- "console.tunnel_port_value": "127.0.0.1:%s  (tunnel permanenti ta' Cloudflare trid tindika hawnhekk)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (tunnel permanenti ta' Cloudflare trid tindika hawnhekk)",
+ "settings.tool_found": "Instab: %s",
+ "settings.tool_found_path": "Instab fil-PATH: %s",
+ "settings.tool_version": "%s (verżjoni %s)",
+ "settings.tool_not_found": "Ma nstabx fil-fpowlder tools lanqas fil-PATH.",
+ "settings.tool_file_missing": "Il-fajl ma jeżistix.",
+ "settings.tool_get_ngrok": "Kif tikseb: niżżel ngrok għal Windows minn ngrok.com/download u poġġi ngrok.exe fil-fpowlder tools ħdejn DevSpace.",
+ "settings.tool_get_cloudflared": "Kif tikseb: niżżel cloudflared-windows-amd64.exe minn github.com/cloudflare/cloudflared/releases, erġa' isimmu cloudflared.exe u poġġih fil-fpowlder tools ħdejn DevSpace.",
+ "settings.tool_get_ssh": "Kif tikseb: Impostazzjonijiet → Sistema → Karatteristiċi fakultattivi → żid “OpenSSH Client”."
 }

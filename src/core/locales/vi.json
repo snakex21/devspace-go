@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Cổng 65535 không chừa chỗ cho cổng đường hầm (cổng cục bộ + 1). Hãy chọn cổng thấp hơn trong Cài đặt.",
  "window.tunnel_port": "cổng đường hầm: 127.0.0.1:%s",
  "console.tunnel_port": "Cổng đường hầm",
- "console.tunnel_port_value": "127.0.0.1:%s  (đường hầm Cloudflare cố định phải trỏ tới đây)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (đường hầm Cloudflare cố định phải trỏ tới đây)",
+ "settings.tool_found": "Đã tìm thấy: %s",
+ "settings.tool_found_path": "Đã tìm thấy trong PATH: %s",
+ "settings.tool_version": "%s (phiên bản %s)",
+ "settings.tool_not_found": "Không tìm thấy trong thư mục tools hoặc trong PATH.",
+ "settings.tool_file_missing": "Tệp không tồn tại.",
+ "settings.tool_get_ngrok": "Cách lấy: tải ngrok cho Windows từ ngrok.com/download và đặt ngrok.exe vào thư mục tools cạnh DevSpace.",
+ "settings.tool_get_cloudflared": "Cách lấy: tải cloudflared-windows-amd64.exe từ github.com/cloudflare/cloudflared/releases, đổi tên thành cloudflared.exe và đặt vào thư mục tools cạnh DevSpace.",
+ "settings.tool_get_ssh": "Cách lấy: Cài đặt → Hệ thống → Tính năng tùy chọn → thêm “OpenSSH Client”."
 }

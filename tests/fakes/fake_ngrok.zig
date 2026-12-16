@@ -16,6 +16,10 @@ const hit = @import("hit.zig");
 pub fn main() !void {
     const gpa = std.heap.smp_allocator;
     const args = try std.process.argsAlloc(gpa);
+    if (args.len == 2 and std.mem.eql(u8, args[1], "--version")) {
+        std.fs.File.stdout().writeAll("ngrok version 3.99.0-test\n") catch {};
+        return;
+    }
     var origin: []const u8 = "127.0.0.1:0";
     var domain: []const u8 = "fake-0001.ngrok-free.app";
     var i: usize = 1;

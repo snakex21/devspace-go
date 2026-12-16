@@ -578,7 +578,8 @@ pub const Supervisor = struct {
     }
 
     fn findProgram(s: *Supervisor, a: std.mem.Allocator, file: []const u8) ?[]const u8 {
-        return ngrok.findTool(a, s.opts.exe_dir, file) orelse ngrok.findTool(a, s.opts.base_dir, file);
+        // Same lookup as the Settings status line (ngrok.locateProgram).
+        return if (ngrok.locateProgram(a, s.opts.exe_dir, s.opts.base_dir, file)) |f| f.path else null;
     }
 
     fn startProvider(s: *Supervisor, a: std.mem.Allocator, kind: Kind, why: *Why) !Running {
@@ -615,7 +616,7 @@ pub const Supervisor = struct {
                 timeout_ms = ngrok_connect_ms;
             },
             .pinggy => {
-                const exe = ngrok.findTool(a, s.opts.exe_dir, "ssh.exe") orelse return why.fail(.missing, "", .{});
+                const exe = s.findProgram(a, "ssh.exe") orelse return why.fail(.missing, "", .{});
                 log.detail("ssh: {s}", .{exe});
                 try proc.appendQuotedArg(a, &cmd, exe);
                 // -T: plain URL lines instead of a full-screen UI. BatchMode:

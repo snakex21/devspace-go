@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "El port 65535 no deixa espai per al port del túnel (el port local + 1). Tria un port més baix a Configuració.",
  "window.tunnel_port": "port del túnel: 127.0.0.1:%s",
  "console.tunnel_port": "Port del túnel",
- "console.tunnel_port_value": "127.0.0.1:%s  (un túnel permanent de Cloudflare ha d'apuntar aquí)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (un túnel permanent de Cloudflare ha d'apuntar aquí)",
+ "settings.tool_found": "Trobat: %s",
+ "settings.tool_found_path": "Trobat a PATH: %s",
+ "settings.tool_version": "%s (versió %s)",
+ "settings.tool_not_found": "No s'ha trobat a la carpeta tools ni a PATH.",
+ "settings.tool_file_missing": "El fitxer no existeix.",
+ "settings.tool_get_ngrok": "Com obtenir-lo: descarrega ngrok per a Windows des de ngrok.com/download i posa ngrok.exe a la carpeta tools, al costat de DevSpace.",
+ "settings.tool_get_cloudflared": "Com obtenir-lo: descarrega cloudflared-windows-amd64.exe des de github.com/cloudflare/cloudflared/releases, canvia-li el nom a cloudflared.exe i posa-l'hi a la carpeta tools, al costat de DevSpace.",
+ "settings.tool_get_ssh": "Com obtenir-lo: Configuració → Sistema → Característiques opcionals → afegeix «OpenSSH Client»."
 }

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "पोर्ट 65535 टनल पोर्ट (लोकल पोर्ट + 1) के लिए जगह नहीं छोड़ता। सेटिंग्स में एक कम पोर्ट चुनें।",
  "window.tunnel_port": "टनल पोर्ट: 127.0.0.1:%s",
  "console.tunnel_port": "टनल पोर्ट",
- "console.tunnel_port_value": "127.0.0.1:%s  (स्थायी Cloudflare टनल को यहाँ इंगित करना होगा)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (स्थायी Cloudflare टनल को यहाँ इंगित करना होगा)",
+ "settings.tool_found": "मिला: %s",
+ "settings.tool_found_path": "PATH में मिला: %s",
+ "settings.tool_version": "%s (संस्करण %s)",
+ "settings.tool_not_found": "tools फ़ोल्डर में या PATH में नहीं मिला।",
+ "settings.tool_file_missing": "फ़ाइल मौजूद नहीं है।",
+ "settings.tool_get_ngrok": "कैसे प्राप्त करें: ngrok.com/download से Windows के लिए ngrok डाउनलोड करें और ngrok.exe को DevSpace के बगल वाले tools फ़ोल्डर में रखें।",
+ "settings.tool_get_cloudflared": "कैसे प्राप्त करें: github.com/cloudflare/cloudflared/releases से cloudflared-windows-amd64.exe डाउनलोड करें, उसका नाम cloudflared.exe रखें और DevSpace के बगल वाले tools फ़ोल्डर में रखें।",
+ "settings.tool_get_ssh": "कैसे प्राप्त करें: सेटिंग → सिस्टम → वैकल्पिक सुविधाएँ → “OpenSSH Client” जोड़ें।"
 }

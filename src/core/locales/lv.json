@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Ports 65535 neatstāj vietu tuneļa portam (lokālais ports + 1). Izvēlieties zemāku portu sadaļā Iestatījumi.",
  "window.tunnel_port": "tuneļa ports: 127.0.0.1:%s",
  "console.tunnel_port": "Tuneļa ports",
- "console.tunnel_port_value": "127.0.0.1:%s  (pastāvīgajam Cloudflare tunelim jānorāda uz šejieni)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (pastāvīgajam Cloudflare tunelim jānorāda uz šejieni)",
+ "settings.tool_found": "Atrasts: %s",
+ "settings.tool_found_path": "Atrasts PATH: %s",
+ "settings.tool_version": "%s (versija %s)",
+ "settings.tool_not_found": "Nav atrasts mapē tools vai PATH.",
+ "settings.tool_file_missing": "Fails neeksistē.",
+ "settings.tool_get_ngrok": "Kā iegūt: lejupielādējiet ngrok Windows versiju no ngrok.com/download un ievietojiet ngrok.exe mapē tools blakus DevSpace.",
+ "settings.tool_get_cloudflared": "Kā iegūt: lejupielādējiet cloudflared-windows-amd64.exe no github.com/cloudflare/cloudflared/releases, pārdēvējiet to par cloudflared.exe un ievietojiet mapē tools blakus DevSpace.",
+ "settings.tool_get_ssh": "Kā iegūt: Iestatījumi → Sistēma → Papildu funkcijas → pievienojiet „OpenSSH Client”."
 }

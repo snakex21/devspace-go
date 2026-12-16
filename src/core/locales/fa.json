@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "پورت 65535 جایی برای پورت تونل (پورت محلی + 1) باقی نمی‌گذارد. پورت کمتری را در تنظیمات انتخاب کنید.",
  "window.tunnel_port": "پورت تونل: 127.0.0.1:%s",
  "console.tunnel_port": "پورت تونل",
- "console.tunnel_port_value": "127.0.0.1:%s  (تونل دائمی Cloudflare باید به اینجا اشاره کند)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (تونل دائمی Cloudflare باید به اینجا اشاره کند)",
+ "settings.tool_found": "پیدا شد: %s",
+ "settings.tool_found_path": "در PATH پیدا شد: %s",
+ "settings.tool_version": "%s (نسخه %s)",
+ "settings.tool_not_found": "در پوشه tools یا در PATH پیدا نشد.",
+ "settings.tool_file_missing": "فایل وجود ندارد.",
+ "settings.tool_get_ngrok": "روش دریافت: ngrok را برای ویندوز از ngrok.com/download دانلود کنید و ngrok.exe را در پوشه tools کنار DevSpace قرار دهید.",
+ "settings.tool_get_cloudflared": "روش دریافت: cloudflared-windows-amd64.exe را از github.com/cloudflare/cloudflared/releases دانلود کنید، نامش را به cloudflared.exe تغییر دهید و در پوشه tools کنار DevSpace قرار دهید.",
+ "settings.tool_get_ssh": "روش دریافت: تنظیمات ← سیستم ← ویژگی‌های اختیاری ← افزودن «OpenSSH Client»."
 }

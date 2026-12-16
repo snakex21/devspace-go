@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "פורט 65535 לא משאיר מקום לפורט המנהרה (הפורט המקומי + 1). בחר פורט נמוך יותר בהגדרות.",
  "window.tunnel_port": "פורט מנהרה: 127.0.0.1:%s",
  "console.tunnel_port": "פורט מנהרה",
- "console.tunnel_port_value": "127.0.0.1:%s  (מנהרת Cloudflare קבועה חייבת להצביע לכאן)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (מנהרת Cloudflare קבועה חייבת להצביע לכאן)",
+ "settings.tool_found": "נמצא: %s",
+ "settings.tool_found_path": "נמצא ב-PATH: %s",
+ "settings.tool_version": "%s (גרסה %s)",
+ "settings.tool_not_found": "לא נמצא בתיקיית tools או ב-PATH.",
+ "settings.tool_file_missing": "הקובץ אינו קיים.",
+ "settings.tool_get_ngrok": "איך להשיג: הורידו את ngrok ל-Windows מ-ngrok.com/download והעתיקו את ngrok.exe לתיקיית tools שליד DevSpace.",
+ "settings.tool_get_cloudflared": "איך להשיג: הורידו את cloudflared-windows-amd64.exe מ-github.com/cloudflare/cloudflared/releases, שנו את שמו ל-cloudflared.exe והעתיקו לתיקיית tools שליד DevSpace.",
+ "settings.tool_get_ssh": "איך להשיג: הגדרות ← מערכת ← תכונות אופציונליות ← הוספת „OpenSSH Client”."
 }

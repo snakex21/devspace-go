@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "போர்ட் 65535 சுரங்கப் போர்ட்டுக்கு (உள்ளூர் போர்ட் + 1) இடமளிக்காது. அமைப்புகள் இல் குறைந்த போர்ட்டைத் தேர்ந்தெடுக்கவும்.",
  "window.tunnel_port": "சுரங்கப் போர்ட்: 127.0.0.1:%s",
  "console.tunnel_port": "சுரங்கப் போர்ட்",
- "console.tunnel_port_value": "127.0.0.1:%s  (நிரந்தர Cloudflare சுரங்கம் இங்கு சுட்ட வேண்டும்)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (நிரந்தர Cloudflare சுரங்கம் இங்கு சுட்ட வேண்டும்)",
+ "settings.tool_found": "கண்டறியப்பட்டது: %s",
+ "settings.tool_found_path": "PATH-இல் கண்டறியப்பட்டது: %s",
+ "settings.tool_version": "%s (பதிப்பு %s)",
+ "settings.tool_not_found": "tools கோப்புறையிலோ PATH-இலோ கிடைக்கவில்லை.",
+ "settings.tool_file_missing": "கோப்பு இல்லை.",
+ "settings.tool_get_ngrok": "பெறும் முறை: ngrok.com/download இலிருந்து Windows-க்கான ngrok-ஐப் பதிவிறக்கி, ngrok.exe-ஐ DevSpace-க்கு அருகிலுள்ள tools கோப்புறையில் வைக்கவும்.",
+ "settings.tool_get_cloudflared": "பெறும் முறை: github.com/cloudflare/cloudflared/releases இலிருந்து cloudflared-windows-amd64.exe-ஐப் பதிவிறக்கி, அதன் பெயரை cloudflared.exe என மாற்றி, DevSpace-க்கு அருகிலுள்ள tools கோப்புறையில் வைக்கவும்.",
+ "settings.tool_get_ssh": "பெறும் முறை: அமைப்புகள் → கணினி → விருப்பத் தேர்வு அம்சங்கள் → “OpenSSH Client” சேர்க்கவும்."
 }

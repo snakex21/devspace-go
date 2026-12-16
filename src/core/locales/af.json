@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Poort 65535 laat geen ruimte vir die tunnelpoort (die plaaslike poort + 1) nie. Kies 'n laer poort in Instellings.",
  "window.tunnel_port": "tunnelpoort: 127.0.0.1:%s",
  "console.tunnel_port": "Tunnelpoort",
- "console.tunnel_port_value": "127.0.0.1:%s  ('n permanente Cloudflare-tunnel moet hierheen wys)"
+ "console.tunnel_port_value": "127.0.0.1:%s  ('n permanente Cloudflare-tunnel moet hierheen wys)",
+ "settings.tool_found": "Gevind: %s",
+ "settings.tool_found_path": "Gevind in PATH: %s",
+ "settings.tool_version": "%s (weergawe %s)",
+ "settings.tool_not_found": "Nie gevind in die tools-gids of in PATH nie.",
+ "settings.tool_file_missing": "Die lêer bestaan nie.",
+ "settings.tool_get_ngrok": "Hoe om dit te kry: laai ngrok vir Windows af vanaf ngrok.com/download en plaas ngrok.exe in die tools-gids langs DevSpace.",
+ "settings.tool_get_cloudflared": "Hoe om dit te kry: laai cloudflared-windows-amd64.exe af vanaf github.com/cloudflare/cloudflared/releases, hernoem dit na cloudflared.exe en plaas dit in die tools-gids langs DevSpace.",
+ "settings.tool_get_ssh": "Hoe om dit te kry: Windows-instellings → Stelsel → Opsionele kenmerke → voeg “OpenSSH Client” by."
 }

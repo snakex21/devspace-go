@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Portul 65535 nu lasă loc pentru portul tunelului (portul local + 1). Alegeți un port mai mic în Setări.",
  "window.tunnel_port": "portul tunelului: 127.0.0.1:%s",
  "console.tunnel_port": "Portul tunelului",
- "console.tunnel_port_value": "127.0.0.1:%s  (un tunel Cloudflare permanent trebuie să indice aici)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (un tunel Cloudflare permanent trebuie să indice aici)",
+ "settings.tool_found": "Găsit: %s",
+ "settings.tool_found_path": "Găsit în PATH: %s",
+ "settings.tool_version": "%s (versiunea %s)",
+ "settings.tool_not_found": "Nu a fost găsit în folderul tools sau în PATH.",
+ "settings.tool_file_missing": "Fișierul nu există.",
+ "settings.tool_get_ngrok": "Cum se obține: descarcă ngrok pentru Windows de pe ngrok.com/download și pune ngrok.exe în folderul tools, lângă DevSpace.",
+ "settings.tool_get_cloudflared": "Cum se obține: descarcă cloudflared-windows-amd64.exe de pe github.com/cloudflare/cloudflared/releases, redenumește-l în cloudflared.exe și pune-l în folderul tools, lângă DevSpace.",
+ "settings.tool_get_ssh": "Cum se obține: Setări → Sistem → Funcții opționale → adaugă „OpenSSH Client”."
 }

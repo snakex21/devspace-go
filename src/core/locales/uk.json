@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Порт 65535 не залишає місця для тунельного порту (локальний порт + 1). Виберіть нижчий порт у розділі Налаштування.",
  "window.tunnel_port": "тунельний порт: 127.0.0.1:%s",
  "console.tunnel_port": "Тунельний порт",
- "console.tunnel_port_value": "127.0.0.1:%s  (постійний тунель Cloudflare має вказувати сюди)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (постійний тунель Cloudflare має вказувати сюди)",
+ "settings.tool_found": "Знайдено: %s",
+ "settings.tool_found_path": "Знайдено в PATH: %s",
+ "settings.tool_version": "%s (версія %s)",
+ "settings.tool_not_found": "Не знайдено в папці tools та в PATH.",
+ "settings.tool_file_missing": "Файл не існує.",
+ "settings.tool_get_ngrok": "Як отримати: завантажте ngrok для Windows з ngrok.com/download і помістіть ngrok.exe у папку tools поруч із DevSpace.",
+ "settings.tool_get_cloudflared": "Як отримати: завантажте cloudflared-windows-amd64.exe з github.com/cloudflare/cloudflared/releases, перейменуйте на cloudflared.exe і помістіть у папку tools поруч із DevSpace.",
+ "settings.tool_get_ssh": "Як отримати: Параметри → Система → Додаткові компоненти → додайте «OpenSSH Client»."
 }

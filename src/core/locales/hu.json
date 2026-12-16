@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "A 65535-ös port nem hagy helyet az alagútportnak (a helyi port + 1). Válasszon alacsonyabb portot a(z) Beállítások fülön.",
  "window.tunnel_port": "alagútport: 127.0.0.1:%s",
  "console.tunnel_port": "Alagútport",
- "console.tunnel_port_value": "127.0.0.1:%s  (az állandó Cloudflare-alagútnak ide kell mutatnia)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (az állandó Cloudflare-alagútnak ide kell mutatnia)",
+ "settings.tool_found": "Megtalálva: %s",
+ "settings.tool_found_path": "Megtalálva a PATH-ban: %s",
+ "settings.tool_version": "%s (verzió: %s)",
+ "settings.tool_not_found": "A tools mappában és a PATH-ban sem található.",
+ "settings.tool_file_missing": "A fájl nem létezik.",
+ "settings.tool_get_ngrok": "Beszerzés: töltsd le az ngrok Windows-os verzióját innen: ngrok.com/download, és másold az ngrok.exe fájlt a DevSpace melletti tools mappába.",
+ "settings.tool_get_cloudflared": "Beszerzés: töltsd le a cloudflared-windows-amd64.exe fájlt innen: github.com/cloudflare/cloudflared/releases, nevezd át cloudflared.exe-re, és másold a DevSpace melletti tools mappába.",
+ "settings.tool_get_ssh": "Beszerzés: Beállítások → Rendszer → Opcionális szolgáltatások → add hozzá az „OpenSSH Client” elemet."
 }

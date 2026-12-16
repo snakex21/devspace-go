@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Порт 65535 не оставља простор за тунелски порт (локални порт + 1). Изаберите нижи порт у Подешавања.",
  "window.tunnel_port": "тунелски порт: 127.0.0.1:%s",
  "console.tunnel_port": "Тунелски порт",
- "console.tunnel_port_value": "127.0.0.1:%s  (трајни Cloudflare тунел мора да указује овде)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (трајни Cloudflare тунел мора да указује овде)",
+ "settings.tool_found": "Pronađeno: %s",
+ "settings.tool_found_path": "Pronađeno u PATH-u: %s",
+ "settings.tool_version": "%s (verzija %s)",
+ "settings.tool_not_found": "Nije pronađeno u fascikli tools niti u PATH-u.",
+ "settings.tool_file_missing": "Fajl ne postoji.",
+ "settings.tool_get_ngrok": "Kako doći do njega: preuzmite ngrok za Windows sa ngrok.com/download i stavite ngrok.exe u fasciklu tools uz DevSpace.",
+ "settings.tool_get_cloudflared": "Kako doći do njega: preuzmite cloudflared-windows-amd64.exe sa github.com/cloudflare/cloudflared/releases, preimenujte ga u cloudflared.exe i stavite u fasciklu tools uz DevSpace.",
+ "settings.tool_get_ssh": "Kako doći do njega: Podešavanja → Sistem → Opcione funkcije → dodajte „OpenSSH Client”."
 }

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "Portti 65535 ei jätä tilaa tunnelin portille (paikallinen portti + 1). Valitse matalampi portti kohdassa Asetukset.",
  "window.tunnel_port": "tunnelin portti: 127.0.0.1:%s",
  "console.tunnel_port": "Tunnelin portti",
- "console.tunnel_port_value": "127.0.0.1:%s  (pysyvän Cloudflare-tunnelin on osoitettava tänne)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (pysyvän Cloudflare-tunnelin on osoitettava tänne)",
+ "settings.tool_found": "Löytyi: %s",
+ "settings.tool_found_path": "Löytyi PATH-polusta: %s",
+ "settings.tool_version": "%s (versio %s)",
+ "settings.tool_not_found": "Ei löytynyt tools-kansiosta eikä PATH-polusta.",
+ "settings.tool_file_missing": "Tiedostoa ei ole olemassa.",
+ "settings.tool_get_ngrok": "Näin saat sen: lataa ngrok Windowsille osoitteesta ngrok.com/download ja aseta ngrok.exe tools-kansioon DevSpacen viereen.",
+ "settings.tool_get_cloudflared": "Näin saat sen: lataa cloudflared-windows-amd64.exe osoitteesta github.com/cloudflare/cloudflared/releases, nimeä se uudelleen cloudflared.exe-tiedostoksi ja aseta tools-kansioon DevSpacen viereen.",
+ "settings.tool_get_ssh": "Näin saat sen: Asetukset → Järjestelmä → Valinnaiset ominaisuudet → lisää „OpenSSH Client“."
 }

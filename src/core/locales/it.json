@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "La porta 65535 non lascia spazio alla porta del tunnel (la porta locale + 1). Scegli una porta più bassa in Impostazioni.",
  "window.tunnel_port": "porta tunnel: 127.0.0.1:%s",
  "console.tunnel_port": "Porta tunnel",
- "console.tunnel_port_value": "127.0.0.1:%s  (un tunnel Cloudflare permanente deve puntare qui)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (un tunnel Cloudflare permanente deve puntare qui)",
+ "settings.tool_found": "Trovato: %s",
+ "settings.tool_found_path": "Trovato in PATH: %s",
+ "settings.tool_version": "%s (versione %s)",
+ "settings.tool_not_found": "Non trovato nella cartella tools né in PATH.",
+ "settings.tool_file_missing": "Il file non esiste.",
+ "settings.tool_get_ngrok": "Come ottenerlo: scarica ngrok per Windows da ngrok.com/download e metti ngrok.exe nella cartella tools accanto a DevSpace.",
+ "settings.tool_get_cloudflared": "Come ottenerlo: scarica cloudflared-windows-amd64.exe da github.com/cloudflare/cloudflared/releases, rinominalo in cloudflared.exe e mettilo nella cartella tools accanto a DevSpace.",
+ "settings.tool_get_ssh": "Come ottenerlo: Impostazioni → Sistema → Funzionalità facoltative → aggiungi «OpenSSH Client»."
 }

@@ -251,5 +251,13 @@
  "service.tunnel_port_max": "65535 bağlantı noktası tünel bağlantı noktası (yerel bağlantı noktası + 1) için yer bırakmaz. Ayarlar içinde daha düşük bir bağlantı noktası seçin.",
  "window.tunnel_port": "tünel bağlantı noktası: 127.0.0.1:%s",
  "console.tunnel_port": "Tünel bağlantı noktası",
- "console.tunnel_port_value": "127.0.0.1:%s  (kalıcı bir Cloudflare tüneli buraya işaret etmelidir)"
+ "console.tunnel_port_value": "127.0.0.1:%s  (kalıcı bir Cloudflare tüneli buraya işaret etmelidir)",
+ "settings.tool_found": "Bulundu: %s",
+ "settings.tool_found_path": "PATH içinde bulundu: %s",
+ "settings.tool_version": "%s (sürüm %s)",
+ "settings.tool_not_found": "tools klasöründe veya PATH içinde bulunamadı.",
+ "settings.tool_file_missing": "Dosya mevcut değil.",
+ "settings.tool_get_ngrok": "Nasıl alınır: ngrok.com/download adresinden Windows için ngrok'u indirin ve ngrok.exe dosyasını DevSpace'in yanındaki tools klasörüne koyun.",
+ "settings.tool_get_cloudflared": "Nasıl alınır: github.com/cloudflare/cloudflared/releases adresinden cloudflared-windows-amd64.exe dosyasını indirin, adını cloudflared.exe olarak değiştirin ve DevSpace'in yanındaki tools klasörüne koyun.",
+ "settings.tool_get_ssh": "Nasıl alınır: Ayarlar → Sistem → İsteğe bağlı özellikler → “OpenSSH Client” ekleyin."
 }
