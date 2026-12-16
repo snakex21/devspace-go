@@ -861,8 +861,10 @@ pub const Supervisor = struct {
         const secs = std.fmt.bufPrint(&sec_buf, "{d}", .{why.seconds}) catch "";
         switch (why.kind) {
             .missing => return switch (kind) {
-                .pinggy => i18n.get("tunnel.reason.ssh_missing"),
-                .ngrok => i18n.get("tunnel.reason.ngrok_missing"),
+                // The longer hints name Windows places (optional features,
+                // ngrok.exe); elsewhere the plain "not found" says it.
+                .pinggy => if (os.is_windows) i18n.get("tunnel.reason.ssh_missing") else i18n.t(a, "tunnel.reason.not_found", &.{"ssh"}),
+                .ngrok => if (os.is_windows) i18n.get("tunnel.reason.ngrok_missing") else i18n.t(a, "tunnel.reason.not_found", &.{"ngrok"}),
                 else => i18n.t(a, "tunnel.reason.not_found", &.{"cloudflared"}),
             },
             .not_in_dns => return i18n.t(a, "tunnel.reason.not_in_dns", &.{secs}),
