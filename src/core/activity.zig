@@ -73,8 +73,10 @@ pub fn oneLine(a: std.mem.Allocator, s: []const u8) []const u8 {
 }
 
 fn fullPath(a: std.mem.Allocator, root: ?[]const u8, p0: []const u8) []const u8 {
-    const p = backslashes(a, p0);
-    const isAbs = p.len >= 2 and (p[1] == ':' or (p[0] == '\\' and p[1] == '\\'));
+    const windows = @import("builtin").os.tag == .windows;
+    // Windows paths are shown with backslashes; POSIX ones stay as they are.
+    const p = if (windows) backslashes(a, p0) else p0;
+    const isAbs = if (windows) p.len >= 2 and (p[1] == ':' or (p[0] == '\\' and p[1] == '\\')) else p.len > 0 and p[0] == '/';
     if (isAbs or root == null) return p;
     if (p.len == 0 or std.mem.eql(u8, p, ".")) return root.?;
     return std.fs.path.join(a, &.{ root.?, p }) catch p;
