@@ -35,8 +35,9 @@ jobs:
       run:
         shell: bash
     env:
-      PY: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
-      EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      # (job-level env cannot use the runner context; the matrix can)
+      PY: ${{ matrix.os == 'windows-latest' && 'python' || 'python3' }}
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
       # The tests print box-drawing and Polish characters; Windows runners
       # default to cp1252.
       PYTHONUTF8: 1
