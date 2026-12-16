@@ -677,9 +677,12 @@ test "template parses back to the defaults" {
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const secret = newSecret();
-    const text = try template(arena.allocator(), .{ .roots = &.{"C:\\Projects"}, .ngrok_domain = "x.ngrok-free.app" }, &secret);
+    const os = @import("os.zig");
+    const root = if (os.is_windows) "C:\\Projects" else "/home/u/Projects";
+    const base = if (os.is_windows) "C:\\x" else "/x";
+    const text = try template(arena.allocator(), .{ .roots = &.{root}, .ngrok_domain = "x.ngrok-free.app" }, &secret);
     var prob: Problem = .{};
-    var c = parse(gpa, text, "C:\\x\\devspace.toml", "C:\\x", &prob) catch |e| {
+    var c = parse(gpa, text, base ++ std.fs.path.sep_str ++ "devspace.toml", base, &prob) catch |e| {
         std.debug.print("{s}\n", .{try prob.format(arena.allocator())});
         return e;
     };
@@ -687,9 +690,9 @@ test "template parses back to the defaults" {
     try std.testing.expectEqual(@as(u16, 7676), c.port);
     try std.testing.expectEqualStrings(&secret, c.secret_path);
     try std.testing.expectEqual(access.Mode.full, c.access_mode);
-    try std.testing.expectEqualStrings("C:\\Projects", c.roots[0]);
+    try std.testing.expectEqualStrings(root, c.roots[0]);
     try std.testing.expectEqualStrings("x.ngrok-free.app", c.ngrok_domain);
-    try std.testing.expectEqualStrings("C:\\x\\.devspace-state", c.state_dir);
+    try std.testing.expectEqualStrings(base ++ std.fs.path.sep_str ++ ".devspace-state", c.state_dir);
     try std.testing.expectEqual(TunnelProvider.auto, c.tunnel);
 }
 

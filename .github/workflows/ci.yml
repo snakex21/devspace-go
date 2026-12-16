@@ -26,11 +26,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-latest }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: macos-arm64, os: macos-latest }
-          - { name: macos-x64, os: macos-15-intel }
-          - { name: windows-x64, os: windows-latest }
+          # An explicit target on Linux and macOS: the same static musl
+          # build as the packages, and on macOS Zig's own libSystem stubs
+          # (the native build did not find the runner's SDK libraries).
+          - { name: linux-x64, os: ubuntu-latest, zt: -Dtarget=x86_64-linux-musl }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, zt: -Dtarget=aarch64-linux-musl }
+          - { name: macos-arm64, os: macos-latest, zt: -Dtarget=aarch64-macos }
+          - { name: macos-x64, os: macos-15-intel, zt: -Dtarget=x86_64-macos }
+          - { name: windows-x64, os: windows-latest, zt: "" }
     defaults:
       run:
         shell: bash
@@ -51,15 +54,15 @@ jobs:
           version: 0.15.2
           use-cache: false
       - name: Build (Debug, with the test hooks) and the fake tunnel programs
-        run: zig build install fakes
+        run: zig build install fakes ${{ matrix.zt }}
       - name: Unit tests
-        run: zig build test
+        run: zig build test ${{ matrix.zt }}
       - name: No unexplained unbounded waits
         run: $PY tests/lint/waits.py
       - name: Resilience tests (fake tunnels only)
         run: $PY tests/resilience/m1.py "zig-out/bin/devspace$EXE" "$RUNNER_TEMP/m1" --port-base 19700
       - name: Release build (ReleaseSafe; on Windows the GUI too)
-        run: zig build install -Doptimize=ReleaseSafe --prefix zig-release
+        run: zig build install -Doptimize=ReleaseSafe --prefix zig-release ${{ matrix.zt }}
       - name: Cross-compile every Linux and macOS package; this runner's one starts
         if: runner.os != 'Windows'
         run: |

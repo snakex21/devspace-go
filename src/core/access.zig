@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const paths = @import("paths.zig");
+const builtin = @import("builtin");
 const log = @import("log.zig");
 
 pub const Mode = enum { full, roots, off };
@@ -579,25 +580,41 @@ fn deniedNameFull(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
 
 const testing = std.testing;
 
+/// Test paths in the platform's own form: `C:\\x\\a\\b` or `/x/a/b`.
+fn tp(comptime parts: []const []const u8) []const u8 {
+    comptime {
+        var out: []const u8 = if (paths.is_windows) "C:" else "";
+        for (parts) |p| out = out ++ std.fs.path.sep_str ++ p;
+        return out;
+    }
+}
+
 test "DevSpace secrets by name" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    for ([_][]const u8{ "C:\\x\\devspace.toml", "C:\\x\\DevSpace.toml.bak-20261216-131213", "C:\\x\\devspace.toml.tmp", "C:\\x\\devspace.toml~", "C:\\x\\.devspace-state\\instance.json", "C:\\x\\cloudflare-tunnel.json", "C:\\x\\.devspace\\config.json" }) |p|
+    for ([_][]const u8{
+        comptime tp(&.{ "x", "devspace.toml" }),      comptime tp(&.{ "x", "DevSpace.toml.bak-20261216-131213" }), comptime tp(&.{ "x", "devspace.toml.tmp" }),
+        comptime tp(&.{ "x", "devspace.toml~" }),     comptime tp(&.{ "x", ".devspace-state", "instance.json" }),   comptime tp(&.{ "x", "cloudflare-tunnel.json" }),
+        comptime tp(&.{ "x", ".devspace", "config.json" }),
+    }) |p|
         try testing.expect(devspaceSecret(a, p) != null);
-    try testing.expect(devspaceSecret(a, "C:\\x\\devspace-notes.md") == null);
-    try testing.expect(devspaceSecret(a, "C:\\x\\src\\main.zig") == null);
+    try testing.expect(devspaceSecret(a, comptime tp(&.{ "x", "devspace-notes.md" })) == null);
+    try testing.expect(devspaceSecret(a, comptime tp(&.{ "x", "src", "main.zig" })) == null);
 }
 
 test "names" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try testing.expectEqualStrings("SSH private key", deniedNameFull(a, "C:\\u\\.ssh\\id_ed25519").?);
-    try testing.expect(deniedNameFull(a, "C:\\u\\.ssh\\id_ed25519.pub") == null);
-    try testing.expectEqualStrings("SSH keys", deniedName(a, "C:\\u\\.SSH\\known_hosts").?);
-    try testing.expectEqualStrings("git config (may contain credentials)", deniedName(a, "C:\\p\\.git\\config").?);
-    try testing.expectEqualStrings("GitHub CLI token", deniedNameFull(a, "C:\\u\\AppData\\Roaming\\GitHub CLI\\hosts.yml").?);
+    try testing.expectEqualStrings("SSH private key", deniedNameFull(a, comptime tp(&.{ "u", ".ssh", "id_ed25519" })).?);
+    try testing.expect(deniedNameFull(a, comptime tp(&.{ "u", ".ssh", "id_ed25519.pub" })) == null);
+    // Case-insensitive where the file system is (Windows, macOS).
+    const ssh_dir = if (builtin.os.tag == .linux) ".ssh" else ".SSH";
+    try testing.expectEqualStrings("SSH keys", deniedName(a, comptime tp(&.{ "u", ssh_dir, "known_hosts" })).?);
+    try testing.expectEqualStrings("git config (may contain credentials)", deniedName(a, comptime tp(&.{ "p", ".git", "config" })).?);
+    try testing.expectEqualStrings("GitHub CLI token", deniedNameFull(a, comptime tp(&.{ "u", "AppData", "Roaming", "GitHub CLI", "hosts.yml" })).?);
+    try testing.expectEqualStrings("GitHub CLI token", deniedNameFull(a, comptime tp(&.{ "u", ".config", "gh", "hosts.yml" })).?);
 }
 
 test "modes" {
