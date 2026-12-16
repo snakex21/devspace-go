@@ -463,7 +463,8 @@ def startup_tray_test():
     def lnk_text():
         try:
             raw = open(lnk, "rb").read()
-            return (raw.decode("latin-1") + raw.decode("utf-16-le", "replace")).lower()
+            # UTF-16 strings in a .lnk can start at an odd offset: decode both ways.
+            return (raw.decode("latin-1") + raw.decode("utf-16-le", "replace") + raw[1:].decode("utf-16-le", "replace")).lower()
         except OSError:
             return ""
 
