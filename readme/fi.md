@@ -25,7 +25,7 @@ DevSpace on pieni paikallinen MCP-palvelin Windowsille (ikkunalla) sekä Linuxil
 
 ## Pikaopas
 
-1. Lataa `devspace-gui.exe` osoitteesta [Releases](https://github.com/snakex21/devspace-go/releases) ja aseta se omaan kansioonsa, esimerkiksi `C:\DevSpace`. `devspace.exe` on sama palvelin ilman ikkunaa, konsolia varten.
+1. Lataa `devspace-gui.exe` osoitteesta [Releases](https://github.com/snakex21/devspace/releases) ja aseta se omaan kansioonsa, esimerkiksi `C:\DevSpace`. `devspace.exe` on sama palvelin ilman ikkunaa, konsolia varten.
 2. Pysyvää julkista osoitetta varten hanki ilmainen tili palveluun [ngrok](https://ngrok.com). Aseta `ngrok.exe` DevSpacen viereen kansioon `tools`, suorita kerran komento `ngrok config add-authtoken <your token>` ja kopioi ilmainen staattinen verkkotunnuksesi (esimerkiksi `name.ngrok-free.app`) ngrok-hallintapaneelista.
 3. Kaksoisnapsauta `devspace-gui.exe`. Ensimmäisellä käynnistyskerralla se kirjoittaa viereensä kommentoidun tiedoston `devspace.toml` ja käynnistää palvelimen ja tunnelin.
 4. Lisää kohdassa **Asetukset** projektikansiosi ja liitä ngrok-verkkotunnus, napsauta sitten **Tallenna** ja **Käynnistä uudelleen**.
@@ -37,7 +37,7 @@ Asennusohjelmaa tai komentoriviä ei tarvita. Kaikki asetukset ovat ikkunassa ja
 
 Versiosta 3.1 lähtien jokaisessa julkaisussa on myös konsolipaketit: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ja `devspace-macos-x64.tar.gz` (Intel). Kyseessä on sama palvelin samoilla työkaluilla ja tunneleilla kuin `devspace.exe`, mutta ilman ikkunaa: asetukset ovat tiedostossa `devspace.toml`. Nämä paketit rakennetaan ja testataan automaattisesti GitHubissa, mutta niitä ei ole vielä käytetty paljon oikeilla koneilla, joten ilmoita ongelmista.
 
-1. Lataa järjestelmääsi vastaava paketti ja `SHA256SUMS` osoitteesta [Releases](https://github.com/snakex21/devspace-go/releases), tarkista ne (`sha256sum -c SHA256SUMS --ignore-missing`, macOS:llä `shasum -a 256 -c SHA256SUMS --ignore-missing`) ja pura paketti: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Lataa järjestelmääsi vastaava paketti ja `SHA256SUMS` osoitteesta [Releases](https://github.com/snakex21/devspace/releases), tarkista ne (`sha256sum -c SHA256SUMS --ignore-missing`, macOS:llä `shasum -a 256 -c SHA256SUMS --ignore-missing`) ja pura paketti: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` ja, jos purkutyökalu menetti oikeudet, `chmod +x devspace`. macOS:llä ohjelmaa ei ole notarisoitu; jos macOS ei suostu avaamaan sitä, suorita `xattr -d com.apple.quarantine devspace` (vain tiedostolle, jonka tarkistussumman olet tarkistanut).
 3. Suorita `./devspace`. Ensimmäisellä käynnistyskerralla se kirjoittaa kommentoidun tiedoston `devspace.toml` kansioon `~/.config/devspace/` Linuxissa (tai `$XDG_CONFIG_HOME/devspace`, jos se on asetettu) tai kansioon `~/Library/Application Support/DevSpace/` macOS:ssä, tilatiedot kansioon `.devspace-state` sen viereen, ja käynnistää palvelimen ja tunnelin. Siirrettävää käyttöä varten aseta `devspace.toml` ohjelman viereen: silloin käytetään sitä kansiota. `--config FILE` valitsee toisen tiedoston.
 4. Tunneliohjelmat: asenna `ngrok` tai `cloudflared` (`PATH`-polkuusi) tai aseta ne kansioon `tools` ohjelman tai `devspace.toml`-tiedoston viereen; pinggy käyttää `ssh`-ohjelmaa (OpenSSH).
@@ -146,7 +146,7 @@ Tekoäly avaa yhden projektikansioistasi työtilaksi ja käyttää sen jälkeen 
 
 ## Päivitykset
 
-**Asetukset → Päivitykset → Tarkista päivitykset** tarkistaa tämän arkiston [GitHub-julkaisut](https://github.com/snakex21/devspace-go/releases). Kun "Tarkista DevSpacen käynnistyessä (enintään kerran päivässä)" on käytössä (oletus), se tarkistaa enintään kerran päivässä ja ainoastaan ilmoittaa asiasta; mitään ei asenneta ilman napsautustasi.
+**Asetukset → Päivitykset → Tarkista päivitykset** tarkistaa tämän arkiston [GitHub-julkaisut](https://github.com/snakex21/devspace/releases). Kun "Tarkista DevSpacen käynnistyessä (enintään kerran päivässä)" on käytössä (oletus), se tarkistaa enintään kerran päivässä ja ainoastaan ilmoittaa asiasta; mitään ei asenneta ilman napsautustasi.
 
 **Lataa ja asenna** lataa tiedostot `devspace-gui.exe`, `devspace.exe` ja `SHA256SUMS` ja tarkistaa molemmat tiedostot tarkistesummia vasten. Jos jokin summa ei täsmää, mitään ei muuteta. Muuten DevSpace sulkeutuu, korvaa tiedostonsa, säilyttää edelliset tiedostot nimellä `.old` ja käynnistyy uudelleen. **Mitä uutta** näyttää julkaisutiedot. **Palauta edellinen versio** palauttaa `.old`-tiedostot.
 

@@ -25,7 +25,7 @@ DevSpace คือเซิร์ฟเวอร์ MCP ขนาดเล็ก
 
 ## เริ่มต้นอย่างรวดเร็ว
 
-1. ดาวน์โหลด `devspace-gui.exe` จาก [Releases](https://github.com/snakex21/devspace-go/releases) แล้ววางในโฟลเดอร์ของตัวเอง เช่น `C:\DevSpace` ส่วน `devspace.exe` เป็นเซิร์ฟเวอร์ตัวเดียวกันแต่ไม่มีหน้าต่าง สำหรับใช้กับคอนโซล
+1. ดาวน์โหลด `devspace-gui.exe` จาก [Releases](https://github.com/snakex21/devspace/releases) แล้ววางในโฟลเดอร์ของตัวเอง เช่น `C:\DevSpace` ส่วน `devspace.exe` เป็นเซิร์ฟเวอร์ตัวเดียวกันแต่ไม่มีหน้าต่าง สำหรับใช้กับคอนโซล
 2. หากต้องการที่อยู่สาธารณะที่คงที่ ให้สมัครบัญชี [ngrok](https://ngrok.com) ฟรี วาง `ngrok.exe` ในโฟลเดอร์ `tools` ข้างโฟลเดอร์ DevSpace รันคำสั่ง `ngrok config add-authtoken <your token>` หนึ่งครั้ง แล้วคัดลอกโดเมนแบบคงที่ฟรีของคุณ (เช่น `name.ngrok-free.app`) จากแดชบอร์ดของ ngrok
 3. ดับเบิลคลิก `devspace-gui.exe` ในการเริ่มต้นครั้งแรก โปรแกรมจะเขียนไฟล์ `devspace.toml` ที่มีคอมเมนต์ไว้ข้าง ๆ ตัวเอง และเริ่มเซิร์ฟเวอร์กับอุโมงค์
 4. ในแท็บ **การตั้งค่า** ให้เพิ่มโฟลเดอร์โปรเจกต์ของคุณและวางโดเมน ngrok จากนั้นคลิก **บันทึก** และ **รีสตาร์ท**
@@ -37,7 +37,7 @@ DevSpace คือเซิร์ฟเวอร์ MCP ขนาดเล็ก
 
 ตั้งแต่ 3.1 ทุกรุ่นมีแพ็กเกจคอนโซลด้วย: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) และ `devspace-macos-x64.tar.gz` (Intel) เป็นเซิร์ฟเวอร์เดียวกับ `devspace.exe` ที่มีเครื่องมือและอุโมงค์เหมือนกัน แต่ไม่มีหน้าต่าง: การตั้งค่าอยู่ใน `devspace.toml` แพ็กเกจเหล่านี้ถูกสร้างและทดสอบอัตโนมัติบน GitHub แต่ยังถูกใช้งานบนเครื่องจริงไม่มากนัก จึงขอให้แจ้งปัญหาที่พบด้วย
 
-1. ดาวน์โหลดแพ็กเกจสำหรับระบบของคุณและ `SHA256SUMS` จาก [Releases](https://github.com/snakex21/devspace-go/releases) ตรวจสอบ (`sha256sum -c SHA256SUMS --ignore-missing`, บน macOS ใช้ `shasum -a 256 -c SHA256SUMS --ignore-missing`) แล้วแตกไฟล์: `tar -xzf devspace-linux-x64.tar.gz`
+1. ดาวน์โหลดแพ็กเกจสำหรับระบบของคุณและ `SHA256SUMS` จาก [Releases](https://github.com/snakex21/devspace/releases) ตรวจสอบ (`sha256sum -c SHA256SUMS --ignore-missing`, บน macOS ใช้ `shasum -a 256 -c SHA256SUMS --ignore-missing`) แล้วแตกไฟล์: `tar -xzf devspace-linux-x64.tar.gz`
 2. `cd devspace-linux-x64` และหากเครื่องมือแตกไฟล์ทำให้สิทธิ์หาย ให้รัน `chmod +x devspace` บน macOS โปรแกรมไม่ได้ผ่านการ notarize; หาก macOS ไม่ยอมเปิด ให้รัน `xattr -d com.apple.quarantine devspace` (เฉพาะไฟล์ที่คุณตรวจสอบค่าผลรวมแล้ว)
 3. รัน `./devspace` การเริ่มต้นครั้งแรกจะเขียน `devspace.toml` พร้อมคอมเมนต์ลงใน `~/.config/devspace/` บน Linux (หรือ `$XDG_CONFIG_HOME/devspace` หากตั้งค่าไว้) หรือ `~/Library/Application Support/DevSpace/` บน macOS โดยมีสถานะอยู่ใน `.devspace-state` ข้าง ๆ แล้วเริ่มเซิร์ฟเวอร์และอุโมงค์ สำหรับการตั้งค่าแบบพกพา ให้วาง `devspace.toml` ไว้ข้างโปรแกรม แล้วโฟลเดอร์นั้นจะถูกใช้ `--config FILE` เลือกไฟล์อื่นได้
 4. โปรแกรมอุโมงค์: ติดตั้ง `ngrok` หรือ `cloudflared` (ใน `PATH` ของคุณ) หรือวางไว้ในโฟลเดอร์ `tools` ข้างโปรแกรมหรือข้าง `devspace.toml`; pinggy ใช้ `ssh` (OpenSSH)
@@ -146,7 +146,7 @@ AI จะเปิดโฟลเดอร์โปรเจกต์หนึ�
 
 ## การอัปเดต
 
-**การตั้งค่า → อัปเดต → ตรวจหาการอัปเดต** จะตรวจสอบ [releases บน GitHub](https://github.com/snakex21/devspace-go/releases) ของที่เก็บนี้ เมื่อเปิด "ตรวจเมื่อ DevSpace เริ่มทำงาน (ไม่เกินวันละครั้ง)" (ค่าเริ่มต้น) จะตรวจสอบอย่างมากวันละครั้งและแจ้งให้ทราบเท่านั้น จะไม่มีการติดตั้งใด ๆ โดยไม่มีการคลิกของคุณ
+**การตั้งค่า → อัปเดต → ตรวจหาการอัปเดต** จะตรวจสอบ [releases บน GitHub](https://github.com/snakex21/devspace/releases) ของที่เก็บนี้ เมื่อเปิด "ตรวจเมื่อ DevSpace เริ่มทำงาน (ไม่เกินวันละครั้ง)" (ค่าเริ่มต้น) จะตรวจสอบอย่างมากวันละครั้งและแจ้งให้ทราบเท่านั้น จะไม่มีการติดตั้งใด ๆ โดยไม่มีการคลิกของคุณ
 
 **ดาวน์โหลดและติดตั้ง** จะดาวน์โหลด `devspace-gui.exe`, `devspace.exe` และ `SHA256SUMS` และตรวจสอบไฟล์ทั้งสองด้วยค่าผลรวม หากผลรวมไม่ตรงจะไม่มีอะไรเปลี่ยนแปลง จากนั้น DevSpace จะปิดตัว แทนที่ไฟล์ของมัน เก็บไฟล์เดิมเป็น `.old` และเริ่มทำงานใหม่ **มีอะไรใหม่** แสดงบันทึกการเผยแพร่ **คืนค่าเวอร์ชันก่อนหน้า** นำไฟล์ `.old` กลับมา
 

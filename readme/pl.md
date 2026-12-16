@@ -25,7 +25,7 @@ DevSpace to mały lokalny serwer MCP dla Windows (z oknem) oraz dla Linuksa i ma
 
 ## Szybki start
 
-1. Pobierz `devspace-gui.exe` z [wydań (Releases)](https://github.com/snakex21/devspace-go/releases) i włóż go do osobnego folderu, np. `C:\DevSpace`. `devspace.exe` to ten sam serwer bez okna, do konsoli.
+1. Pobierz `devspace-gui.exe` z [wydań (Releases)](https://github.com/snakex21/devspace/releases) i włóż go do osobnego folderu, np. `C:\DevSpace`. `devspace.exe` to ten sam serwer bez okna, do konsoli.
 2. Jeśli chcesz stały adres publiczny, załóż darmowe konto [ngrok](https://ngrok.com). Włóż `ngrok.exe` do folderu `tools` obok DevSpace, raz uruchom `ngrok config add-authtoken <twój token>` i skopiuj z panelu ngrok swoją darmową stałą domenę (np. `nazwa.ngrok-free.app`).
 3. Kliknij dwukrotnie `devspace-gui.exe`. Przy pierwszym starcie zapisze obok siebie plik `devspace.toml` z komentarzami i uruchomi serwer oraz tunel.
 4. W **Ustawieniach** dodaj foldery z projektami i wklej domenę ngrok, potem kliknij **Zapisz** i **Uruchom ponownie**.
@@ -37,7 +37,7 @@ Nie trzeba instalatora ani wiersza poleceń. Wszystkie ustawienia są w oknie i 
 
 Od wersji 3.1 każde wydanie ma też pakiety konsolowe: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) i `devspace-macos-x64.tar.gz` (Intel). To ten sam serwer z tymi samymi narzędziami i tunelami co `devspace.exe`, tylko bez okna: ustawienia są w `devspace.toml`. Pakiety są automatycznie budowane i testowane na GitHubie, ale na prawdziwych komputerach były jeszcze mało używane, więc zgłaszaj problemy.
 
-1. Pobierz pakiet dla swojego systemu i `SHA256SUMS` z [wydań (Releases)](https://github.com/snakex21/devspace-go/releases), sprawdź sumę (`sha256sum -c SHA256SUMS --ignore-missing`, w macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i rozpakuj: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Pobierz pakiet dla swojego systemu i `SHA256SUMS` z [wydań (Releases)](https://github.com/snakex21/devspace/releases), sprawdź sumę (`sha256sum -c SHA256SUMS --ignore-missing`, w macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i rozpakuj: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` i, jeśli program do rozpakowania zgubił uprawnienia, `chmod +x devspace`. W macOS program nie jest notaryzowany; jeśli macOS nie chce go otworzyć, uruchom `xattr -d com.apple.quarantine devspace` (tylko dla pliku, którego sumę sprawdziłeś).
 3. Uruchom `./devspace`. Przy pierwszym starcie zapisze plik `devspace.toml` z komentarzami w `~/.config/devspace/` w Linuksie (`$XDG_CONFIG_HOME/devspace`, jeśli ustawione) albo w `~/Library/Application Support/DevSpace/` w macOS, stan w `.devspace-state` obok niego, i uruchomi serwer oraz tunel. Wersja przenośna: połóż `devspace.toml` obok programu, wtedy używany jest ten folder. `--config PLIK` wskazuje inny plik.
 4. Programy tunelu: zainstaluj `ngrok` albo `cloudflared` (w `PATH`) albo włóż je do folderu `tools` obok programu lub obok `devspace.toml`; pinggy używa `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI otwiera jeden z Twoich folderów projektów jako obszar roboczy i używa tych
 
 ## Aktualizacje
 
-**Ustawienia → Aktualizacje → Sprawdź aktualizacje** zagląda do [wydań na GitHubie](https://github.com/snakex21/devspace-go/releases) tego repozytorium. Gdy włączone jest „Sprawdzaj przy starcie DevSpace (najwyżej raz dziennie)” (domyślnie tak), sprawdza najwyżej raz dziennie i tylko informuje; nic nie instaluje się bez Twojego kliknięcia.
+**Ustawienia → Aktualizacje → Sprawdź aktualizacje** zagląda do [wydań na GitHubie](https://github.com/snakex21/devspace/releases) tego repozytorium. Gdy włączone jest „Sprawdzaj przy starcie DevSpace (najwyżej raz dziennie)” (domyślnie tak), sprawdza najwyżej raz dziennie i tylko informuje; nic nie instaluje się bez Twojego kliknięcia.
 
 **Pobierz i zainstaluj** pobiera `devspace-gui.exe`, `devspace.exe` i `SHA256SUMS` oraz sprawdza oba pliki z sumami. Jeśli suma się nie zgadza, nic się nie zmienia. Potem DevSpace zamyka się, podmienia swoje pliki, zostawia poprzednie jako `.old` i uruchamia się ponownie. **Co nowego** pokazuje opis wydania. **Przywróć poprzednią wersję** przywraca pliki `.old`.
 

@@ -25,7 +25,7 @@ DevSpace és un petit servidor MCP local per a Windows (amb finestra), i per a L
 
 ## Inici ràpid
 
-1. Descarrega `devspace-gui.exe` des de [Releases](https://github.com/snakex21/devspace-go/releases) i posa'l en una carpeta pròpia, per exemple `C:\DevSpace`. `devspace.exe` és el mateix servidor sense finestra, per a una consola.
+1. Descarrega `devspace-gui.exe` des de [Releases](https://github.com/snakex21/devspace/releases) i posa'l en una carpeta pròpia, per exemple `C:\DevSpace`. `devspace.exe` és el mateix servidor sense finestra, per a una consola.
 2. Per a una adreça pública estable, obtén un compte gratuït de [ngrok](https://ngrok.com). Posa `ngrok.exe` en una carpeta `tools` al costat de DevSpace, executa `ngrok config add-authtoken <your token>` una vegada i copia el teu domini estàtic gratuït (per exemple `name.ngrok-free.app`) des del tauler de ngrok.
 3. Fes doble clic a `devspace-gui.exe`. En el primer inici escriu al seu costat un `devspace.toml` amb comentaris i inicia el servidor i el túnel.
 4. A **Configuració**, afegeix les carpetes dels teus projectes i enganxa el domini de ngrok, després fes clic a **Desa** i **Reinicia**.
@@ -37,7 +37,7 @@ No cal cap instal·lador ni cap línia d'ordres. Tota la configuració és a la 
 
 Des de la 3.1, cada publicació també té paquets de consola: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) i `devspace-macos-x64.tar.gz` (Intel). És el mateix servidor amb les mateixes eines i túnels que `devspace.exe`, però sense finestra: la configuració és a `devspace.toml`. Aquests paquets es construeixen i es proven automàticament a GitHub, però encara s'han fet servir poc en ordinadors reals, així que informa dels problemes.
 
-1. Descarrega el paquet per al teu sistema i `SHA256SUMS` des de [Releases](https://github.com/snakex21/devspace-go/releases), verifica'ls (`sha256sum -c SHA256SUMS --ignore-missing`, a macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i descomprimeix-lo: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Descarrega el paquet per al teu sistema i `SHA256SUMS` des de [Releases](https://github.com/snakex21/devspace/releases), verifica'ls (`sha256sum -c SHA256SUMS --ignore-missing`, a macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i descomprimeix-lo: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` i, si l'eina de descompressió ha perdut el mode, `chmod +x devspace`. A macOS el programa no està notaritzat; si macOS es nega a obrir-lo, executa `xattr -d com.apple.quarantine devspace` (només per a un fitxer la suma del qual has verificat).
 3. Executa `./devspace`. En el primer inici escriu un `devspace.toml` amb comentaris a `~/.config/devspace/` a Linux (`$XDG_CONFIG_HOME/devspace` si està definit) o a `~/Library/Application Support/DevSpace/` a macOS, amb el seu estat a `.devspace-state` al costat, i inicia el servidor i el túnel. Per a una configuració portàtil, posa un `devspace.toml` al costat del programa: aleshores s'usa aquesta carpeta. `--config FILE` tria un altre fitxer.
 4. Programes de túnel: instal·la `ngrok` o `cloudflared` (al teu `PATH`) o posa'ls en una carpeta `tools` al costat del programa o del `devspace.toml`; pinggy usa `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ La IA obre una de les carpetes de projecte com a espai de treball i després uti
 
 ## Actualitzacions
 
-**Configuració → Actualitzacions → Comprova si hi ha actualitzacions** mira les [versions de GitHub](https://github.com/snakex21/devspace-go/releases) d'aquest repositori. Amb "Comprova en iniciar DevSpace (com a màxim un cop al dia)" activat (per defecte), comprova com a màxim una vegada al dia i només t'ho diu; no s'instal·la res sense el teu clic.
+**Configuració → Actualitzacions → Comprova si hi ha actualitzacions** mira les [versions de GitHub](https://github.com/snakex21/devspace/releases) d'aquest repositori. Amb "Comprova en iniciar DevSpace (com a màxim un cop al dia)" activat (per defecte), comprova com a màxim una vegada al dia i només t'ho diu; no s'instal·la res sense el teu clic.
 
 **Descarrega i instal·la** descarrega `devspace-gui.exe`, `devspace.exe` i `SHA256SUMS`, i verifica els dos fitxers contra les sumes. Si alguna suma no coincideix, no canvia res. Després DevSpace es tanca, substitueix els seus fitxers, conserva els anteriors com a `.old` i es torna a iniciar. **Novetats** mostra les notes de la versió. **Restaura la versió anterior** restaura els fitxers `.old`.
 

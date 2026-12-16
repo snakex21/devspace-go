@@ -25,7 +25,7 @@ DevSpace는 Windows용(창이 있는)과 Linux 및 macOS용(콘솔 프로그램,
 
 ## 빠른 시작
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases)에서 `devspace-gui.exe`를 내려받아 별도의 폴더(예: `C:\DevSpace`)에 넣습니다. `devspace.exe`는 창 없이 실행되는 같은 서버이며 콘솔용입니다.
+1. [Releases](https://github.com/snakex21/devspace/releases)에서 `devspace-gui.exe`를 내려받아 별도의 폴더(예: `C:\DevSpace`)에 넣습니다. `devspace.exe`는 창 없이 실행되는 같은 서버이며 콘솔용입니다.
 2. 고정된 공개 주소를 원한다면 [ngrok](https://ngrok.com)에서 무료 계정을 만듭니다. `ngrok.exe`를 DevSpace 옆의 `tools` 폴더에 넣고, `ngrok config add-authtoken <your token>`을 한 번 실행한 뒤, ngrok 대시보드에서 무료 고정 도메인(예: `name.ngrok-free.app`)을 복사합니다.
 3. `devspace-gui.exe`를 더블 클릭합니다. 처음 실행하면 옆에 주석이 달린 `devspace.toml`을 만들고 서버와 터널을 시작합니다.
 4. **설정**에서 프로젝트 폴더를 추가하고 ngrok 도메인을 붙여넣은 다음, **저장**와 **다시 시작**를 클릭합니다.
@@ -37,7 +37,7 @@ DevSpace는 Windows용(창이 있는)과 Linux 및 macOS용(콘솔 프로그램,
 
 3.1부터 모든 릴리스에는 콘솔 패키지도 포함됩니다: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz`(Apple 실리콘)와 `devspace-macos-x64.tar.gz`(Intel). `devspace.exe`와 같은 도구와 터널을 쓰는 같은 서버이지만 창은 없습니다. 설정은 `devspace.toml`에 있습니다. 이 패키지는 GitHub에서 자동으로 빌드되고 테스트되지만, 실제 컴퓨터에서는 아직 많이 사용되지 않았으므로 문제가 있으면 알려 주세요.
 
-1. 시스템에 맞는 패키지와 `SHA256SUMS`를 [Releases](https://github.com/snakex21/devspace-go/releases)에서 내려받아 체크섬을 확인하고(`sha256sum -c SHA256SUMS --ignore-missing`, macOS에서는 `shasum -a 256 -c SHA256SUMS --ignore-missing`) 압축을 풉니다: `tar -xzf devspace-linux-x64.tar.gz`.
+1. 시스템에 맞는 패키지와 `SHA256SUMS`를 [Releases](https://github.com/snakex21/devspace/releases)에서 내려받아 체크섬을 확인하고(`sha256sum -c SHA256SUMS --ignore-missing`, macOS에서는 `shasum -a 256 -c SHA256SUMS --ignore-missing`) 압축을 풉니다: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64`를 실행하고, 압축 해제 도구가 실행 권한을 잃었다면 `chmod +x devspace`를 실행합니다. macOS에서는 프로그램이 공증(notarization)을 받지 않았습니다. macOS가 열기를 거부하면 `xattr -d com.apple.quarantine devspace`를 실행하세요(체크섬을 확인한 파일에 대해서만).
 3. `./devspace`를 실행합니다. 처음 시작할 때 Linux에서는 `~/.config/devspace/`(`$XDG_CONFIG_HOME`이 설정되어 있으면 `$XDG_CONFIG_HOME/devspace`), macOS에서는 `~/Library/Application Support/DevSpace/`에 주석이 달린 `devspace.toml`을 만들고, 상태는 그 옆의 `.devspace-state`에 저장한 뒤 서버와 터널을 시작합니다. 휴대용으로 쓰려면 프로그램 옆에 `devspace.toml`을 두세요. 그러면 그 폴더가 사용됩니다. `--config FILE`은 다른 파일을 선택합니다.
 4. 터널 프로그램: `ngrok` 또는 `cloudflared`를 설치하거나(`PATH`에 등록), 프로그램 옆이나 `devspace.toml` 옆의 `tools` 폴더에 넣으세요. pinggy는 `ssh`(OpenSSH)를 사용합니다.
@@ -146,7 +146,7 @@ AI는 프로젝트 폴더 중 하나를 작업 공간으로 열고 다음 도구
 
 ## 업데이트
 
-**설정 → 업데이트 → 업데이트 확인**는 이 저장소의 [GitHub 릴리스](https://github.com/snakex21/devspace-go/releases)를 확인합니다. "DevSpace 시작 시 확인 (하루에 최대 한 번)"가 켜져 있으면(기본값) 하루에 최대 한 번 확인하고 알려 주기만 합니다. 사용자가 클릭하지 않으면 아무것도 설치되지 않습니다.
+**설정 → 업데이트 → 업데이트 확인**는 이 저장소의 [GitHub 릴리스](https://github.com/snakex21/devspace/releases)를 확인합니다. "DevSpace 시작 시 확인 (하루에 최대 한 번)"가 켜져 있으면(기본값) 하루에 최대 한 번 확인하고 알려 주기만 합니다. 사용자가 클릭하지 않으면 아무것도 설치되지 않습니다.
 
 **다운로드 및 설치**은 `devspace-gui.exe`, `devspace.exe`, `SHA256SUMS`를 내려받아 두 파일을 체크섬과 대조합니다. 체크섬이 일치하지 않으면 아무것도 바뀌지 않습니다. 일치하면 DevSpace가 종료되고, 파일을 교체하며, 이전 파일을 `.old`로 보관한 뒤 다시 시작합니다. **새로운 기능**는 릴리스 노트를 보여 줍니다. **이전 버전 복원**은 `.old` 파일을 되돌립니다.
 

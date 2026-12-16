@@ -25,7 +25,7 @@ DevSpace is ’n klein plaaslike MCP-bediener vir Windows (met ’n venster), en
 
 ## Vinnige begin
 
-1. Laai `devspace-gui.exe` af vanaf [Releases](https://github.com/snakex21/devspace-go/releases) en plaas dit in sy eie vouer, byvoorbeeld `C:\DevSpace`. `devspace.exe` is dieselfde bediener sonder ’n venster, vir ’n konsole.
+1. Laai `devspace-gui.exe` af vanaf [Releases](https://github.com/snakex21/devspace/releases) en plaas dit in sy eie vouer, byvoorbeeld `C:\DevSpace`. `devspace.exe` is dieselfde bediener sonder ’n venster, vir ’n konsole.
 2. Vir ’n stabiele openbare adres, kry ’n gratis [ngrok](https://ngrok.com)-rekening. Plaas `ngrok.exe` in ’n `tools`-vouer naas DevSpace, voer `ngrok config add-authtoken <your token>` een keer uit, en kopieer jou gratis statiese domein (byvoorbeeld `name.ngrok-free.app`) uit die ngrok-paneel.
 3. Dubbelklik op `devspace-gui.exe`. By die eerste begin skryf dit ’n becommentariëerde `devspace.toml` naas homself en begin die bediener en die tonnel.
 4. In **Instellings**, voeg jou projekvouers by en plak die ngrok-domein, klik dan **Stoor** en **Herbegin**.
@@ -37,7 +37,7 @@ Geen installeerder of opdragreël is nodig nie. Alle instellings is in die venst
 
 Vanaf 3.1 het elke vrystelling ook konsolepakkette: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) en `devspace-macos-x64.tar.gz` (Intel). Dit is dieselfde bediener met dieselfde gereedskap en tonnels as `devspace.exe`, sonder ’n venster: die instellings is in `devspace.toml`. Hierdie pakkette word outomaties op GitHub gebou en getoets, maar is nog min op werklike rekenaars gebruik, so meld asseblief probleme.
 
-1. Laai die pakket vir jou stelsel en `SHA256SUMS` af vanaf [Releases](https://github.com/snakex21/devspace-go/releases), kontroleer dit (`sha256sum -c SHA256SUMS --ignore-missing`, op macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) en pak dit uit: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Laai die pakket vir jou stelsel en `SHA256SUMS` af vanaf [Releases](https://github.com/snakex21/devspace/releases), kontroleer dit (`sha256sum -c SHA256SUMS --ignore-missing`, op macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) en pak dit uit: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` en, as jou uitpakprogram die modus verloor het, `chmod +x devspace`. Op macOS is die program nie genotariseer nie; as macOS weier om dit oop te maak, voer `xattr -d com.apple.quarantine devspace` uit (net vir ’n lêer waarvan jy die som gekontroleer het).
 3. Voer `./devspace` uit. Met die eerste begin skryf dit ’n becommentariëerde `devspace.toml` na `~/.config/devspace/` op Linux (`$XDG_CONFIG_HOME/devspace` as dit gestel is) of `~/Library/Application Support/DevSpace/` op macOS, met sy toestand in `.devspace-state` langs dit, en begin die bediener en die tonnel. Vir ’n draagbare opstelling, plaas ’n `devspace.toml` langs die program: dan word daardie vouer gebruik. `--config FILE` kies ’n ander lêer.
 4. Tonnelprogramme: installeer `ngrok` of `cloudflared` (in jou `PATH`) of plaas hulle in ’n `tools`-vouer langs die program of langs `devspace.toml`; pinggy gebruik `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ Die KI open een van jou projekvouers as ’n werkruimte en gebruik dan hierdie g
 
 ## Opdaterings
 
-**Instellings → Opdaterings → Soek vir opdaterings** kyk na hierdie bewaarplek se [GitHub-vrystellings](https://github.com/snakex21/devspace-go/releases). Met "Soek wanneer DevSpace begin (hoogstens een keer per dag)" aan (die standaard) kyk dit hoogstens een keer per dag en sê net vir jou; niks word installeer sonder jou klik nie.
+**Instellings → Opdaterings → Soek vir opdaterings** kyk na hierdie bewaarplek se [GitHub-vrystellings](https://github.com/snakex21/devspace/releases). Met "Soek wanneer DevSpace begin (hoogstens een keer per dag)" aan (die standaard) kyk dit hoogstens een keer per dag en sê net vir jou; niks word installeer sonder jou klik nie.
 
 **Laai af en installeer** laai `devspace-gui.exe`, `devspace.exe` en `SHA256SUMS` af, en kontroleer albei lêers teen die somme. As ’n som nie pas nie, verander niks nie. Dan maak DevSpace toe, vervang sy lêers, bewaar die vorige as `.old` en begin weer. **Wat is nuut** wys die vrystellingnotas. **Herstel die vorige weergawe** bring die `.old`-lêers terug.
 

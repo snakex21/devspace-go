@@ -25,7 +25,7 @@ DevSpace ir neliels lokāls MCP serveris Windows videi (ar logu) un Linux un mac
 
 ## Ātrais starts
 
-1. Lejupielādējiet `devspace-gui.exe` no [Releases](https://github.com/snakex21/devspace-go/releases) un ievietojiet to atsevišķā mapē, piemēram, `C:\DevSpace`. `devspace.exe` ir tas pats serveris bez loga, konsolei.
+1. Lejupielādējiet `devspace-gui.exe` no [Releases](https://github.com/snakex21/devspace/releases) un ievietojiet to atsevišķā mapē, piemēram, `C:\DevSpace`. `devspace.exe` ir tas pats serveris bez loga, konsolei.
 2. Lai iegūtu pastāvīgu publisku adresi, bezmaksas reģistrējieties [ngrok](https://ngrok.com). Ievietojiet `ngrok.exe` mapē `tools` blakus DevSpace, vienreiz palaidiet `ngrok config add-authtoken <your token>` un nokopējiet savu bezmaksas statisko domēnu (piemēram, `name.ngrok-free.app`) no ngrok vadības paneļa.
 3. Divreiz noklikšķiniet uz `devspace-gui.exe`. Pirmajā palaišanas reizē tas blakus sev ieraksta komentētu `devspace.toml` un palaiž serveri un tuneli.
 4. Sadaļā **Iestatījumi** pievienojiet savas projektu mapes un ievietojiet ngrok domēnu, pēc tam noklikšķiniet uz **Saglabāt** un **Restartēt**.
@@ -37,7 +37,7 @@ Instalētājs un komandrindas nav vajadzīgi. Visi iestatījumi atrodas logā un
 
 Kopš 3.1 katram laidienam ir arī konsoles pakotnes: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) un `devspace-macos-x64.tar.gz` (Intel). Tas ir tas pats serveris ar tiem pašiem rīkiem un tuneļiem kā `devspace.exe`, tikai bez loga: iestatījumi atrodas `devspace.toml`. Šīs pakotnes GitHub tiek automātiski veidotas un testētas, bet īstos datoros tās vēl maz izmantotas, tāpēc lūdzu ziņojiet par problēmām.
 
-1. Lejupielādējiet savai sistēmai paredzēto pakotni un `SHA256SUMS` no [Releases](https://github.com/snakex21/devspace-go/releases), pārbaudiet to (`sha256sum -c SHA256SUMS --ignore-missing`, macOS sistēmā `shasum -a 256 -c SHA256SUMS --ignore-missing`) un izpakojiet: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Lejupielādējiet savai sistēmai paredzēto pakotni un `SHA256SUMS` no [Releases](https://github.com/snakex21/devspace/releases), pārbaudiet to (`sha256sum -c SHA256SUMS --ignore-missing`, macOS sistēmā `shasum -a 256 -c SHA256SUMS --ignore-missing`) un izpakojiet: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` un, ja izpakošanas rīks ir zaudējis failu režīmu, `chmod +x devspace`. macOS sistēmā programma nav notarizēta; ja macOS to neatver, palaidiet `xattr -d com.apple.quarantine devspace` (tikai failam, kura summu jūs pārbaudījāt).
 3. Palaidiet `./devspace`. Pirmajā palaišanas reizē tas ieraksta komentētu `devspace.toml` mapē `~/.config/devspace/` Linux sistēmā (`$XDG_CONFIG_HOME/devspace`, ja tas ir iestatīts) vai mapē `~/Library/Application Support/DevSpace/` macOS sistēmā, ar stāvokli `.devspace-state` blakus tam, un palaiž serveri un tuneli. Pārnēsājamai iestatīšanai ievietojiet `devspace.toml` blakus programmai: tad tiek izmantota šī mape. `--config FILE` izvēlas citu failu.
 4. Tuneļu programmas: instalējiet `ngrok` vai `cloudflared` (jūsu `PATH` mainīgajā) vai ievietojiet tās mapē `tools` blakus programmai vai blakus `devspace.toml`; pinggy izmanto `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI atver vienu no jūsu projektu mapēm kā darba vietu un pēc tam izmanto šos
 
 ## Atjauninājumi
 
-**Iestatījumi → Atjauninājumi → Pārbaudīt atjauninājumus** pārbauda šī repozitorija [GitHub laidienus](https://github.com/snakex21/devspace-go/releases). Ja "Pārbaudīt, startējot DevSpace (ne vairāk kā reizi dienā)" ir ieslēgts (noklusējums), pārbaude notiek ne vairāk kā vienreiz dienā, un tā tikai informē; bez jūsu klikšķa nekas netiek instalēts.
+**Iestatījumi → Atjauninājumi → Pārbaudīt atjauninājumus** pārbauda šī repozitorija [GitHub laidienus](https://github.com/snakex21/devspace/releases). Ja "Pārbaudīt, startējot DevSpace (ne vairāk kā reizi dienā)" ir ieslēgts (noklusējums), pārbaude notiek ne vairāk kā vienreiz dienā, un tā tikai informē; bez jūsu klikšķa nekas netiek instalēts.
 
 **Lejupielādēt un instalēt** lejupielādē `devspace-gui.exe`, `devspace.exe` un `SHA256SUMS` un pārbauda abus failus pēc kontrolsummām. Ja summa nesakrīt, nekas nemainās. Pretējā gadījumā DevSpace aizveras, nomaina savus failus, iepriekšējos saglabā kā `.old` un atkal startē. **Kas jauns** rāda laidiena piezīmes. **Atjaunot iepriekšējo versiju** atjauno `.old` failus.
 

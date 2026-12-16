@@ -25,7 +25,7 @@ DevSpace is a small local MCP server for Windows (with a window), and for Linux 
 
 ## Quick start
 
-1. Download `devspace-gui.exe` from [Releases](https://github.com/snakex21/devspace-go/releases) and put it in its own folder, for example `C:\DevSpace`. `devspace.exe` is the same server without a window, for a console.
+1. Download `devspace-gui.exe` from [Releases](https://github.com/snakex21/devspace/releases) and put it in its own folder, for example `C:\DevSpace`. `devspace.exe` is the same server without a window, for a console.
 2. For a stable public address, get a free [ngrok](https://ngrok.com) account. Put `ngrok.exe` in a `tools` folder next to DevSpace, run `ngrok config add-authtoken <your token>` once, and copy your free static domain (for example `name.ngrok-free.app`) from the ngrok dashboard.
 3. Double-click `devspace-gui.exe`. On the first start it writes a commented `devspace.toml` next to itself and starts the server and the tunnel.
 4. In **Settings**, add your project folders and paste the ngrok domain, then click **Save** and **Restart**.
@@ -37,7 +37,7 @@ No installer and no command line are needed. All settings are in the window and 
 
 Since 3.1 every release also has console packages: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) and `devspace-macos-x64.tar.gz` (Intel). It is the same server with the same tools and tunnels as `devspace.exe`, without a window: the settings are in `devspace.toml`. These packages are built and tested automatically on GitHub, but have had little use on real machines yet, so please report problems.
 
-1. Download the package for your system and `SHA256SUMS` from [Releases](https://github.com/snakex21/devspace-go/releases), check it (`sha256sum -c SHA256SUMS --ignore-missing`, on macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) and unpack it: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Download the package for your system and `SHA256SUMS` from [Releases](https://github.com/snakex21/devspace/releases), check it (`sha256sum -c SHA256SUMS --ignore-missing`, on macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) and unpack it: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` and, if your unpacking tool lost the mode, `chmod +x devspace`. On macOS the program is not notarized; if macOS refuses to open it, run `xattr -d com.apple.quarantine devspace` (only for a file whose sum you checked).
 3. Run `./devspace`. On the first start it writes a commented `devspace.toml` to `~/.config/devspace/` on Linux (`$XDG_CONFIG_HOME/devspace` if set) or `~/Library/Application Support/DevSpace/` on macOS, with its state in `.devspace-state` next to it, and starts the server and the tunnel. For a portable setup, put a `devspace.toml` next to the program: then that folder is used. `--config FILE` picks another file.
 4. Tunnel programs: install `ngrok` or `cloudflared` (in your `PATH`) or put them in a `tools` folder next to the program or next to `devspace.toml`; pinggy uses `ssh` (OpenSSH).
@@ -144,7 +144,7 @@ The AI opens one of your project folders as a workspace and then uses these tool
 
 ## Updates
 
-**Settings → Updates → Check for updates** looks at this repository's [GitHub releases](https://github.com/snakex21/devspace-go/releases). With "Check when DevSpace starts (at most once a day)" on (the default), it looks at most once a day and only tells you; nothing is installed without your click.
+**Settings → Updates → Check for updates** looks at this repository's [GitHub releases](https://github.com/snakex21/devspace/releases). With "Check when DevSpace starts (at most once a day)" on (the default), it looks at most once a day and only tells you; nothing is installed without your click.
 
 **Download and install** downloads `devspace-gui.exe`, `devspace.exe` and `SHA256SUMS`, and checks both files against the sums. If a sum does not match, nothing changes. Then DevSpace closes, replaces its files, keeps the previous ones as `.old` and starts again. **What's new** shows the release notes. **Restore the previous version** brings the `.old` files back.
 

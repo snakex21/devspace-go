@@ -25,7 +25,7 @@ I-DevSpace iyisevha encane yasendaweni ye-MCP ye-Windows (enewindi), nowe-Linux 
 
 ## Ukuqala ngokushesha
 
-1. Landa i-`devspace-gui.exe` kusuka ku-[Releases](https://github.com/snakex21/devspace-go/releases) uyibeke efolda yayo siqu, isibonelo `C:\DevSpace`. I-`devspace.exe` iyisevha efanayo ngaphandle kwewindi, yekhonsoli.
+1. Landa i-`devspace-gui.exe` kusuka ku-[Releases](https://github.com/snakex21/devspace/releases) uyibeke efolda yayo siqu, isibonelo `C:\DevSpace`. I-`devspace.exe` iyisevha efanayo ngaphandle kwewindi, yekhonsoli.
 2. Ukuze uthole ikheli lomphakathi elizinzile, thola i-akhawunti yasimahla ye-[ngrok](https://ngrok.com). Beka i-`ngrok.exe` kwifolda ye-`tools` eduze ne-DevSpace, uqalise i-`ngrok config add-authtoken <your token>` kanye, bese ukopisha isizinda sakho sasimahla esimile (isibonelo `name.ngrok-free.app`) kudeshibhodi ye-ngrok.
 3. Chofoza kabili i-`devspace-gui.exe`. Ekuqaleni, ibhala i-`devspace.toml` enezimvo eduze kwayo bese iqalisa isevha nomhubhe.
 4. Ku-**Izilungiselelo**, engeza amafolda amaphrojekthi akho bese unamathisela isizinda se-ngrok, bese uchofoza **Gcina** no-**Qala kabusha**.
@@ -37,7 +37,7 @@ Akudingeki isifakeli noma umugqa womyalo. Zonke izilungiselelo zisewindini nasku
 
 Kusukela ku-3.1 yonke inguqulo inamaphakheji ekhonsoli: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) kanye `devspace-macos-x64.tar.gz` (Intel). Iyisevha efanayo enamathuluzi nemihubhe efanayo ne-`devspace.exe`, ngaphandle kwewindi: izilungiselelo zisku-`devspace.toml`. Lawa maphakheji akhiwa futhi ahlolwa ngokuzenzekelayo ku-GitHub, kodwa asasetshenziswa kancane emishinini yangempela, ngakho sicela ubike izinkinga.
 
-1. Landa iphakheji yesistimu yakho ne-`SHA256SUMS` kusuka ku-[Releases](https://github.com/snakex21/devspace-go/releases), uyihlole (`sha256sum -c SHA256SUMS --ignore-missing`, ku-macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) bese uyikhipha: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Landa iphakheji yesistimu yakho ne-`SHA256SUMS` kusuka ku-[Releases](https://github.com/snakex21/devspace/releases), uyihlole (`sha256sum -c SHA256SUMS --ignore-missing`, ku-macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) bese uyikhipha: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` futhi, uma isisetshenziswa sakho sokukhipha silahlekelwe yimodi, `chmod +x devspace`. Ku-macOS uhlelo alugunyaziwe (notarized); uma i-macOS inqaba ukulivula, sebenzisa `xattr -d com.apple.quarantine devspace` (kuphela kwifayela ohlole isamba salo).
 3. Qalisa `./devspace`. Ekuqaleni ibhala i-`devspace.toml` enezimvo ku-`~/.config/devspace/` ku-Linux (noma `$XDG_CONFIG_HOME/devspace` uma kusethiwe) noma ku-`~/Library/Application Support/DevSpace/` ku-macOS, isimo sayo sisefolda ye-`.devspace-state` eseduze, bese iqalisa isevha nomhubhe. Ukuze usethe okungathuthwa, beka i-`devspace.toml` eduze nohlelo: lowo folda uyosetshenziswa. I-`--config FILE` ikhetha enye ifayela.
 4. Izinhlelo zomhubhe: faka i-`ngrok` noma i-`cloudflared` (kwi-`PATH` yakho) noma uzibeke efolda ye-`tools` eduze nohlelo noma eduze ne-`devspace.toml`; i-pinggy isebenzisa i-`ssh` (OpenSSH).
@@ -146,7 +146,7 @@ I-AI ivula enye yamafolda amaphrojekthi akho njengendawo yokusebenzela bese iseb
 
 ## Izibuyekezo
 
-I-**Izilungiselelo → Izibuyekezo → Hlola izibuyekezo** ibheka [izinguqulo ze-GitHub](https://github.com/snakex21/devspace-go/releases) zalolu hlelo lwe-repository. Ngo-"Hlola lapho i-DevSpace iqala (okungenani kanye ngosuku)" evuliwe (okuzenzekelayo), ibheka okuncane kakhulu kanye ngosuku futhi itshela kuphela; akukho okufakwayo ngaphandle kokuchofoza kwakho.
+I-**Izilungiselelo → Izibuyekezo → Hlola izibuyekezo** ibheka [izinguqulo ze-GitHub](https://github.com/snakex21/devspace/releases) zalolu hlelo lwe-repository. Ngo-"Hlola lapho i-DevSpace iqala (okungenani kanye ngosuku)" evuliwe (okuzenzekelayo), ibheka okuncane kakhulu kanye ngosuku futhi itshela kuphela; akukho okufakwayo ngaphandle kokuchofoza kwakho.
 
 I-**Landa bese ufaka** ilanda i-`devspace-gui.exe`, i-`devspace.exe` kanye ne-`SHA256SUMS` bese ihlola womabili amafayela ngamasumu okuhlola. Uma isamba singahambisani, akukho okushintshayo. Bese i-DevSpace iyavala, ishintshe amafayela ayo, igcine ayangaphambilini njenge-`.old` bese iqalisa kabusha. I-**Yini entsha** ibonisa amanothi okukhishwa. I-**Buyisela inguqulo yangaphambilini** ibuyisela amafayela e-`.old`.
 

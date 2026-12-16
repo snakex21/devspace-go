@@ -25,7 +25,7 @@ DevSpace is een kleine lokale MCP-server voor Windows (met een venster) en voor 
 
 ## Snelstart
 
-1. Download `devspace-gui.exe` via [Releases](https://github.com/snakex21/devspace-go/releases) en zet het in een eigen map, bijvoorbeeld `C:\DevSpace`. `devspace.exe` is dezelfde server zonder venster, voor een console.
+1. Download `devspace-gui.exe` via [Releases](https://github.com/snakex21/devspace/releases) en zet het in een eigen map, bijvoorbeeld `C:\DevSpace`. `devspace.exe` is dezelfde server zonder venster, voor een console.
 2. Voor een vast publiek adres maak je een gratis account aan bij [ngrok](https://ngrok.com). Zet `ngrok.exe` in een map `tools` naast DevSpace, voer eenmalig `ngrok config add-authtoken <your token>` uit en kopieer je gratis statische domein (bijvoorbeeld `name.ngrok-free.app`) uit het ngrok-dashboard.
 3. Dubbelklik op `devspace-gui.exe`. Bij de eerste start schrijft het naast zichzelf een becommentarieerd `devspace.toml` en start het de server en de tunnel.
 4. Voeg in **Instellingen** je projectmappen toe en plak het ngrok-domein, klik daarna op **Opslaan** en **Opnieuw starten**.
@@ -37,7 +37,7 @@ Er is geen installatieprogramma of opdrachtregel nodig. Alle instellingen staan 
 
 Sinds 3.1 hebben alle releases ook consolepakketten: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) en `devspace-macos-x64.tar.gz` (Intel). Het is dezelfde server met dezelfde tools en tunnels als `devspace.exe`, zonder venster: de instellingen staan in `devspace.toml`. Deze pakketten worden automatisch gebouwd en getest op GitHub, maar zijn op echte computers nog weinig gebruikt, dus meld problemen alsjeblieft.
 
-1. Download het pakket voor je systeem en `SHA256SUMS` van [Releases](https://github.com/snakex21/devspace-go/releases), controleer het (`sha256sum -c SHA256SUMS --ignore-missing`, op macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) en pak het uit: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Download het pakket voor je systeem en `SHA256SUMS` van [Releases](https://github.com/snakex21/devspace/releases), controleer het (`sha256sum -c SHA256SUMS --ignore-missing`, op macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) en pak het uit: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` en, als je uitpakprogramma de rechten is kwijtgeraakt, `chmod +x devspace`. Op macOS is het programma niet genotariseerd; als macOS weigert het te openen, voer dan `xattr -d com.apple.quarantine devspace` uit (alleen voor een bestand waarvan je de checksum hebt gecontroleerd).
 3. Voer `./devspace` uit. Bij de eerste start schrijft het een becommentarieerd `devspace.toml` naar `~/.config/devspace/` op Linux (`$XDG_CONFIG_HOME/devspace` als dat is ingesteld) of naar `~/Library/Application Support/DevSpace/` op macOS, met de status in `.devspace-state` ernaast, en start het de server en de tunnel. Voor een draagbare opzet zet je een `devspace.toml` naast het programma: dan wordt die map gebruikt. `--config FILE` kiest een ander bestand.
 4. Tunnelprogramma's: installeer `ngrok` of `cloudflared` (in je `PATH`) of zet ze in een map `tools` naast het programma of naast `devspace.toml`; pinggy gebruikt `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ De AI opent een van je projectmappen als werkruimte en gebruikt daarna deze tool
 
 ## Updates
 
-**Instellingen → Updates → Controleren op updates** kijkt naar de [GitHub-releases](https://github.com/snakex21/devspace-go/releases) van deze repository. Met "Controleren bij het starten van DevSpace (maximaal één keer per dag)" aan (standaard) kijkt het hooguit één keer per dag en meldt alleen; niets wordt geïnstalleerd zonder jouw klik.
+**Instellingen → Updates → Controleren op updates** kijkt naar de [GitHub-releases](https://github.com/snakex21/devspace/releases) van deze repository. Met "Controleren bij het starten van DevSpace (maximaal één keer per dag)" aan (standaard) kijkt het hooguit één keer per dag en meldt alleen; niets wordt geïnstalleerd zonder jouw klik.
 
 **Downloaden en installeren** downloadt `devspace-gui.exe`, `devspace.exe` en `SHA256SUMS` en controleert beide bestanden aan de hand van de checksums. Als een checksum niet klopt, verandert er niets. Anders sluit DevSpace zichzelf af, vervangt zijn bestanden, bewaart de vorige als `.old` en start opnieuw. **Wat is er nieuw** toont de releasenotities. **De vorige versie herstellen** zet de `.old`-bestanden terug.
 

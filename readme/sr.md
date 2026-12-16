@@ -25,7 +25,7 @@ DevSpace је мали локални MCP сервер за Windows (са про
 
 ## Брзи почетак
 
-1. Преузмите `devspace-gui.exe` са странице [Releases](https://github.com/snakex21/devspace-go/releases) и ставите га у сопствену фасциклу, на пример `C:\DevSpace`. `devspace.exe` је исти сервер без прозора, за конзолу.
+1. Преузмите `devspace-gui.exe` са странице [Releases](https://github.com/snakex21/devspace/releases) и ставите га у сопствену фасциклу, на пример `C:\DevSpace`. `devspace.exe` је исти сервер без прозора, за конзолу.
 2. За стабилну јавну адресу направите бесплатан налог на [ngrok](https://ngrok.com). Ставите `ngrok.exe` у фасциклу `tools` поред DevSpace-а, једном покрените `ngrok config add-authtoken <your token>` и копирајте свој бесплатни статички домен (на пример `name.ngrok-free.app`) са ngrok табле.
 3. Двапут кликните на `devspace-gui.exe`. При првом покретању поред себе ће записати коментарисани фајл `devspace.toml` и покренути сервер и тунел.
 4. У **Подешавања** додајте фасцикле својих пројеката и залепите ngrok домен, па кликните **Сачувај** и **Поново покрени**.
@@ -37,7 +37,7 @@ DevSpace је мали локални MCP сервер за Windows (са про
 
 Од верзије 3.1 свако издање има и конзолне пакете: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) и `devspace-macos-x64.tar.gz` (Intel). То је исти сервер са истим алатима и тунелима као `devspace.exe`, само без прозора: подешавања су у `devspace.toml`. Ови пакети се аутоматски граде и тестирају на GitHub-у, али су на правим рачунарима до сада мало коришћени, па молимо да пријавите проблеме.
 
-1. Преузмите пакет за свој систем и `SHA256SUMS` са странице [Releases](https://github.com/snakex21/devspace-go/releases), проверите их (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS-у `shasum -a 256 -c SHA256SUMS --ignore-missing`) и распакујте: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Преузмите пакет за свој систем и `SHA256SUMS` са странице [Releases](https://github.com/snakex21/devspace/releases), проверите их (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS-у `shasum -a 256 -c SHA256SUMS --ignore-missing`) и распакујте: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` и, ако алат за распакивање изгуби права, `chmod +x devspace`. На macOS-у програм није нотариозован; ако macOS одбије да га отвори, покрените `xattr -d com.apple.quarantine devspace` (само за фајл чију суму сте проверили).
 3. Покрените `./devspace`. При првом покретању записаће коментарисани `devspace.toml` у `~/.config/devspace/` на Linux-у (или `$XDG_CONFIG_HOME/devspace`, ако је постављено), односно у `~/Library/Application Support/DevSpace/` на macOS-у, са стањем у `.devspace-state` поред њега, и покренути сервер и тунел. За преносиву поставку ставите `devspace.toml` поред програма: тада се користи та фасцикла. `--config ФАЈЛ` бира други фајл.
 4. Програми за тунел: инсталирајте `ngrok` или `cloudflared` (у `PATH`) или их ставите у фасциклу `tools` поред програма или поред `devspace.toml`; pinggy користи `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI отвара једну од ваших фасцикли пројеката �
 
 ## Ажурирања
 
-**Подешавања → Ажурирања → Провери ажурирања** проверава [GitHub издања](https://github.com/snakex21/devspace-go/releases) овог репозиторијума. Уз укључено „Провери при покретању апликације DevSpace (највише једном дневно)“ (подразумевано), проверава највише једном дневно и само вас обавештава; ништа се не инсталира без вашег клика.
+**Подешавања → Ажурирања → Провери ажурирања** проверава [GitHub издања](https://github.com/snakex21/devspace/releases) овог репозиторијума. Уз укључено „Провери при покретању апликације DevSpace (највише једном дневно)“ (подразумевано), проверава највише једном дневно и само вас обавештава; ништа се не инсталира без вашег клика.
 
 **Преузми и инсталирај** преузима `devspace-gui.exe`, `devspace.exe` и `SHA256SUMS` и проверава оба фајла у односу на контролне збирове. Ако збир не одговара, ништа се не мења. Затим се DevSpace затвара, замењује своје фајлове, претходне чува као `.old` и поново се покреће. **Шта је ново** приказује белешке о издању. **Врати претходну верзију** враћа `.old` фајлове.
 

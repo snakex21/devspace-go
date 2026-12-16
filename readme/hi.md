@@ -25,7 +25,7 @@ DevSpace Windows के लिए (विंडो के साथ) और Linu
 
 ## त्वरित आरंभ
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases) से `devspace-gui.exe` डाउनलोड करें और उसे अपने फ़ोल्डर में रखें, जैसे `C:\DevSpace`। `devspace.exe` वही सर्वर है, बिना विंडो के, कंसोल के लिए।
+1. [Releases](https://github.com/snakex21/devspace/releases) से `devspace-gui.exe` डाउनलोड करें और उसे अपने फ़ोल्डर में रखें, जैसे `C:\DevSpace`। `devspace.exe` वही सर्वर है, बिना विंडो के, कंसोल के लिए।
 2. स्थायी सार्वजनिक पता पाने के लिए [ngrok](https://ngrok.com) पर एक मुफ़्त खाता बनाएँ। `ngrok.exe` को DevSpace के पास वाले `tools` फ़ोल्डर में रखें, एक बार `ngrok config add-authtoken <your token>` चलाएँ, और ngrok डैशबोर्ड से अपना मुफ़्त स्थायी डोमेन (जैसे `name.ngrok-free.app`) कॉपी करें।
 3. `devspace-gui.exe` पर डबल-क्लिक करें। पहली बार शुरू करने पर यह अपने बगल में टिप्पणियों वाली `devspace.toml` फ़ाइल लिखता है और सर्वर तथा टनल शुरू करता है।
 4. **सेटिंग्स** में अपने प्रोजेक्ट फ़ोल्डर जोड़ें और ngrok डोमेन चिपकाएँ, फिर **सहेजें** और **फिर से शुरू करें** पर क्लिक करें।
@@ -37,7 +37,7 @@ DevSpace Windows के लिए (विंडो के साथ) और Linu
 
 संस्करण 3.1 से हर रिलीज़ में कंसोल पैकेज भी होते हैं: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) और `devspace-macos-x64.tar.gz` (Intel)। यह वही सर्वर है, वही टूल्स और टनल, जो `devspace.exe` में हैं, बस बिना विंडो के: सेटिंग्स `devspace.toml` में हैं। ये पैकेज GitHub पर अपने-आप बनते और परखे जाते हैं, पर असली कंप्यूटरों पर इनका उपयोग अभी कम हुआ है, इसलिए समस्याएँ ज़रूर बताएँ।
 
-1. अपने सिस्टम का पैकेज और `SHA256SUMS` [Releases](https://github.com/snakex21/devspace-go/releases) से डाउनलोड करें, उन्हें जाँचें (`sha256sum -c SHA256SUMS --ignore-missing`, macOS पर `shasum -a 256 -c SHA256SUMS --ignore-missing`) और खोलें: `tar -xzf devspace-linux-x64.tar.gz`।
+1. अपने सिस्टम का पैकेज और `SHA256SUMS` [Releases](https://github.com/snakex21/devspace/releases) से डाउनलोड करें, उन्हें जाँचें (`sha256sum -c SHA256SUMS --ignore-missing`, macOS पर `shasum -a 256 -c SHA256SUMS --ignore-missing`) और खोलें: `tar -xzf devspace-linux-x64.tar.gz`।
 2. `cd devspace-linux-x64` और यदि अनज़िप टूल ने अनुमति खो दी हो, तो `chmod +x devspace`। macOS पर प्रोग्राम notarized नहीं है; यदि macOS उसे खोलने से मना करे, तो `xattr -d com.apple.quarantine devspace` चलाएँ (केवल उस फ़ाइल के लिए जिसका sum आपने जाँचा हो)।
 3. `./devspace` चलाएँ। पहली बार शुरू होने पर यह Linux पर `~/.config/devspace/` (या सेट होने पर `$XDG_CONFIG_HOME/devspace`) में, या macOS पर `~/Library/Application Support/DevSpace/` में टिप्पणियों वाली `devspace.toml` लिखता है, उसकी स्थिति उसके बगल वाले `.devspace-state` में रहती है, और सर्वर तथा टनल शुरू करता है। पोर्टेबल सेटअप के लिए प्रोग्राम के बगल में `devspace.toml` रखें: तब वही फ़ोल्डर उपयोग होता है। `--config FILE` दूसरी फ़ाइल चुनता है।
 4. टनल प्रोग्राम: `ngrok` या `cloudflared` इंस्टॉल करें (अपने `PATH` में) या उन्हें प्रोग्राम या `devspace.toml` के बगल वाले `tools` फ़ोल्डर में रखें; pinggy `ssh` (OpenSSH) उपयोग करता है।
@@ -146,7 +146,7 @@ AI आपके प्रोजेक्ट फ़ोल्डरों मे�
 
 ## अपडेट
 
-**सेटिंग्स → अपडेट → अपडेट जाँचें** इस रिपॉज़िटरी के [GitHub releases](https://github.com/snakex21/devspace-go/releases) देखता है। "DevSpace शुरू होने पर जाँचें (दिन में अधिकतम एक बार)" चालू होने पर (डिफ़ॉल्ट), यह दिन में अधिकतम एक बार देखता है और केवल बताता है; आपके क्लिक के बिना कुछ इंस्टॉल नहीं होता।
+**सेटिंग्स → अपडेट → अपडेट जाँचें** इस रिपॉज़िटरी के [GitHub releases](https://github.com/snakex21/devspace/releases) देखता है। "DevSpace शुरू होने पर जाँचें (दिन में अधिकतम एक बार)" चालू होने पर (डिफ़ॉल्ट), यह दिन में अधिकतम एक बार देखता है और केवल बताता है; आपके क्लिक के बिना कुछ इंस्टॉल नहीं होता।
 
 **डाउनलोड और इंस्टॉल करें** `devspace-gui.exe`, `devspace.exe` और `SHA256SUMS` डाउनलोड करता है, और दोनों फ़ाइलों को उनकी sums से मिलाता है। यदि sum मेल नहीं खाता, तो कुछ नहीं बदलता। फिर DevSpace बंद होता है, अपनी फ़ाइलें बदलता है, पुरानी फ़ाइलें `.old` के रूप में रखता है और फिर शुरू होता है। **नया क्या है** रिलीज़ नोट्स दिखाता है। **पिछला संस्करण पुनर्स्थापित करें** `.old` फ़ाइलें वापस लाता है।
 

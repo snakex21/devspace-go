@@ -25,7 +25,7 @@ DevSpace là một máy chủ MCP cục bộ nhỏ dành cho Windows (có cửa 
 
 ## Bắt đầu nhanh
 
-1. Tải `devspace-gui.exe` từ [Releases](https://github.com/snakex21/devspace-go/releases) và đặt vào thư mục riêng, ví dụ `C:\DevSpace`. `devspace.exe` là cùng một máy chủ nhưng không có cửa sổ, dành cho bảng điều khiển (console).
+1. Tải `devspace-gui.exe` từ [Releases](https://github.com/snakex21/devspace/releases) và đặt vào thư mục riêng, ví dụ `C:\DevSpace`. `devspace.exe` là cùng một máy chủ nhưng không có cửa sổ, dành cho bảng điều khiển (console).
 2. Để có địa chỉ công khai ổn định, hãy tạo tài khoản [ngrok](https://ngrok.com) miễn phí. Đặt `ngrok.exe` vào thư mục `tools` cạnh DevSpace, chạy `ngrok config add-authtoken <your token>` một lần, rồi sao chép tên miền tĩnh miễn phí của bạn (ví dụ `name.ngrok-free.app`) từ bảng điều khiển ngrok.
 3. Nhấp đúp `devspace-gui.exe`. Lần khởi động đầu tiên, nó sẽ ghi một tệp `devspace.toml` có chú thích bên cạnh chính nó, rồi khởi động máy chủ và đường hầm.
 4. Trong **Cài đặt**, thêm các thư mục dự án của bạn và dán tên miền ngrok, sau đó nhấp **Lưu** và **Khởi động lại**.
@@ -37,7 +37,7 @@ Không cần trình cài đặt hay dòng lệnh. Mọi cài đặt đều nằm
 
 Từ 3.1, mỗi bản phát hành cũng có các gói bảng điều khiển: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) và `devspace-macos-x64.tar.gz` (Intel). Đây là cùng một máy chủ, với cùng công cụ và đường hầm như `devspace.exe`, nhưng không có cửa sổ: cài đặt nằm trong `devspace.toml`. Các gói này được tự động xây dựng và thử nghiệm trên GitHub, nhưng chưa được dùng nhiều trên máy thật, vì vậy hãy báo cáo sự cố.
 
-1. Tải gói cho hệ thống của bạn và `SHA256SUMS` từ [Releases](https://github.com/snakex21/devspace-go/releases), kiểm tra (`sha256sum -c SHA256SUMS --ignore-missing`, trên macOS là `shasum -a 256 -c SHA256SUMS --ignore-missing`) rồi giải nén: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Tải gói cho hệ thống của bạn và `SHA256SUMS` từ [Releases](https://github.com/snakex21/devspace/releases), kiểm tra (`sha256sum -c SHA256SUMS --ignore-missing`, trên macOS là `shasum -a 256 -c SHA256SUMS --ignore-missing`) rồi giải nén: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` và, nếu công cụ giải nén làm mất quyền thực thi, `chmod +x devspace`. Trên macOS, chương trình chưa được notarize; nếu macOS từ chối mở, chạy `xattr -d com.apple.quarantine devspace` (chỉ với tệp bạn đã kiểm tra tổng kiểm).
 3. Chạy `./devspace`. Lần khởi động đầu tiên, nó ghi một `devspace.toml` có chú thích vào `~/.config/devspace/` trên Linux (hoặc `$XDG_CONFIG_HOME/devspace` nếu có đặt) hoặc `~/Library/Application Support/DevSpace/` trên macOS, với trạng thái lưu trong `.devspace-state` bên cạnh, rồi khởi động máy chủ và đường hầm. Để dùng dạng portable, đặt một `devspace.toml` cạnh chương trình: khi đó thư mục đó sẽ được dùng. `--config FILE` chọn tệp khác.
 4. Chương trình đường hầm: cài `ngrok` hoặc `cloudflared` (trong `PATH` của bạn) hoặc đặt chúng vào thư mục `tools` cạnh chương trình hoặc cạnh `devspace.toml`; pinggy dùng `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI mở một trong các thư mục dự án của bạn làm không gian làm v
 
 ## Cập nhật
 
-**Cài đặt → Cập nhật → Kiểm tra cập nhật** kiểm tra [các bản phát hành trên GitHub](https://github.com/snakex21/devspace-go/releases) của kho này. Khi "Kiểm tra khi DevSpace khởi động (tối đa một lần mỗi ngày)" được bật (mặc định), nó kiểm tra tối đa mỗi ngày một lần và chỉ thông báo; không có gì được cài đặt nếu bạn không nhấp.
+**Cài đặt → Cập nhật → Kiểm tra cập nhật** kiểm tra [các bản phát hành trên GitHub](https://github.com/snakex21/devspace/releases) của kho này. Khi "Kiểm tra khi DevSpace khởi động (tối đa một lần mỗi ngày)" được bật (mặc định), nó kiểm tra tối đa mỗi ngày một lần và chỉ thông báo; không có gì được cài đặt nếu bạn không nhấp.
 
 **Tải xuống và cài đặt** tải `devspace-gui.exe`, `devspace.exe` và `SHA256SUMS`, rồi kiểm tra cả hai tệp theo tổng kiểm (checksum). Nếu tổng không khớp, không có gì thay đổi. Sau đó DevSpace đóng lại, thay thế các tệp của nó, giữ các tệp cũ dưới dạng `.old` và khởi động lại. **Có gì mới** hiển thị ghi chú phát hành. **Khôi phục phiên bản trước** khôi phục các tệp `.old`.
 

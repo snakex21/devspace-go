@@ -25,7 +25,7 @@ DevSpace huwa server MCP lokali żgħir għal Windows (b'finestra), u għal Linu
 
 ## Bidu rapidu
 
-1. Niżżel `devspace-gui.exe` minn [Releases](https://github.com/snakex21/devspace-go/releases) u poġġih f'folder tiegħu, pereżempju `C:\DevSpace`. `devspace.exe` huwa l-istess server mingħajr finestra, għal console.
+1. Niżżel `devspace-gui.exe` minn [Releases](https://github.com/snakex21/devspace/releases) u poġġih f'folder tiegħu, pereżempju `C:\DevSpace`. `devspace.exe` huwa l-istess server mingħajr finestra, għal console.
 2. Għal indirizz pubbliku stabbli, irreġistra kont ngrok bla ħlas fuq [ngrok](https://ngrok.com). Poġġi `ngrok.exe` f'folder `tools` ħdejn DevSpace, mexxi `ngrok config add-authtoken <your token>` darba, u ikkopja d-dominju statiku bla ħlas tiegħek (pereżempju `name.ngrok-free.app`) mid-dashboard ta' ngrok.
 3. Ikklikkja darbtejn fuq `devspace-gui.exe`. Fl-ewwel tnedija, jikteb `devspace.toml` bil-kummenti ħdejh u jibda s-server u t-tunnel.
 4. Fil-**Impostazzjonijiet**, żid il-folders tal-proġetti tiegħek u waħħal id-dominju ta' ngrok, imbagħad ikklikkja **Salva** u **Erġa' ibda**.
@@ -37,7 +37,7 @@ Ma hemm bżonn ta' installatur u lanqas ta' linja tal-kmand. Is-settings kollha 
 
 Mill-verżjoni 3.1 kull rilaxx għandu wkoll pakketti għal console: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) u `devspace-macos-x64.tar.gz` (Intel). Huwa l-istess server bl-istess għodod u tuneli bħal `devspace.exe`, mingħajr finestra: is-settings jinsabu f'`devspace.toml`. Dawn il-pakketti jinbnew u jiġu ttestjati awtomatikament fuq GitHub, imma għadhom ftit użati fuq kompjuters veri, għalhekk irrapporta l-problemi.
 
-1. Niżżel il-pakkett għas-sistema tiegħek u `SHA256SUMS` minn [Releases](https://github.com/snakex21/devspace-go/releases), iċċekkjah (`sha256sum -c SHA256SUMS --ignore-missing`, fuq macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) u estrah: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Niżżel il-pakkett għas-sistema tiegħek u `SHA256SUMS` minn [Releases](https://github.com/snakex21/devspace/releases), iċċekkjah (`sha256sum -c SHA256SUMS --ignore-missing`, fuq macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) u estrah: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` u, jekk l-għodda tal-estrazzjoni tilfet il-modalità, `chmod +x devspace`. Fuq macOS il-programm mhuwiex notarizzat; jekk macOS jirrifjuta li jiftaħha, mexxi `xattr -d com.apple.quarantine devspace` (biss għal fajl li s-somma tiegħu ċċekkjajt).
 3. Mexxi `./devspace`. Fl-ewwel tnedija jikteb `devspace.toml` bil-kummenti fil-folder `~/.config/devspace/` fuq Linux (`$XDG_CONFIG_HOME/devspace` jekk hu settjat) jew f'`~/Library/Application Support/DevSpace/` fuq macOS, bl-istat tiegħu f'`.devspace-state` ħdejh, u jibda s-server u t-tunnel. Għal setup portabbli, poġġi `devspace.toml` ħdejn il-programm: mbagħad jintuża dak il-folder. `--config FILE` jagħżel fajl ieħor.
 4. Programmi tat-tunnel: installa `ngrok` jew `cloudflared` (fil-`PATH` tiegħek) jew poġġihom f'folder `tools` ħdejn il-programm jew ħdejn `devspace.toml`; pinggy juża `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ L-AI tiftaħ wieħed mill-folders tal-proġetti tiegħek bħala spazju tax-xogħ
 
 ## Aġġornamenti
 
-**Impostazzjonijiet → Aġġornamenti → Iċċekkja għal aġġornamenti** jiċċekkja l-[releases ta' GitHub](https://github.com/snakex21/devspace-go/releases) ta' dan ir-repożitorju. Bil-"Iċċekkja meta jibda DevSpace (l-aktar darba kuljum)" mixgħul (default), jiċċekkja mill-inqas darba kuljum u jgħid biss; ebda ħaġa ma titħaddem mingħajr il-klikk tiegħek.
+**Impostazzjonijiet → Aġġornamenti → Iċċekkja għal aġġornamenti** jiċċekkja l-[releases ta' GitHub](https://github.com/snakex21/devspace/releases) ta' dan ir-repożitorju. Bil-"Iċċekkja meta jibda DevSpace (l-aktar darba kuljum)" mixgħul (default), jiċċekkja mill-inqas darba kuljum u jgħid biss; ebda ħaġa ma titħaddem mingħajr il-klikk tiegħek.
 
 **Niżżel u installa** jniżżel `devspace-gui.exe`, `devspace.exe` u `SHA256SUMS`, u jivverifikaż-żewġ fajls kontra s-somom tagħhom. Jekk xi suma ma taqbilx, ebda ħaġa ma tinbidel. Inkella, DevSpace jagħlaq ruħu, jissostitwixxi l-fajls tiegħu, iżomm dawk preċedenti bħala `.old` u jerġa' jibda. **X'inhu ġdid** juri n-noti tar-rilaxx. **Erġa' lura għall-verżjoni preċedenti** iġib lura l-fajls `.old`.
 

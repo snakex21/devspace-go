@@ -25,7 +25,7 @@ DevSpace یک سرور MCP محلی و کوچک برای ویندوز (با پن
 
 ## شروع سریع
 
-1. فایل `devspace-gui.exe` را از [Releases](https://github.com/snakex21/devspace-go/releases) دانلود کنید و آن را در پوشهٔ مخصوص به خودش قرار دهید، برای مثال `C:\DevSpace`. فایل `devspace.exe` همان سرور بدون پنجره است، برای کنسول.
+1. فایل `devspace-gui.exe` را از [Releases](https://github.com/snakex21/devspace/releases) دانلود کنید و آن را در پوشهٔ مخصوص به خودش قرار دهید، برای مثال `C:\DevSpace`. فایل `devspace.exe` همان سرور بدون پنجره است، برای کنسول.
 2. برای داشتن یک نشانی عمومی پایدار، یک حساب رایگان در [ngrok](https://ngrok.com) بسازید. فایل `ngrok.exe` را در پوشه‌ای به نام `tools` کنار DevSpace قرار دهید، یک بار دستور `ngrok config add-authtoken <your token>` را اجرا کنید و دامنهٔ ایستای رایگان خود (برای مثال `name.ngrok-free.app`) را از داشبورد ngrok کپی کنید.
 3. روی `devspace-gui.exe` دوبار کلیک کنید. در اولین اجرا، کنار خودش یک فایل `devspace.toml` با توضیحات می‌نویسد و سرور و تونل را راه‌اندازی می‌کند.
 4. در **تنظیمات**، پوشه‌های پروژه‌های خود را اضافه کنید و دامنهٔ ngrok را قرار دهید، سپس روی **ذخیره** و **راه‌اندازی مجدد** کلیک کنید.
@@ -37,7 +37,7 @@ DevSpace یک سرور MCP محلی و کوچک برای ویندوز (با پن
 
 از نسخهٔ 3.1 به بعد، هر انتشار بسته‌های کنسولی هم دارد: `devspace-linux-x64.tar.gz`، `devspace-linux-arm64.tar.gz`، `devspace-macos-arm64.tar.gz` (Apple silicon) و `devspace-macos-x64.tar.gz` (Intel). این همان سرور است با همان ابزارها و تونل‌های `devspace.exe`، فقط بدون پنجره: تنظیمات در `devspace.toml` قرار دارند. این بسته‌ها به‌طور خودکار در GitHub ساخته و آزمایش می‌شوند، اما هنوز روی رایانه‌های واقعی کم استفاده شده‌اند، پس لطفاً مشکلات را گزارش کنید.
 
-1. بسته‌ی سیستم خود و `SHA256SUMS` را از [Releases](https://github.com/snakex21/devspace-go/releases) دانلود کنید، آن‌ها را بررسی کنید (`sha256sum -c SHA256SUMS --ignore-missing`، در macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) و بسته را باز کنید: `tar -xzf devspace-linux-x64.tar.gz`.
+1. بسته‌ی سیستم خود و `SHA256SUMS` را از [Releases](https://github.com/snakex21/devspace/releases) دانلود کنید، آن‌ها را بررسی کنید (`sha256sum -c SHA256SUMS --ignore-missing`، در macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) و بسته را باز کنید: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` و، اگر ابزار بازکردن فایل مجوز اجرا را از دست داده، `chmod +x devspace`. در macOS برنامه notarize نشده است؛ اگر macOS از باز کردن آن خودداری کرد، دستور `xattr -d com.apple.quarantine devspace` را اجرا کنید (فقط برای فایلی که جمع آن را بررسی کرده‌اید).
 3. `./devspace` را اجرا کنید. در اولین اجرا یک فایل `devspace.toml` همراه با توضیح در `~/.config/devspace/` (در Linux؛ یا `$XDG_CONFIG_HOME/devspace` اگر تنظیم شده باشد) یا در `~/Library/Application Support/DevSpace/` (در macOS) می‌نویسد، با وضعیتش در پوشهٔ `.devspace-state` کنار آن، و سرور و تونل را راه‌اندازی می‌کند. برای راه‌اندازی قابل‌حمل، یک `devspace.toml` کنار برنامه قرار دهید: در این صورت همان پوشه استفاده می‌شود. `--config FILE` فایل دیگری را انتخاب می‌کند.
 4. برنامه‌های تونل: `ngrok` یا `cloudflared` را نصب کنید (در `PATH` خود) یا آن‌ها را در پوشهٔ `tools` کنار برنامه یا کنار `devspace.toml` قرار دهید؛ pinggy از `ssh` (OpenSSH) استفاده می‌کند.
@@ -146,7 +146,7 @@ DevSpace با ChatGPT آزمایش شده است. Claude و Gemini از همان
 
 ## به‌روزرسانی‌ها
 
-**تنظیمات → به‌روزرسانی‌ها → بررسی به‌روزرسانی** در [انتشارهای GitHub](https://github.com/snakex21/devspace-go/releases) این مخزن را بررسی می‌کند. با روشن بودن "بررسی هنگام شروع DevSpace (حداکثر یک بار در روز)" (پیش‌فرض)، حداکثر یک بار در روز بررسی می‌کند و فقط به شما اطلاع می‌دهد؛ بدون کلیک شما چیزی نصب نمی‌شود.
+**تنظیمات → به‌روزرسانی‌ها → بررسی به‌روزرسانی** در [انتشارهای GitHub](https://github.com/snakex21/devspace/releases) این مخزن را بررسی می‌کند. با روشن بودن "بررسی هنگام شروع DevSpace (حداکثر یک بار در روز)" (پیش‌فرض)، حداکثر یک بار در روز بررسی می‌کند و فقط به شما اطلاع می‌دهد؛ بدون کلیک شما چیزی نصب نمی‌شود.
 
 **دانلود و نصب** فایل‌های `devspace-gui.exe`، `devspace.exe` و `SHA256SUMS` را دانلود می‌کند و هر دو فایل را با جمع‌های کنترلی مقایسه می‌کند. اگر جمعی مطابقت نداشته باشد، هیچ‌چیز تغییر نمی‌کند. سپس DevSpace بسته می‌شود، فایل‌های خود را جایگزین می‌کند، نسخه‌های قبلی را با پسوند `.old` نگه می‌دارد و دوباره اجرا می‌شود. **تازه‌ها** یادداشت‌های انتشار را نشان می‌دهد. **بازگشت به نسخه قبلی** فایل‌های `.old` را بازمی‌گرداند.
 

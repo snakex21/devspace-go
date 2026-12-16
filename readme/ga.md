@@ -25,7 +25,7 @@ Is freastalaí beag áitiúil MCP do Windows é DevSpace (le fuinneog), agus do 
 
 ## Tosú tapa
 
-1. Íosluchtaigh `devspace-gui.exe` ó [Releases](https://github.com/snakex21/devspace-go/releases) agus cuir é i bhfillteán dá chuid féin, mar shampla `C:\DevSpace`. Is é an freastalaí céanna gan fhuinneog é `devspace.exe`, do chonsól.
+1. Íosluchtaigh `devspace-gui.exe` ó [Releases](https://github.com/snakex21/devspace/releases) agus cuir é i bhfillteán dá chuid féin, mar shampla `C:\DevSpace`. Is é an freastalaí céanna gan fhuinneog é `devspace.exe`, do chonsól.
 2. Le seoladh poiblí seasmhach a fháil, faigh cuntas saor in aisce ar [ngrok](https://ngrok.com). Cuir `ngrok.exe` i bhfillteán `tools` in aice le DevSpace, rith `ngrok config add-authtoken <your token>` uair amháin agus cóipeáil d'fhearann statach saor in aisce (mar shampla `name.ngrok-free.app`) ó dhaisbhord ngrok.
 3. Déan cliceáil dhúbailte ar `devspace-gui.exe`. Ar an gcéad tosú scríobhann sé `devspace.toml` tráchtaithe in aice leis féin agus tosaíonn sé an freastalaí agus an tollán.
 4. Faoi **Socruithe**, cuir do fhillteáin tionscadal leis agus greamaigh fearann ngrok, agus cliceáil ansin **Sábháil** agus **Atosaigh**.
@@ -37,7 +37,7 @@ Ní gá suiteálaí ná líne ordaithe. Tá na socruithe go léir sa fhuinneog a
 
 Ó 3.1 i leith, tá pacáistí consóil ag gach eisiúint freisin: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) agus `devspace-macos-x64.tar.gz` (Intel). Is é an freastalaí céanna é, leis na huirlisí agus na tolláin chéanna is atá ag `devspace.exe`, gan fhuinneog ach: tá na socruithe in `devspace.toml`. Tógtar agus déantar tástáil ar na pacáistí seo go huathoibríoch ar GitHub, ach níor úsáideadh go forleathan ar ríomhairí fíor iad go fóill, mar sin tuairiscigh fadhbanna, le do thoil.
 
-1. Íosluchtaigh an pacáiste don chóras atá agat agus `SHA256SUMS` ó [Releases](https://github.com/snakex21/devspace-go/releases), seiceáil iad (`sha256sum -c SHA256SUMS --ignore-missing`, ar macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) agus díphacáil é: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Íosluchtaigh an pacáiste don chóras atá agat agus `SHA256SUMS` ó [Releases](https://github.com/snakex21/devspace/releases), seiceáil iad (`sha256sum -c SHA256SUMS --ignore-missing`, ar macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) agus díphacáil é: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` agus, mura bhfuil na ceadanna ag an uirlis díphacála, `chmod +x devspace`. Ar macOS níl an clár notarized; mura n-osclaíonn macOS é, rith `xattr -d com.apple.quarantine devspace` (don chomhad a bhfuil a suim seiceáilte agat amháin).
 3. Rith `./devspace`. Ar an gcéad tosú scríobhann sé `devspace.toml` tráchtaithe i `~/.config/devspace/` ar Linux (`$XDG_CONFIG_HOME/devspace` más socraithe) nó i `~/Library/Application Support/DevSpace/` ar macOS, agus a stádas i `.devspace-state` in aice leis, agus tosaíonn sé an freastalaí agus an tollán. Le suiteáil iniciailte, cuir `devspace.toml` in aice leis an gclár: ansin úsáidtear an fillteán sin. `--config FILE` roghnaíonn comhad eile.
 4. Cláir tollán: suiteáil `ngrok` nó `cloudflared` (i do `PATH`) nó cuir i bhfillteán `tools` iad in aice leis an gclár nó le `devspace.toml`; úsáideann pinggy `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ Oscaileann an AI fillteán tionscadail amháin mar spás oibre agus ansin úsái
 
 ## Nuashonruithe
 
-**Socruithe → Nuashonruithe → Seiceáil le haghaidh nuashonruithe** breathnaíonn sé ar [eisiúintí GitHub](https://github.com/snakex21/devspace-go/releases) an stór seo. Le "Seiceáil nuair a thosaíonn DevSpace (uaireanta amháin in aghaidh an lae ar a mhéad)" ar siúl (réamhshocrú), seiceálann sé uaireanta amháin in aghaidh an lae ar a mhéid agus ní insíonn sé duit ach é; ní shuiteáiltear rud ar bith gan do chliceáil.
+**Socruithe → Nuashonruithe → Seiceáil le haghaidh nuashonruithe** breathnaíonn sé ar [eisiúintí GitHub](https://github.com/snakex21/devspace/releases) an stór seo. Le "Seiceáil nuair a thosaíonn DevSpace (uaireanta amháin in aghaidh an lae ar a mhéad)" ar siúl (réamhshocrú), seiceálann sé uaireanta amháin in aghaidh an lae ar a mhéid agus ní insíonn sé duit ach é; ní shuiteáiltear rud ar bith gan do chliceáil.
 
 Íoslódálann **Íoslódáil agus suiteáil** `devspace-gui.exe`, `devspace.exe` agus `SHA256SUMS`, agus seiceálann sé an dá chomhad in aghaidh na suimeanna seiceála. Mura gcomhoiriúnaíonn suim ar bith, ní athraíonn rud ar bith. Ansin dúnann DevSpace, cuireann a chomhaid in ionad na seanchomhad, coinníonn na cinn roimhe mar `.old` agus atosaíonn sé. Taispeánann **Cad atá nua** nótaí na heisiúna. Cuireann **Athchóirigh an leagan roimhe** na comhaid `.old` ar ais.
 

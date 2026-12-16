@@ -25,7 +25,7 @@ DevSpace es un pequeño servidor MCP local para Windows (con ventana) y para Lin
 
 ## Inicio rápido
 
-1. Descargue `devspace-gui.exe` desde [Releases](https://github.com/snakex21/devspace-go/releases) y colóquelo en su propia carpeta, por ejemplo `C:\DevSpace`. `devspace.exe` es el mismo servidor sin ventana, para una consola.
+1. Descargue `devspace-gui.exe` desde [Releases](https://github.com/snakex21/devspace/releases) y colóquelo en su propia carpeta, por ejemplo `C:\DevSpace`. `devspace.exe` es el mismo servidor sin ventana, para una consola.
 2. Para una dirección pública estable, obtenga una cuenta gratuita en [ngrok](https://ngrok.com). Coloque `ngrok.exe` en una carpeta `tools` junto a DevSpace, ejecute `ngrok config add-authtoken <your token>` una vez y copie su dominio estático gratuito (por ejemplo `name.ngrok-free.app`) desde el panel de ngrok.
 3. Haga doble clic en `devspace-gui.exe`. En el primer inicio escribe junto a sí mismo un `devspace.toml` comentado e inicia el servidor y el túnel.
 4. En **Ajustes**, añada las carpetas de sus proyectos y pegue el dominio de ngrok; después haga clic en **Guardar** y en **Reiniciar**.
@@ -37,7 +37,7 @@ No se necesita ningún instalador ni línea de comandos. Todos los ajustes está
 
 Desde la 3.1, cada publicación incluye también paquetes de consola: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) y `devspace-macos-x64.tar.gz` (Intel). Es el mismo servidor, con las mismas herramientas y túneles que `devspace.exe`, pero sin ventana: los ajustes están en `devspace.toml`. Estos paquetes se compilan y prueban automáticamente en GitHub, pero todavía se han usado poco en equipos reales, así que informe de los problemas.
 
-1. Descargue el paquete para su sistema y `SHA256SUMS` desde [Releases](https://github.com/snakex21/devspace-go/releases), compruebe la suma (`sha256sum -c SHA256SUMS --ignore-missing`, en macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) y descomprímalo: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Descargue el paquete para su sistema y `SHA256SUMS` desde [Releases](https://github.com/snakex21/devspace/releases), compruebe la suma (`sha256sum -c SHA256SUMS --ignore-missing`, en macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) y descomprímalo: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` y, si su herramienta de descompresión perdió el modo, `chmod +x devspace`. En macOS el programa no está notarizado; si macOS se niega a abrirlo, ejecute `xattr -d com.apple.quarantine devspace` (solo para un archivo cuya suma haya comprobado).
 3. Ejecute `./devspace`. En el primer inicio escribe un `devspace.toml` comentado en `~/.config/devspace/` en Linux (`$XDG_CONFIG_HOME/devspace` si está definido) o en `~/Library/Application Support/DevSpace/` en macOS, con su estado en `.devspace-state` junto a él, e inicia el servidor y el túnel. Para una instalación portátil, coloque un `devspace.toml` junto al programa: entonces se usa esa carpeta. `--config FILE` elige otro archivo.
 4. Programas de túnel: instale `ngrok` o `cloudflared` (en su `PATH`) o colóquelos en una carpeta `tools` junto al programa o junto a `devspace.toml`; pinggy usa `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ La IA abre una de sus carpetas de proyecto como espacio de trabajo y después us
 
 ## Actualizaciones
 
-**Ajustes → Actualizaciones → Buscar actualizaciones** busca en las [versiones de GitHub](https://github.com/snakex21/devspace-go/releases) de este repositorio. Con "Buscar al iniciar DevSpace (como máximo una vez al día)" activado (por defecto), comprueba como máximo una vez al día y solo le avisa; nada se instala sin su clic.
+**Ajustes → Actualizaciones → Buscar actualizaciones** busca en las [versiones de GitHub](https://github.com/snakex21/devspace/releases) de este repositorio. Con "Buscar al iniciar DevSpace (como máximo una vez al día)" activado (por defecto), comprueba como máximo una vez al día y solo le avisa; nada se instala sin su clic.
 
 **Descargar e instalar** descarga `devspace-gui.exe`, `devspace.exe` y `SHA256SUMS`, y comprueba ambos archivos contra las sumas. Si alguna suma no coincide, no cambia nada. Después DevSpace se cierra, reemplaza sus archivos, conserva los anteriores como `.old` y vuelve a arrancar. **Novedades** muestra las notas de la versión. **Restaurar la versión anterior** restaura los archivos `.old`.
 

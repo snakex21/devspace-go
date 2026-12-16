@@ -64,7 +64,7 @@ A release (tag `vX.Y.Z`) carries `devspace-gui.exe`, `devspace.exe`, the
 packages `devspace-windows-x64.zip` and `devspace-<linux|macos>-<x64|arm64>.tar.gz`,
 and `SHA256SUMS` (`<sha256>  <file name>` per line, for every file). The bare
 exes stay in every release: the 3.0 updater downloads exactly those names. The updater in the app reads
-the latest release of `snakex21/devspace-go` and refuses files whose sum does
+the latest release of `snakex21/devspace` and refuses files whose sum does
 not match. Build with `-Doptimize=ReleaseSafe` and set `server_version` in
 `src/core/mcp.zig` to the tag's version first.
 

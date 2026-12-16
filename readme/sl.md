@@ -25,7 +25,7 @@ DevSpace je majhen lokalni strežnik MCP za Windows (z oknom) in za Linux in mac
 
 ## Hitri začetek
 
-1. Prenesite `devspace-gui.exe` iz [Releases](https://github.com/snakex21/devspace-go/releases) in ga shranite v svojo mapo, na primer `C:\DevSpace`. `devspace.exe` je isti strežnik brez okna, za konzolo.
+1. Prenesite `devspace-gui.exe` iz [Releases](https://github.com/snakex21/devspace/releases) in ga shranite v svojo mapo, na primer `C:\DevSpace`. `devspace.exe` je isti strežnik brez okna, za konzolo.
 2. Za stabilen javni naslov ustvarite brezplačen račun na [ngrok](https://ngrok.com). Datoteko `ngrok.exe` shranite v mapo `tools` poleg DevSpace, enkrat zaženite `ngrok config add-authtoken <your token>` in iz nadzorne plošče ngrok skopirajte svojo brezplačno statično domeno (na primer `name.ngrok-free.app`).
 3. Dvokliknite `devspace-gui.exe`. Ob prvem zagonu poleg sebe zapiše komentirano datoteko `devspace.toml` ter zažene strežnik in tunel.
 4. V razdelku **Nastavitve** dodajte mape svojih projektov in prilepite domeno ngrok, nato kliknite **Shrani** in **Znova zaženi**.
@@ -37,7 +37,7 @@ Namestitveni program in ukazna vrstica nista potrebna. Vse nastavitve so v oknu 
 
 Od različice 3.1 ima vsaka izdaja tudi konzolne pakete: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) in `devspace-macos-x64.tar.gz` (Intel). Gre za isti strežnik z enakimi orodji in tuneli kot `devspace.exe`, le brez okna: nastavitve so v `devspace.toml`. Ti paketi se na GitHubu samodejno gradijo in preizkušajo, vendar so bili na pravih računalnikih doslej malo uporabljeni, zato prosimo, da poročate o težavah.
 
-1. Prenesite paket za svoj sistem in `SHA256SUMS` iz [Releases](https://github.com/snakex21/devspace-go/releases), preverite ju (`sha256sum -c SHA256SUMS --ignore-missing`, na macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) in ju razpakirajte: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Prenesite paket za svoj sistem in `SHA256SUMS` iz [Releases](https://github.com/snakex21/devspace/releases), preverite ju (`sha256sum -c SHA256SUMS --ignore-missing`, na macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) in ju razpakirajte: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` in, če je orodje za razpakiranje izgubilo dovoljenja, `chmod +x devspace`. Na macOS program ni notariziran; če ga macOS noče odpreti, zaženite `xattr -d com.apple.quarantine devspace` (samo za datoteko, katere vsoto ste preverili).
 3. Zaženite `./devspace`. Ob prvem zagonu zapiše komentirano datoteko `devspace.toml` v `~/.config/devspace/` v Linuxu (ali `$XDG_CONFIG_HOME/devspace`, če je nastavljeno) oziroma v `~/Library/Application Support/DevSpace/` na macOS, stanje pa v `.devspace-state` poleg nje, in zažene strežnik ter tunel. Za prenosno namestitev dajte `devspace.toml` poleg programa: uporabi se ta mapa. `--config DATOTEKA` izbere drugo datoteko.
 4. Programi za tunel: namestite `ngrok` ali `cloudflared` (v `PATH`) ali ju shranite v mapo `tools` poleg programa ali poleg `devspace.toml`; pinggy uporablja `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI odpre eno od vaših projektnih map kot delovni prostor in nato uporablja ta o
 
 ## Posodobitve
 
-**Nastavitve → Posodobitve → Preveri posodobitve** preveri [izdaje na GitHubu](https://github.com/snakex21/devspace-go/releases) tega repozitorija. Ob vklopljeni možnosti »Preveri ob zagonu programa DevSpace (največ enkrat na dan)« (privzeto) preverja največ enkrat na dan in samo obvesti; brez vašega klika se nič ne namesti.
+**Nastavitve → Posodobitve → Preveri posodobitve** preveri [izdaje na GitHubu](https://github.com/snakex21/devspace/releases) tega repozitorija. Ob vklopljeni možnosti »Preveri ob zagonu programa DevSpace (največ enkrat na dan)« (privzeto) preverja največ enkrat na dan in samo obvesti; brez vašega klika se nič ne namesti.
 
 **Prenesi in namesti** prenese `devspace-gui.exe`, `devspace.exe` in `SHA256SUMS` ter obe datoteki preveri s kontrolnimi vsotami. Če se vsota ne ujema, se nič ne spremeni. Nato se DevSpace zapre, zamenja svoje datoteke, prejšnje ohrani kot `.old` in se znova zažene. **Kaj je novega** prikaže opombe k izdaji. **Obnovi prejšnjo različico** povrne datoteke `.old`.
 

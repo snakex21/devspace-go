@@ -25,7 +25,7 @@ DevSpace este un server MCP local, mic, pentru Windows (cu fereastră) și pentr
 
 ## Pornire rapidă
 
-1. Descarcă `devspace-gui.exe` de la [Releases](https://github.com/snakex21/devspace-go/releases) și pune-l într-un folder propriu, de exemplu `C:\DevSpace`. `devspace.exe` este același server, fără fereastră, pentru consolă.
+1. Descarcă `devspace-gui.exe` de la [Releases](https://github.com/snakex21/devspace/releases) și pune-l într-un folder propriu, de exemplu `C:\DevSpace`. `devspace.exe` este același server, fără fereastră, pentru consolă.
 2. Pentru o adresă publică stabilă, creează un cont gratuit la [ngrok](https://ngrok.com). Pune `ngrok.exe` într-un folder `tools` lângă DevSpace, rulează o singură dată `ngrok config add-authtoken <your token>` și copiază domeniul tău static gratuit (de exemplu `name.ngrok-free.app`) din panoul ngrok.
 3. Fă dublu clic pe `devspace-gui.exe`. La prima pornire scrie lângă el un fișier `devspace.toml` comentat și pornește serverul și tunelul.
 4. În **Setări**, adaugă folderele tale de proiecte și lipește domeniul ngrok, apoi apasă **Salvează** și **Repornește**.
@@ -37,7 +37,7 @@ Nu este nevoie de program de instalare și nici de linia de comandă. Toate set�
 
 Din 3.1, fiecare versiune are și pachete de consolă: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) și `devspace-macos-x64.tar.gz` (Intel). Este același server, cu aceleași unelte și tunele ca `devspace.exe`, doar fără fereastră: setările sunt în `devspace.toml`. Aceste pachete sunt construite și testate automat pe GitHub, dar încă au fost puțin folosite pe calculatoare reale, așa că raportați problemele.
 
-1. Descărcați pachetul pentru sistemul dumneavoastră și `SHA256SUMS` de la [Releases](https://github.com/snakex21/devspace-go/releases), verificați-le (`sha256sum -c SHA256SUMS --ignore-missing`, pe macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) și dezarhivați: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Descărcați pachetul pentru sistemul dumneavoastră și `SHA256SUMS` de la [Releases](https://github.com/snakex21/devspace/releases), verificați-le (`sha256sum -c SHA256SUMS --ignore-missing`, pe macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) și dezarhivați: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` și, dacă unealta de dezarhivare a pierdut modul, `chmod +x devspace`. Pe macOS programul nu este notarizat; dacă macOS refuză să-l deschidă, rulați `xattr -d com.apple.quarantine devspace` (doar pentru un fișier a cărui sumă ați verificat-o).
 3. Rulați `./devspace`. La prima pornire scrie un `devspace.toml` comentat în `~/.config/devspace/` pe Linux (sau `$XDG_CONFIG_HOME/devspace`, dacă este setat) ori în `~/Library/Application Support/DevSpace/` pe macOS, cu starea în `.devspace-state` alături, și pornește serverul și tunelul. Pentru o instalare portabilă, puneți un `devspace.toml` lângă program: atunci se folosește acel folder. `--config FISIER` alege alt fișier.
 4. Programe de tunel: instalați `ngrok` sau `cloudflared` (în `PATH`) ori puneți-le într-un folder `tools` lângă program sau lângă `devspace.toml`; pinggy folosește `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI-ul deschide unul dintre folderele tale de proiect ca spațiu de lucru și apo
 
 ## Actualizări
 
-**Setări → Actualizări → Caută actualizări** verifică [versiunile GitHub](https://github.com/snakex21/devspace-go/releases) ale acestui depozit. Cu „Verifică la pornirea DevSpace (cel mult o dată pe zi)” activat (implicit), verifică cel mult o dată pe zi și doar te anunță; nimic nu se instalează fără clicul tău.
+**Setări → Actualizări → Caută actualizări** verifică [versiunile GitHub](https://github.com/snakex21/devspace/releases) ale acestui depozit. Cu „Verifică la pornirea DevSpace (cel mult o dată pe zi)” activat (implicit), verifică cel mult o dată pe zi și doar te anunță; nimic nu se instalează fără clicul tău.
 
 **Descarcă și instalează** descarcă `devspace-gui.exe`, `devspace.exe` și `SHA256SUMS` și verifică ambele fișiere după sume. Dacă o sumă nu se potrivește, nimic nu se schimbă. Apoi DevSpace se închide, își înlocuiește fișierele, păstrează pe cele vechi ca `.old` și pornește din nou. **Noutăți** afișează notele versiunii. **Restabilește versiunea anterioară** readuce fișierele `.old`.
 

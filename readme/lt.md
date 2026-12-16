@@ -25,7 +25,7 @@ DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows (su langu), o Linu
 
 ## Greita pradžia
 
-1. Atsisiųskite `devspace-gui.exe` iš [Releases](https://github.com/snakex21/devspace-go/releases) ir įdėkite jį į atskirą aplanką, pavyzdžiui `C:\DevSpace`. `devspace.exe` yra tas pats serveris be lango, skirtas konsolei.
+1. Atsisiųskite `devspace-gui.exe` iš [Releases](https://github.com/snakex21/devspace/releases) ir įdėkite jį į atskirą aplanką, pavyzdžiui `C:\DevSpace`. `devspace.exe` yra tas pats serveris be lango, skirtas konsolei.
 2. Norėdami nuolatinio viešojo adreso, nemokamai užsiregistruokite [ngrok](https://ngrok.com). Įdėkite `ngrok.exe` į aplanką `tools`, esantį šalia DevSpace, vieną kartą paleiskite `ngrok config add-authtoken <your token>` ir nukopijuokite savo nemokamą pastovų domeną (pavyzdžiui, `name.ngrok-free.app`) iš ngrok valdymo skydelio.
 3. Du kartus spustelėkite `devspace-gui.exe`. Pirmą kartą paleidus, šalia jo bus įrašytas komentarais pažymėtas `devspace.toml` ir paleisti serveris bei tunelis.
 4. Skiltyje **Nustatymai** pridėkite savo projektų aplankus ir įklijuokite ngrok domeną, tada spustelėkite **Išsaugoti** ir **Paleisti iš naujo**.
@@ -37,7 +37,7 @@ Diegimo programa ar komandinė eilutė nereikalinga. Visi nustatymai yra lange i
 
 Nuo 3.1 versijos kiekvienas leidimas turi ir konsolinių paketų: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ir `devspace-macos-x64.tar.gz` (Intel). Tai tas pats serveris su tais pačiais įrankiais ir tuneliais kaip `devspace.exe`, tik be lango: nustatymai yra `devspace.toml` faile. Šie paketai automatiškai sukuriami ir išbandomi GitHub, bet realiuose kompiuteriuose dar mažai naudoti, todėl apie problemas praneškite.
 
-1. Atsisiųskite paketą savo sistemai ir `SHA256SUMS` iš [Releases](https://github.com/snakex21/devspace-go/releases), patikrinkite sumą (`sha256sum -c SHA256SUMS --ignore-missing`, macOS – `shasum -a 256 -c SHA256SUMS --ignore-missing`) ir išskleiskite: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Atsisiųskite paketą savo sistemai ir `SHA256SUMS` iš [Releases](https://github.com/snakex21/devspace/releases), patikrinkite sumą (`sha256sum -c SHA256SUMS --ignore-missing`, macOS – `shasum -a 256 -c SHA256SUMS --ignore-missing`) ir išskleiskite: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` ir, jei išskleidimo įrankis neišsaugojo leidimų, `chmod +x devspace`. macOS programa nėra notarizuota; jei macOS neleidžia jos atidaryti, paleiskite `xattr -d com.apple.quarantine devspace` (tik failui, kurio sumą patikrinote).
 3. Paleiskite `./devspace`. Pirmą kartą paleidus, Linux sistemoje `~/.config/devspace/` (arba `$XDG_CONFIG_HOME/devspace`, jei nustatyta), o macOS sistemoje `~/Library/Application Support/DevSpace/` bus įrašytas komentarais pažymėtas `devspace.toml`, jo būsena – `.devspace-state` šalia jo, ir paleisti serveris bei tunelis. Jei norite portatyvios sąrankos, padėkite `devspace.toml` šalia programos: tada naudojamas tas aplankas. `--config FILE` pasirenka kitą failą.
 4. Tunelių programos: įdiekite `ngrok` arba `cloudflared` (kad jos būtų jūsų `PATH`) arba įdėkite jas į aplanką `tools`, esantį šalia programos ar šalia `devspace.toml`; pinggy naudoja `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ DI atveria vieną iš jūsų projektų aplankų kaip darbo erdvę, tada naudoja 
 
 ## Atnaujinimai
 
-**Nustatymai → Naujinimai → Tikrinti, ar yra naujinimų** tikrina šio saugyklos [GitHub leidimus](https://github.com/snakex21/devspace-go/releases). Kai "Tikrinti paleidžiant DevSpace (ne dažniau kaip kartą per dieną)" įjungta (numatytasis), tikrinama daugiausia kartą per dieną ir tik pranešama; nieko neįdiegiama be jūsų paspaudimo.
+**Nustatymai → Naujinimai → Tikrinti, ar yra naujinimų** tikrina šio saugyklos [GitHub leidimus](https://github.com/snakex21/devspace/releases). Kai "Tikrinti paleidžiant DevSpace (ne dažniau kaip kartą per dieną)" įjungta (numatytasis), tikrinama daugiausia kartą per dieną ir tik pranešama; nieko neįdiegiama be jūsų paspaudimo.
 
 **Atsisiųsti ir įdiegti** atsisiunčia `devspace-gui.exe`, `devspace.exe` ir `SHA256SUMS` bei patikrina abu failus pagal kontrolines sumas. Jei suma nesutampa, nieko nekeičiama. Kitaip DevSpace užsidaro, pakeičia savo failus, senus išsaugo kaip `.old` ir paleidžiamas iš naujo. **Kas naujo** rodo leidimo pastabas. **Atkurti ankstesnę versiją** grąžina `.old` failus.
 

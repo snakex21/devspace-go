@@ -25,7 +25,7 @@ DevSpace er en lille lokal MCP-server til Windows (med vindue) og til Linux og m
 
 ## Hurtig start
 
-1. Download `devspace-gui.exe` fra [Releases](https://github.com/snakex21/devspace-go/releases) og læg den i sin egen mappe, for eksempel `C:\DevSpace`. `devspace.exe` er den samme server uden vindue, til en konsol.
+1. Download `devspace-gui.exe` fra [Releases](https://github.com/snakex21/devspace/releases) og læg den i sin egen mappe, for eksempel `C:\DevSpace`. `devspace.exe` er den samme server uden vindue, til en konsol.
 2. For en stabil offentlig adresse skal du oprette en gratis konto hos [ngrok](https://ngrok.com). Læg `ngrok.exe` i en mappe kaldet `tools` ved siden af DevSpace, kør `ngrok config add-authtoken <your token>` én gang, og kopiér dit gratis statiske domæne (for eksempel `name.ngrok-free.app`) fra ngrok-dashboardet.
 3. Dobbeltklik på `devspace-gui.exe`. Ved første start skriver den en kommenteret `devspace.toml` ved siden af sig selv og starter serveren og tunnelen.
 4. Under **Indstillinger** tilføjer du dine projektmapper og indsætter ngrok-domænet, og klikker derefter på **Gem** og **Genstart**.
@@ -37,7 +37,7 @@ Der er ikke brug for et installationsprogram eller en kommandolinje. Alle indsti
 
 Fra 3.1 har hver udgivelse også konsolpakker: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) og `devspace-macos-x64.tar.gz` (Intel). Det er den samme server med de samme værktøjer og tunneller som `devspace.exe`, bare uden vindue: indstillingerne findes i `devspace.toml`. Pakkerne bygges og testes automatisk på GitHub, men er endnu kun blevet brugt lidt på rigtige computere, så meld gerne problemer.
 
-1. Download pakken til dit system og `SHA256SUMS` fra [Releases](https://github.com/snakex21/devspace-go/releases), kontrollér dem (`sha256sum -c SHA256SUMS --ignore-missing`, på macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) og pak dem ud: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Download pakken til dit system og `SHA256SUMS` fra [Releases](https://github.com/snakex21/devspace/releases), kontrollér dem (`sha256sum -c SHA256SUMS --ignore-missing`, på macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) og pak dem ud: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` og, hvis dit udpakningsprogram har mistet filrettighederne, `chmod +x devspace`. På macOS er programmet ikke notariseret; hvis macOS nægter at åbne det, kør `xattr -d com.apple.quarantine devspace` (kun for en fil, hvis checksum du har kontrolleret).
 3. Kør `./devspace`. Ved første start skriver det en kommenteret `devspace.toml` til `~/.config/devspace/` på Linux (`$XDG_CONFIG_HOME/devspace`, hvis sat) eller `~/Library/Application Support/DevSpace/` på macOS, med dets tilstand i `.devspace-state` ved siden af, og starter serveren og tunnelen. Til en bærbar opsætning lægges en `devspace.toml` ved siden af programmet: så bruges den mappe. `--config FILE` vælger en anden fil.
 4. Tunnelprogrammer: installer `ngrok` eller `cloudflared` (i din `PATH`) eller læg dem i en mappe `tools` ved siden af programmet eller ved siden af `devspace.toml`; pinggy bruger `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI'en åbner en af dine projektmapper som arbejdsområde og bruger derefter diss
 
 ## Opdateringer
 
-**Indstillinger → Opdateringer → Søg efter opdateringer** kigger efter [GitHub-udgivelser](https://github.com/snakex21/devspace-go/releases) for dette repository. Med "Søg, når DevSpace starter (højst én gang om dagen)" slået til (standard) kigger den højst én gang om dagen og fortæller dig det kun; intet installeres uden dit klik.
+**Indstillinger → Opdateringer → Søg efter opdateringer** kigger efter [GitHub-udgivelser](https://github.com/snakex21/devspace/releases) for dette repository. Med "Søg, når DevSpace starter (højst én gang om dagen)" slået til (standard) kigger den højst én gang om dagen og fortæller dig det kun; intet installeres uden dit klik.
 
 **Download og installer** downloader `devspace-gui.exe`, `devspace.exe` og `SHA256SUMS` og kontrollerer begge filer mod checksummerne. Hvis en checksum ikke passer, ændres intet. Derefter lukker DevSpace, erstatter sine filer, gemmer de tidligere som `.old` og starter igen. **Hvad er nyt** viser udgivelsesnoterne. **Gendan den forrige version** henter `.old`-filerne tilbage.
 

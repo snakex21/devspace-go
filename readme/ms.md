@@ -25,7 +25,7 @@ DevSpace ialah pelayan MCP tempatan yang kecil untuk Windows (dengan tetingkap),
 
 ## Mula pantas
 
-1. Muat turun `devspace-gui.exe` dari [Releases](https://github.com/snakex21/devspace-go/releases) dan letakkannya dalam folder sendiri, contohnya `C:\DevSpace`. `devspace.exe` ialah pelayan yang sama tanpa tetingkap, untuk konsol.
+1. Muat turun `devspace-gui.exe` dari [Releases](https://github.com/snakex21/devspace/releases) dan letakkannya dalam folder sendiri, contohnya `C:\DevSpace`. `devspace.exe` ialah pelayan yang sama tanpa tetingkap, untuk konsol.
 2. Untuk alamat awam yang tetap, daftar akaun ngrok percuma di [ngrok](https://ngrok.com). Letakkan `ngrok.exe` dalam folder `tools` di sebelah DevSpace, jalankan `ngrok config add-authtoken <your token>` sekali, dan salin domain statik percuma anda (contohnya `name.ngrok-free.app`) daripada papan pemuka ngrok.
 3. Klik dua kali `devspace-gui.exe`. Pada permulaan pertama, ia menulis `devspace.toml` yang berkomen di sebelahnya dan memulakan pelayan serta terowong.
 4. Dalam **Tetapan**, tambahkan folder projek anda dan tampal domain ngrok, kemudian klik **Simpan** dan **Mulakan semula**.
@@ -37,7 +37,7 @@ Tiada pemasang atau baris arahan diperlukan. Semua tetapan ada dalam tetingkap d
 
 Sejak 3.1 setiap keluaran juga mempunyai pakej konsol: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) dan `devspace-macos-x64.tar.gz` (Intel). Ia pelayan yang sama dengan alat dan terowong yang sama seperti `devspace.exe`, tanpa tetingkap: tetapan ada dalam `devspace.toml`. Pakej ini dibina dan diuji secara automatik di GitHub, tetapi belum banyak digunakan pada komputer sebenar, jadi sila laporkan masalah.
 
-1. Muat turun pakej untuk sistem anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace-go/releases), semak (`sha256sum -c SHA256SUMS --ignore-missing`, pada macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) dan nyahmampatkannya: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Muat turun pakej untuk sistem anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace/releases), semak (`sha256sum -c SHA256SUMS --ignore-missing`, pada macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) dan nyahmampatkannya: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` dan, jika alat nyahmampat anda kehilangan mod, `chmod +x devspace`. Pada macOS program itu tidak dinotarikan; jika macOS enggan membukanya, jalankan `xattr -d com.apple.quarantine devspace` (hanya untuk fail yang sumnya telah anda semak).
 3. Jalankan `./devspace`. Pada permulaan pertama ia menulis `devspace.toml` berkomen ke `~/.config/devspace/` pada Linux (`$XDG_CONFIG_HOME/devspace` jika ditetapkan) atau `~/Library/Application Support/DevSpace/` pada macOS, dengan keadaannya dalam `.devspace-state` di sebelahnya, dan memulakan pelayan serta terowong. Untuk persediaan mudah alih, letakkan `devspace.toml` di sebelah program: maka folder itu digunakan. `--config FILE` memilih fail lain.
 4. Program terowong: pasang `ngrok` atau `cloudflared` (dalam `PATH` anda) atau letakkannya dalam folder `tools` di sebelah program atau di sebelah `devspace.toml`; pinggy menggunakan `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI membuka salah satu folder projek anda sebagai ruang kerja, kemudian menggunak
 
 ## Kemas kini
 
-**Tetapan → Kemas kini → Semak kemas kini** menyemak [keluaran GitHub](https://github.com/snakex21/devspace-go/releases) repositori ini. Dengan "Semak apabila DevSpace dimulakan (paling kerap sekali sehari)" dihidupkan (lalai), ia menyemak paling kerap sekali sehari dan hanya memberitahu; tiada apa-apa dipasang tanpa klik anda.
+**Tetapan → Kemas kini → Semak kemas kini** menyemak [keluaran GitHub](https://github.com/snakex21/devspace/releases) repositori ini. Dengan "Semak apabila DevSpace dimulakan (paling kerap sekali sehari)" dihidupkan (lalai), ia menyemak paling kerap sekali sehari dan hanya memberitahu; tiada apa-apa dipasang tanpa klik anda.
 
 **Muat turun dan pasang** memuat turun `devspace-gui.exe`, `devspace.exe` dan `SHA256SUMS`, serta menyemak kedua-dua fail itu dengan jumlah semakan. Jika jumlah tidak sepadan, tiada apa-apa berubah. Jika sepadan, DevSpace menutup diri, menggantikan failnya, menyimpan fail lama sebagai `.old`, dan dimulakan semula. **Apa yang baharu** memaparkan nota keluaran. **Pulihkan versi sebelumnya** memulihkan fail `.old`.
 

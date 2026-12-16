@@ -25,7 +25,7 @@ DevSpace הוא שרת MCP מקומי קטן ל-Windows (עם חלון), ול-Li
 
 ## התחלה מהירה
 
-1. הורידו את `devspace-gui.exe` מ-[Releases](https://github.com/snakex21/devspace-go/releases) ושימו אותו בתיקייה משלו, למשל `C:\DevSpace`. `devspace.exe` הוא אותו שרת ללא חלון, לשימוש בקונסולה.
+1. הורידו את `devspace-gui.exe` מ-[Releases](https://github.com/snakex21/devspace/releases) ושימו אותו בתיקייה משלו, למשל `C:\DevSpace`. `devspace.exe` הוא אותו שרת ללא חלון, לשימוש בקונסולה.
 2. לכתובת ציבורית קבועה, הירשמו לחשבון ngrok חינמי ב-[ngrok](https://ngrok.com). שימו את `ngrok.exe` בתיקייה `tools` שליד DevSpace, הריצו פעם אחת `ngrok config add-authtoken <your token>` והעתיקו את הדומיין הסטטי החינמי שלכם (למשל `name.ngrok-free.app`) מלוח הבקרה של ngrok.
 3. הקליקו פעמיים על `devspace-gui.exe`. בהפעלה הראשונה הוא יכתוב לידו קובץ `devspace.toml` מוער ויפעיל את השרת והמנהרה.
 4. ב-**הגדרות** הוסיפו את תיקיות הפרויקטים שלכם והדביקו את דומיין ngrok, ואז לחצו על **שמור** ו-**הפעל מחדש**.
@@ -37,7 +37,7 @@ DevSpace הוא שרת MCP מקומי קטן ל-Windows (עם חלון), ול-Li
 
 החל מגרסה 3.1, לכל שחרור יש גם חבילות קונסולה: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ו-`devspace-macos-x64.tar.gz` (Intel). זהו אותו שרת, עם אותם כלים ואותן מנהרות כמו `devspace.exe`, רק ללא חלון: ההגדרות נמצאות בקובץ `devspace.toml`. החבילות האלה נבנות ונבדקות אוטומטית ב-GitHub, אבל עדיין נעשה בהן שימוש מועט על מחשבים אמיתיים, לכן דווחו על בעיות.
 
-1. הורידו את החבילה למערכת שלכם ואת `SHA256SUMS` מ-[Releases](https://github.com/snakex21/devspace-go/releases), בדקו אותם (`sha256sum -c SHA256SUMS --ignore-missing`, ב-macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) ופתחו את הארכיון: `tar -xzf devspace-linux-x64.tar.gz`.
+1. הורידו את החבילה למערכת שלכם ואת `SHA256SUMS` מ-[Releases](https://github.com/snakex21/devspace/releases), בדקו אותם (`sha256sum -c SHA256SUMS --ignore-missing`, ב-macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) ופתחו את הארכיון: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` ואם כלי החילוץ איבד את ההרשאה, `chmod +x devspace`. ב-macOS התוכנה לא עברה notarization; אם macOS מסרב לפתוח אותה, הריצו `xattr -d com.apple.quarantine devspace` (רק לקובץ שהסכום שלו בדקתם).
 3. הריצו `./devspace`. בהפעלה הראשונה הוא כותב `devspace.toml` מוער ב-`~/.config/devspace/` ב-Linux (או ב-`$XDG_CONFIG_HOME/devspace` אם הוגדר) או ב-`~/Library/Application Support/DevSpace/` ב-macOS, עם המצב שלו בתיקייה `.devspace-state` לידו, ומפעיל את השרת והמנהרה. להתקנה ניידת, שימו `devspace.toml` ליד התוכנה: אז משתמשים בתיקייה הזו. `--config FILE` בוחר קובץ אחר.
 4. תוכנות מנהרה: התקינו `ngrok` או `cloudflared` (ב-`PATH` שלכם) או שימו אותן בתיקייה `tools` ליד התוכנה או ליד `devspace.toml`; pinggy משתמש ב-`ssh` (OpenSSH).
@@ -146,7 +146,7 @@ DevSpace נבדק עם ChatGPT. Claude ו-Gemini פועלים לפי אותו ת
 
 ## עדכונים
 
-**הגדרות → עדכונים → בדיקת עדכונים** בודק את [הגרסאות ב-GitHub](https://github.com/snakex21/devspace-go/releases) של המאגר הזה. כאשר "בדיקה בעת הפעלת DevSpace (לכל היותר פעם ביום)" מופעל (ברירת המחדל), הבדיקה נעשית לכל היותר פעם ביום, והיא רק מודיעה; שום דבר לא מותקן בלי הקלקה שלכם.
+**הגדרות → עדכונים → בדיקת עדכונים** בודק את [הגרסאות ב-GitHub](https://github.com/snakex21/devspace/releases) של המאגר הזה. כאשר "בדיקה בעת הפעלת DevSpace (לכל היותר פעם ביום)" מופעל (ברירת המחדל), הבדיקה נעשית לכל היותר פעם ביום, והיא רק מודיעה; שום דבר לא מותקן בלי הקלקה שלכם.
 
 **הורדה והתקנה** מוריד את `devspace-gui.exe`, את `devspace.exe` ואת `SHA256SUMS`, ובודק את שני הקבצים מול הסכומים. אם סכום לא תואם, שום דבר לא משתנה. אחרת DevSpace נסגר, מחליף את הקבצים שלו, שומר את הקודמים כ-`.old` ומופעל מחדש. **מה חדש** מציג את הערות השחרור. **שחזור הגרסה הקודמת** מחזיר את קבצי ה-`.old`.
 

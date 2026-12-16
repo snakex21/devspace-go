@@ -25,7 +25,7 @@ DevSpace, Windows için (pencereyle) ve Linux ile macOS için (konsol programı,
 
 ## Hızlı başlangıç
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases) sayfasından `devspace-gui.exe` dosyasını indirin ve kendi klasörüne koyun, örneğin `C:\DevSpace`. `devspace.exe` ise pencere olmadan aynı sunucudur, konsol için.
+1. [Releases](https://github.com/snakex21/devspace/releases) sayfasından `devspace-gui.exe` dosyasını indirin ve kendi klasörüne koyun, örneğin `C:\DevSpace`. `devspace.exe` ise pencere olmadan aynı sunucudur, konsol için.
 2. Kalıcı bir genel adres için ücretsiz bir [ngrok](https://ngrok.com) hesabı açın. `ngrok.exe` dosyasını DevSpace'in yanındaki `tools` klasörüne koyun, `ngrok config add-authtoken <your token>` komutunu bir kez çalıştırın ve ngrok panelinden ücretsiz sabit alan adınızı (örneğin `name.ngrok-free.app`) kopyalayın.
 3. `devspace-gui.exe` dosyasına çift tıklayın. İlk başlatmada yanına açıklamalı bir `devspace.toml` yazar, sunucuyu ve tüneli başlatır.
 4. **Ayarlar** sekmesinde proje klasörlerinizi ekleyin ve ngrok alan adını yapıştırın, ardından **Kaydet** ve **Yeniden başlat** düğmelerine tıklayın.
@@ -37,7 +37,7 @@ Kurulum programı ve komut satırı gerekmez. Tüm ayarlar pencerede ve `devspac
 
 3.1 sürümünden beri her sürümde konsol paketleri de var: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ve `devspace-macos-x64.tar.gz` (Intel). Bu, `devspace.exe` ile aynı araçlara ve tünellere sahip aynı sunucudur, ancak pencere olmadan çalışır: ayarlar `devspace.toml` içindedir. Bu paketler GitHub'da otomatik olarak derlenip test ediliyor, ancak gerçek makinelerde henüz az kullanıldı; bu yüzden sorunları bildirin.
 
-1. Sisteminiz için paketi ve `SHA256SUMS` dosyasını [Releases](https://github.com/snakex21/devspace-go/releases) sayfasından indirin, kontrol edin (`sha256sum -c SHA256SUMS --ignore-missing`, macOS'ta `shasum -a 256 -c SHA256SUMS --ignore-missing`) ve açın: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Sisteminiz için paketi ve `SHA256SUMS` dosyasını [Releases](https://github.com/snakex21/devspace/releases) sayfasından indirin, kontrol edin (`sha256sum -c SHA256SUMS --ignore-missing`, macOS'ta `shasum -a 256 -c SHA256SUMS --ignore-missing`) ve açın: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` ve açma aracınız izni kaybettiyse `chmod +x devspace`. macOS'ta program notarize edilmemiştir; macOS açmayı reddederse `xattr -d com.apple.quarantine devspace` komutunu çalıştırın (yalnızca sağlama toplamını kontrol ettiğiniz bir dosya için).
 3. `./devspace` çalıştırın. İlk başlatmada Linux'ta `~/.config/devspace/` içine (ayarlanmışsa `$XDG_CONFIG_HOME/devspace`), macOS'ta `~/Library/Application Support/DevSpace/` içine açıklamalı bir `devspace.toml` yazar; durumu yanındaki `.devspace-state` içinde tutar ve sunucuyu ile tüneli başlatır. Taşınabilir kurulum için programın yanına bir `devspace.toml` koyun: o zaman bu klasör kullanılır. `--config FILE` başka bir dosya seçer.
 4. Tünel programları: `ngrok` veya `cloudflared` kurun (`PATH` içinde) ya da programın veya `devspace.toml` dosyasının yanındaki bir `tools` klasörüne koyun; pinggy `ssh` (OpenSSH) kullanır.
@@ -146,7 +146,7 @@ Yapay zeka, proje klasörlerinizden birini çalışma alanı olarak açar ve ard
 
 ## Güncellemeler
 
-**Ayarlar → Güncellemeler → Güncellemeleri denetle** bu deponun [GitHub sürümlerine](https://github.com/snakex21/devspace-go/releases) bakar. "DevSpace başladığında denetle (günde en fazla bir kez)" açıkken (varsayılan), günde en fazla bir kez bakar ve yalnızca bildirir; siz tıklamadan hiçbir şey kurulmaz.
+**Ayarlar → Güncellemeler → Güncellemeleri denetle** bu deponun [GitHub sürümlerine](https://github.com/snakex21/devspace/releases) bakar. "DevSpace başladığında denetle (günde en fazla bir kez)" açıkken (varsayılan), günde en fazla bir kez bakar ve yalnızca bildirir; siz tıklamadan hiçbir şey kurulmaz.
 
 **İndir ve kur** `devspace-gui.exe`, `devspace.exe` ve `SHA256SUMS` dosyalarını indirir ve her iki dosyayı sağlama toplamlarıyla denetler. Bir toplam eşleşmezse hiçbir şey değişmez. Ardından DevSpace kapanır, dosyalarını değiştirir, önceki dosyaları `.old` olarak saklar ve yeniden başlar. **Yenilikler** sürüm notlarını gösterir. **Önceki sürüme dön** `.old` dosyalarını geri getirir.
 

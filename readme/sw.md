@@ -25,7 +25,7 @@ DevSpace ni seva ndogo ya MCP ya ndani kwa Windows (yenye dirisha), na kwa Linux
 
 ## Kuanza haraka
 
-1. Pakua `devspace-gui.exe` kutoka [Releases](https://github.com/snakex21/devspace-go/releases) na uiweke kwenye folda yake, kwa mfano `C:\DevSpace`. `devspace.exe` ni seva ile ile bila dirisha, kwa koni.
+1. Pakua `devspace-gui.exe` kutoka [Releases](https://github.com/snakex21/devspace/releases) na uiweke kwenye folda yake, kwa mfano `C:\DevSpace`. `devspace.exe` ni seva ile ile bila dirisha, kwa koni.
 2. Kwa anwani ya umma thabiti, pata akaunti ya bure ya [ngrok](https://ngrok.com). Weka `ngrok.exe` kwenye folda ya `tools` karibu na DevSpace, endesha `ngrok config add-authtoken <your token>` mara moja, kisha nakili kikoa chako cha bure kisichobadilika (kwa mfano `name.ngrok-free.app`) kutoka kwenye dashibodi ya ngrok.
 3. Bofya mara mbili `devspace-gui.exe`. Kuanza kwa mara ya kwanza, huandika faili la `devspace.toml` lenye maoni karibu nalo na kuanzisha seva na tuneli.
 4. Katika **Mipangilio**, ongeza folda za miradi yako na ubandike kikoa cha ngrok, kisha bofya **Hifadhi** na **Anzisha upya**.
@@ -37,7 +37,7 @@ Hakuna kisakinishi wala mstari wa amri unaohitajika. Mipangilio yote iko kwenye 
 
 Tangu 3.1, kila toleo pia lina vifurushi vya koni: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) na `devspace-macos-x64.tar.gz` (Intel). Ni seva ile ile yenye zana na tuneli zile zile kama `devspace.exe`, bila dirisha: mipangilio iko kwenye `devspace.toml`. Vifurushi hivi hujengwa na kujaribiwa kiotomatiki kwenye GitHub, lakini bado havijatumiwa sana kwenye kompyuta halisi, kwa hiyo tafadhali ripoti matatizo.
 
-1. Pakua kifurushi cha mfumo wako na `SHA256SUMS` kutoka [Releases](https://github.com/snakex21/devspace-go/releases), kikague (`sha256sum -c SHA256SUMS --ignore-missing`, kwenye macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) kisha kifungue: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Pakua kifurushi cha mfumo wako na `SHA256SUMS` kutoka [Releases](https://github.com/snakex21/devspace/releases), kikague (`sha256sum -c SHA256SUMS --ignore-missing`, kwenye macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) kisha kifungue: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` na, ikiwa zana yako ya kufungua imepoteza ruhusa, `chmod +x devspace`. Kwenye macOS programu haijathibitishwa (notarized); macOS ikikataa kuifungua, endesha `xattr -d com.apple.quarantine devspace` (kwa faili ambalo jumla yake umeikagua tu).
 3. Endesha `./devspace`. Kuanza kwa mara ya kwanza huandika `devspace.toml` yenye maoni kwenye `~/.config/devspace/` kwenye Linux (au `$XDG_CONFIG_HOME/devspace` ikiwa imewekwa) au `~/Library/Application Support/DevSpace/` kwenye macOS, hali yake ikiwa kwenye `.devspace-state` karibu nayo, kisha huanzisha seva na tuneli. Kwa usanidi unaobebeka, weka `devspace.toml` karibu na programu: folda hiyo ndiyo itakayotumika. `--config FILE` huchagua faili jingine.
 4. Programu za tuneli: sakinisha `ngrok` au `cloudflared` (kwenye `PATH` yako) au uziweke kwenye folda ya `tools` karibu na programu au karibu na `devspace.toml`; pinggy hutumia `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI hufungua mojawapo ya folda zako za miradi kama eneo la kazi kisha hutumia zan
 
 ## Masasisho
 
-**Mipangilio → Masasisho → Angalia masasisho** huangalia [matoleo ya GitHub](https://github.com/snakex21/devspace-go/releases) ya hifadhi hii. Kwa "Angalia DevSpace inapoanza (si zaidi ya mara moja kwa siku)" imewashwa (chaguo-msingi), huangalia si zaidi ya mara moja kwa siku na hukuambia tu; hakuna kinachosakinishwa bila bofya lako.
+**Mipangilio → Masasisho → Angalia masasisho** huangalia [matoleo ya GitHub](https://github.com/snakex21/devspace/releases) ya hifadhi hii. Kwa "Angalia DevSpace inapoanza (si zaidi ya mara moja kwa siku)" imewashwa (chaguo-msingi), huangalia si zaidi ya mara moja kwa siku na hukuambia tu; hakuna kinachosakinishwa bila bofya lako.
 
 **Pakua na usakinishe** hupakua `devspace-gui.exe`, `devspace.exe` na `SHA256SUMS` na kukagua faili zote mbili dhidi ya jumla za ukaguzi. Jumla isipolingana, hakuna kinachobadilika. Kisha DevSpace hufunga, hubadilisha faili zake, huhifadhi za awali kama `.old` na kuanza tena. **Kipya ni nini** huonyesha maelezo ya toleo. **Rejesha toleo lililotangulia** hurejesha faili za `.old`.
 

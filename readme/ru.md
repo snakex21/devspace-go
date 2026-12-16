@@ -25,7 +25,7 @@ DevSpace — это небольшой локальный MCP-сервер дл�
 
 ## Быстрый старт
 
-1. Скачайте `devspace-gui.exe` из [Releases](https://github.com/snakex21/devspace-go/releases) и положите его в отдельную папку, например `C:\DevSpace`. `devspace.exe` — тот же сервер без окна, для консоли.
+1. Скачайте `devspace-gui.exe` из [Releases](https://github.com/snakex21/devspace/releases) и положите его в отдельную папку, например `C:\DevSpace`. `devspace.exe` — тот же сервер без окна, для консоли.
 2. Для постоянного публичного адреса создайте бесплатную учётную запись [ngrok](https://ngrok.com). Положите `ngrok.exe` в папку `tools` рядом с DevSpace, один раз выполните `ngrok config add-authtoken <your token>` и скопируйте свой бесплатный статический домен (например `name.ngrok-free.app`) из панели ngrok.
 3. Дважды щёлкните `devspace-gui.exe`. При первом запуске он запишет рядом файл `devspace.toml` с комментариями и запустит сервер и туннель.
 4. В разделе **Настройки** добавьте папки своих проектов и вставьте домен ngrok, затем нажмите **Сохранить** и **Перезапустить**.
@@ -37,7 +37,7 @@ DevSpace — это небольшой локальный MCP-сервер дл�
 
 Начиная с 3.1, в каждом выпуске есть также консольные пакеты: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) и `devspace-macos-x64.tar.gz` (Intel). Это тот же сервер с теми же инструментами и туннелями, что и `devspace.exe`, только без окна: настройки находятся в `devspace.toml`. Эти пакеты автоматически собираются и тестируются на GitHub, но на реальных компьютерах пока использовались мало, поэтому, пожалуйста, сообщайте о проблемах.
 
-1. Скачайте пакет для своей системы и `SHA256SUMS` со страницы [Releases](https://github.com/snakex21/devspace-go/releases), проверьте их (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) и распакуйте: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Скачайте пакет для своей системы и `SHA256SUMS` со страницы [Releases](https://github.com/snakex21/devspace/releases), проверьте их (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) и распакуйте: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` и, если распаковщик потерял права, `chmod +x devspace`. На macOS программа не нотаризована; если macOS не открывает её, выполните `xattr -d com.apple.quarantine devspace` (только для файла, сумму которого вы проверили).
 3. Запустите `./devspace`. При первом запуске он создаст `devspace.toml` с комментариями в `~/.config/devspace/` на Linux (или `$XDG_CONFIG_HOME/devspace`, если задано) либо в `~/Library/Application Support/DevSpace/` на macOS; состояние будет в `.devspace-state` рядом, и запустятся сервер и туннель. Для переносной схемы положите `devspace.toml` рядом с программой: тогда используется эта папка. `--config FILE` выбирает другой файл.
 4. Программы туннеля: установите `ngrok` или `cloudflared` (в `PATH`) или положите их в папку `tools` рядом с программой или рядом с `devspace.toml`; pinggy использует `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ DevSpace протестирован с ChatGPT. Claude и Gemini следуют 
 
 ## Обновления
 
-**Настройки → Обновления → Проверить обновления** проверяет [релизы GitHub](https://github.com/snakex21/devspace-go/releases) этого репозитория. Если включено «Проверять при запуске DevSpace (не чаще раза в день)» (по умолчанию), проверка выполняется не чаще раза в день и лишь сообщает о новой версии; ничего не устанавливается без вашего нажатия.
+**Настройки → Обновления → Проверить обновления** проверяет [релизы GitHub](https://github.com/snakex21/devspace/releases) этого репозитория. Если включено «Проверять при запуске DevSpace (не чаще раза в день)» (по умолчанию), проверка выполняется не чаще раза в день и лишь сообщает о новой версии; ничего не устанавливается без вашего нажатия.
 
 **Скачать и установить** скачивает `devspace-gui.exe`, `devspace.exe` и `SHA256SUMS` и проверяет оба файла по контрольным суммам. Если сумма не совпадает, ничего не меняется. Затем DevSpace закрывается, заменяет свои файлы, сохраняет предыдущие как `.old` и запускается снова. **Что нового** показывает примечания к выпуску. **Вернуть предыдущую версию** возвращает файлы `.old`.
 

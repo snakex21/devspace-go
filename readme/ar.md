@@ -25,7 +25,7 @@ DevSpace هو خادم MCP محلي صغير لنظام Windows (مع نافذة
 
 ## البدء السريع
 
-1. نزّل `devspace-gui.exe` من [Releases](https://github.com/snakex21/devspace-go/releases) وضعه في مجلد خاص به، مثلاً `C:\DevSpace`. الملف `devspace.exe` هو الخادم نفسه بلا نافذة، للاستخدام في وحدة التحكم.
+1. نزّل `devspace-gui.exe` من [Releases](https://github.com/snakex21/devspace/releases) وضعه في مجلد خاص به، مثلاً `C:\DevSpace`. الملف `devspace.exe` هو الخادم نفسه بلا نافذة، للاستخدام في وحدة التحكم.
 2. للحصول على عنوان عام ثابت، أنشئ حساباً مجانياً على [ngrok](https://ngrok.com). ضع `ngrok.exe` في مجلد باسم `tools` بجوار DevSpace، ونفّذ `ngrok config add-authtoken <your token>` مرة واحدة، وانسخ نطاقك الثابت المجاني (مثلاً `name.ngrok-free.app`) من لوحة ngrok.
 3. انقر نقراً مزدوجاً على `devspace-gui.exe`. في التشغيل الأول يكتب ملف `devspace.toml` مُعلَّقاً بجانبه، ثم يشغّل الخادم والنفق.
 4. في **الإعدادات**، أضف مجلدات مشاريعك والصق نطاق ngrok، ثم انقر **حفظ** و**إعادة التشغيل**.
@@ -37,7 +37,7 @@ DevSpace هو خادم MCP محلي صغير لنظام Windows (مع نافذة
 
 منذ الإصدار 3.1 تتوفر لكل إصدار أيضاً حزم وحدة التحكم: `devspace-linux-x64.tar.gz` و`devspace-linux-arm64.tar.gz` و`devspace-macos-arm64.tar.gz` (Apple silicon) و`devspace-macos-x64.tar.gz` (Intel). وهو الخادم نفسه بالأدوات والأنفاق نفسها كما في `devspace.exe`، لكن بلا نافذة: الإعدادات موجودة في `devspace.toml`. تُبنى هذه الحزم وتُختبر تلقائياً على GitHub، لكنها لم تُستخدم كثيراً على أجهزة حقيقية حتى الآن، لذا أبلغ عن أي مشكلة.
 
-1. نزّل الحزمة المناسبة لنظامك و`SHA256SUMS` من [Releases](https://github.com/snakex21/devspace-go/releases)، وتحقق منهما (`sha256sum -c SHA256SUMS --ignore-missing`، وعلى macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) ثم فكّ ضغطها: `tar -xzf devspace-linux-x64.tar.gz`.
+1. نزّل الحزمة المناسبة لنظامك و`SHA256SUMS` من [Releases](https://github.com/snakex21/devspace/releases)، وتحقق منهما (`sha256sum -c SHA256SUMS --ignore-missing`، وعلى macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) ثم فكّ ضغطها: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` وإذا فقدت أداة فك الضغط صلاحية التنفيذ فنفّذ `chmod +x devspace`. على macOS البرنامج غير معتمد من Apple؛ إذا رفض macOS فتحه فنفّذ `xattr -d com.apple.quarantine devspace` (فقط لملف تحققت من مجموعه).
 3. شغّل `./devspace`. عند أول تشغيل يكتب ملف `devspace.toml` مُعلَّقاً في `~/.config/devspace/` على Linux (أو `$XDG_CONFIG_HOME/devspace` إذا كان مضبوطاً) أو في `~/Library/Application Support/DevSpace/` على macOS، وحالته في `.devspace-state` بجانبه، ثم يشغّل الخادم والنفق. للاستخدام المحمول ضع ملف `devspace.toml` بجانب البرنامج: عندها يُستخدم ذلك المجلد. الخيار `--config FILE` يختار ملفاً آخر.
 4. برامج الأنفاق: ثبّت `ngrok` أو `cloudflared` (في `PATH` لديك) أو ضعهما في مجلد `tools` بجانب البرنامج أو بجانب `devspace.toml`؛ وpinggy يستخدم `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ DevSpace هو خادم MCP محلي صغير لنظام Windows (مع نافذة
 
 ## التحديثات
 
-**الإعدادات → التحديثات → التحقق من التحديثات** تبحث في [إصدارات GitHub](https://github.com/snakex21/devspace-go/releases) لهذا المستودع. مع تفعيل "التحقق عند بدء تشغيل DevSpace (مرة واحدة يوميًا كحد أقصى)" (الافتراضي)، يتحقق مرة واحدة يومياً على الأكثر ويخبرك فقط؛ ولا يُثبَّت شيء دون نقرتك.
+**الإعدادات → التحديثات → التحقق من التحديثات** تبحث في [إصدارات GitHub](https://github.com/snakex21/devspace/releases) لهذا المستودع. مع تفعيل "التحقق عند بدء تشغيل DevSpace (مرة واحدة يوميًا كحد أقصى)" (الافتراضي)، يتحقق مرة واحدة يومياً على الأكثر ويخبرك فقط؛ ولا يُثبَّت شيء دون نقرتك.
 
 **تنزيل وتثبيت** ينزّل `devspace-gui.exe` و`devspace.exe` و`SHA256SUMS`، ويتحقق من الملفين مقابل المجاميع. إذا لم يتطابق مجموع، فلا يتغير شيء. ثم يُغلق DevSpace، ويستبدل ملفاته، ويحتفظ بالملفات السابقة بلاحقة `.old`، ويعيد التشغيل. **ما الجديد** يعرض ملاحظات الإصدار. **استعادة الإصدار السابق** يعيد ملفات `.old`.
 

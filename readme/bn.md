@@ -25,7 +25,7 @@ DevSpace হলো Windows-এর জন্য (উইন্ডোসহ) এব
 
 ## দ্রুত শুরু
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases) থেকে `devspace-gui.exe` ডাউনলোড করুন এবং এটি একটি আলাদা ফোল্ডারে রাখুন, যেমন `C:\DevSpace`। `devspace.exe` একই সার্ভার, তবে উইন্ডো ছাড়া, কনসোলের জন্য।
+1. [Releases](https://github.com/snakex21/devspace/releases) থেকে `devspace-gui.exe` ডাউনলোড করুন এবং এটি একটি আলাদা ফোল্ডারে রাখুন, যেমন `C:\DevSpace`। `devspace.exe` একই সার্ভার, তবে উইন্ডো ছাড়া, কনসোলের জন্য।
 2. একটি স্থির পাবলিক ঠিকানার জন্য একটি বিনামূল্যের [ngrok](https://ngrok.com) অ্যাকাউন্ট নিন। `ngrok.exe` DevSpace-এর পাশের একটি `tools` ফোল্ডারে রাখুন, একবার `ngrok config add-authtoken <your token>` চালান, এবং ngrok ড্যাশবোর্ড থেকে আপনার বিনামূল্যের স্ট্যাটিক ডোমেইন (যেমন `name.ngrok-free.app`) কপি করুন।
 3. `devspace-gui.exe`-তে ডাবল-ক্লিক করুন। প্রথমবার চালু হলে এটি নিজের পাশে একটি মন্তব্যসহ `devspace.toml` লেখে এবং সার্ভার ও টানেল চালু করে।
 4. **সেটিংস**-এ আপনার প্রকল্প ফোল্ডার যোগ করুন এবং ngrok ডোমেইন পেস্ট করুন, তারপর **সংরক্ষণ** ও **আবার শুরু করুন** ক্লিক করুন।
@@ -37,7 +37,7 @@ DevSpace হলো Windows-এর জন্য (উইন্ডোসহ) এব
 
 3.1 থেকে প্রতিটি রিলিজে কনসোল প্যাকেজও থাকে: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) এবং `devspace-macos-x64.tar.gz` (Intel)। এটি `devspace.exe`-এর মতো একই টুল ও টানেলসহ একই সার্ভার, শুধু উইন্ডো ছাড়া: সেটিংস থাকে `devspace.toml`-এ। এই প্যাকেজগুলো GitHub-এ স্বয়ংক্রিয়ভাবে তৈরি ও পরীক্ষা হয়, কিন্তু আসল কম্পিউটারে এখনো কম ব্যবহার হয়েছে, তাই সমস্যা হলে জানাবেন।
 
-1. আপনার সিস্টেমের জন্য প্যাকেজ এবং [Releases](https://github.com/snakex21/devspace-go/releases) থেকে `SHA256SUMS` ডাউনলোড করুন, সেগুলো যাচাই করুন (`sha256sum -c SHA256SUMS --ignore-missing`, macOS-এ `shasum -a 256 -c SHA256SUMS --ignore-missing`) এবং আনজিপ করুন: `tar -xzf devspace-linux-x64.tar.gz`।
+1. আপনার সিস্টেমের জন্য প্যাকেজ এবং [Releases](https://github.com/snakex21/devspace/releases) থেকে `SHA256SUMS` ডাউনলোড করুন, সেগুলো যাচাই করুন (`sha256sum -c SHA256SUMS --ignore-missing`, macOS-এ `shasum -a 256 -c SHA256SUMS --ignore-missing`) এবং আনজিপ করুন: `tar -xzf devspace-linux-x64.tar.gz`।
 2. `cd devspace-linux-x64` এবং, যদি আনপ্যাক করার টুল অনুমতি হারিয়ে থাকে, `chmod +x devspace`। macOS-এ প্রোগ্রামটি নোটারাইজড নয়; macOS যদি খুলতে না দেয়, `xattr -d com.apple.quarantine devspace` চালান (শুধু সেই ফাইলের জন্য যার সাম আপনি যাচাই করেছেন)।
 3. `./devspace` চালান। প্রথমবার চালুর সময় এটি Linux-এ `~/.config/devspace/`-এ (সেট থাকলে `$XDG_CONFIG_HOME/devspace`) অথবা macOS-এ `~/Library/Application Support/DevSpace/`-এ একটি মন্তব্যসহ `devspace.toml` লেখে, পাশে `.devspace-state`-এ অবস্থা রাখে, এবং সার্ভার ও টানেল চালু করে। পোর্টেবল সেটআপের জন্য প্রোগ্রামের পাশে একটি `devspace.toml` রাখুন: তখন সেই ফোল্ডার ব্যবহৃত হয়। `--config FILE` অন্য ফাইল বেছে নেয়।
 4. টানেল প্রোগ্রাম: `ngrok` বা `cloudflared` ইনস্টল করুন (আপনার `PATH`-এ) অথবা প্রোগ্রামের বা `devspace.toml`-এর পাশের `tools` ফোল্ডারে রাখুন; pinggy `ssh` (OpenSSH) ব্যবহার করে।
@@ -146,7 +146,7 @@ AI আপনার একটি প্রকল্প ফোল্ডারক�
 
 ## আপডেট
 
-**সেটিংস → আপডেট → আপডেটের জন্য দেখুন** এই রিপোজিটরির [GitHub releases](https://github.com/snakex21/devspace-go/releases) দেখে। "DevSpace চালু হওয়ার সময় দেখুন (দিনে সর্বোচ্চ একবার)" চালু থাকলে (ডিফল্ট), এটি দিনে সর্বোচ্চ একবার দেখে এবং শুধু জানায়; আপনার ক্লিক ছাড়া কিছুই ইনস্টল হয় না।
+**সেটিংস → আপডেট → আপডেটের জন্য দেখুন** এই রিপোজিটরির [GitHub releases](https://github.com/snakex21/devspace/releases) দেখে। "DevSpace চালু হওয়ার সময় দেখুন (দিনে সর্বোচ্চ একবার)" চালু থাকলে (ডিফল্ট), এটি দিনে সর্বোচ্চ একবার দেখে এবং শুধু জানায়; আপনার ক্লিক ছাড়া কিছুই ইনস্টল হয় না।
 
 **ডাউনলোড ও ইনস্টল** `devspace-gui.exe`, `devspace.exe` ও `SHA256SUMS` ডাউনলোড করে এবং দুটি ফাইল চেকসামের সঙ্গে মিলিয়ে দেখে। কোনো সাম না মিললে কিছুই বদলায় না। তারপর DevSpace বন্ধ হয়, তার ফাইল প্রতিস্থাপন করে, আগেরগুলো `.old` হিসেবে রাখে এবং আবার চালু হয়। **নতুন কী আছে** রিলিজ নোট দেখায়। **আগের সংস্করণে ফিরুন** `.old` ফাইলগুলো ফিরিয়ে আনে।
 

@@ -25,7 +25,7 @@ DevSpace je malý lokálny MCP server pre Windows (s oknom) a pre Linux a macOS 
 
 ## Rýchly štart
 
-1. Stiahnite `devspace-gui.exe` zo sekcie [Releases](https://github.com/snakex21/devspace-go/releases) a uložte ho do vlastného priečinka, napríklad `C:\DevSpace`. `devspace.exe` je ten istý server bez okna, určený pre konzolu.
+1. Stiahnite `devspace-gui.exe` zo sekcie [Releases](https://github.com/snakex21/devspace/releases) a uložte ho do vlastného priečinka, napríklad `C:\DevSpace`. `devspace.exe` je ten istý server bez okna, určený pre konzolu.
 2. Pre stabilnú verejnú adresu si vytvorte bezplatný účet na [ngrok](https://ngrok.com). Uložte `ngrok.exe` do priečinka `tools` vedľa DevSpace, raz spustite `ngrok config add-authtoken <your token>` a skopírujte si svoju bezplatnú statickú doménu (napríklad `name.ngrok-free.app`) z ngrok panela.
 3. Dvakrát kliknite na `devspace-gui.exe`. Pri prvom spustení vedľa seba zapíše komentovaný súbor `devspace.toml` a spustí server a tunel.
 4. V sekcii **Nastavenia** pridajte priečinky svojich projektov a vložte ngrok doménu, potom kliknite na **Uložiť** a **Reštartovať**.
@@ -37,7 +37,7 @@ Nie je potrebný žiadny inštalátor ani príkazový riadok. Všetky nastavenia
 
 Od verzie 3.1 má každé vydanie aj konzolové balíky: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) a `devspace-macos-x64.tar.gz` (Intel). Je to ten istý server s rovnakými nástrojmi a tunelmi ako `devspace.exe`, len bez okna: nastavenia sú v `devspace.toml`. Tieto balíky sa automaticky zostavujú a testujú na GitHube, ale na skutočných počítačoch zatiaľ neboli veľmi používané, preto prosím hláste problémy.
 
-1. Stiahnite balík pre svoj systém a `SHA256SUMS` zo sekcie [Releases](https://github.com/snakex21/devspace-go/releases), skontrolujte ich (`sha256sum -c SHA256SUMS --ignore-missing`, na macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) a rozbaľte: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Stiahnite balík pre svoj systém a `SHA256SUMS` zo sekcie [Releases](https://github.com/snakex21/devspace/releases), skontrolujte ich (`sha256sum -c SHA256SUMS --ignore-missing`, na macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) a rozbaľte: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` a ak rozbaľovací nástroj stratil práva, `chmod +x devspace`. Na macOS program nie je notarizovaný; ak macOS odmietne jeho otvorenie, spustite `xattr -d com.apple.quarantine devspace` (len pre súbor, ktorého kontrolný súčet ste overili).
 3. Spustite `./devspace`. Pri prvom spustení zapíše komentovaný `devspace.toml` do `~/.config/devspace/` v Linuxe (alebo `$XDG_CONFIG_HOME/devspace`, ak je nastavené) či do `~/Library/Application Support/DevSpace/` na macOS, so stavom v priečinku `.devspace-state` vedľa neho, a spustí server a tunel. Pre prenosné nastavenie dajte `devspace.toml` vedľa programu: použije sa potom tento priečinok. `--config SÚBOR` vyberie iný súbor.
 4. Programy tunelov: nainštalujte `ngrok` alebo `cloudflared` (v `PATH`) alebo ich uložte do priečinka `tools` vedľa programu či vedľa `devspace.toml`; pinggy používa `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI otvorí jeden z vašich projektových priečinkov ako pracovný priestor a po
 
 ## Aktualizácie
 
-**Nastavenia → Aktualizácie → Skontrolovať aktualizácie** kontroluje [vydania na GitHube](https://github.com/snakex21/devspace-go/releases) tohto repozitára. S zapnutým „Kontrolovať pri spustení DevSpace (najviac raz denne)“ (predvolene) kontroluje najviac raz denne a iba vás informuje; nič sa nenainštaluje bez vášho kliknutia.
+**Nastavenia → Aktualizácie → Skontrolovať aktualizácie** kontroluje [vydania na GitHube](https://github.com/snakex21/devspace/releases) tohto repozitára. S zapnutým „Kontrolovať pri spustení DevSpace (najviac raz denne)“ (predvolene) kontroluje najviac raz denne a iba vás informuje; nič sa nenainštaluje bez vášho kliknutia.
 
 **Stiahnuť a nainštalovať** stiahne `devspace-gui.exe`, `devspace.exe` a `SHA256SUMS` a overí oba súbory podľa súčtov. Ak súčet nesedí, nič sa nezmení. Potom sa DevSpace zavrie, nahradí svoje súbory, predchádzajúce uchová ako `.old` a znovu sa spustí. **Čo je nové** zobrazí poznámky k vydaniu. **Obnoviť predchádzajúcu verziu** obnoví súbory `.old`.
 

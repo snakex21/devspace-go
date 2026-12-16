@@ -25,7 +25,7 @@ DevSpace adalah server MCP lokal kecil untuk Windows (dengan jendela), dan untuk
 
 ## Mulai cepat
 
-1. Unduh `devspace-gui.exe` dari [Releases](https://github.com/snakex21/devspace-go/releases) dan letakkan di folder tersendiri, misalnya `C:\DevSpace`. `devspace.exe` adalah server yang sama tanpa jendela, untuk konsol.
+1. Unduh `devspace-gui.exe` dari [Releases](https://github.com/snakex21/devspace/releases) dan letakkan di folder tersendiri, misalnya `C:\DevSpace`. `devspace.exe` adalah server yang sama tanpa jendela, untuk konsol.
 2. Untuk alamat publik yang stabil, daftar akun ngrok gratis di [ngrok](https://ngrok.com). Letakkan `ngrok.exe` di folder `tools` di samping DevSpace, jalankan `ngrok config add-authtoken <your token>` sekali, dan salin domain statis gratis Anda (misalnya `name.ngrok-free.app`) dari dasbor ngrok.
 3. Klik dua kali `devspace-gui.exe`. Pada kali pertama dijalankan, aplikasi ini menulis `devspace.toml` yang berisi komentar di sebelahnya, lalu menjalankan server dan terowongan.
 4. Di **Pengaturan**, tambahkan folder proyek Anda dan tempelkan domain ngrok, lalu klik **Simpan** dan **Mulai ulang**.
@@ -37,7 +37,7 @@ Tidak perlu penginstal atau baris perintah. Semua pengaturan ada di jendela dan 
 
 Sejak 3.1 setiap rilis juga memiliki paket konsol: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) dan `devspace-macos-x64.tar.gz` (Intel). Ini adalah server yang sama dengan alat dan terowongan yang sama seperti `devspace.exe`, tanpa jendela: pengaturannya ada di `devspace.toml`. Paket-paket ini dibangun dan diuji otomatis di GitHub, tetapi belum banyak dipakai di komputer sungguhan, jadi silakan laporkan masalah yang Anda temukan.
 
-1. Unduh paket untuk sistem Anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace-go/releases), periksa (`sha256sum -c SHA256SUMS --ignore-missing`, di macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`), lalu ekstrak: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Unduh paket untuk sistem Anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace/releases), periksa (`sha256sum -c SHA256SUMS --ignore-missing`, di macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`), lalu ekstrak: `tar -xzf devspace-linux-x64.tar.gz`.
 2. Jalankan `cd devspace-linux-x64` dan, jika alat ekstraksi Anda menghilangkan izin eksekusi, jalankan `chmod +x devspace`. Di macOS program belum dinotarisasi; jika macOS menolak membukanya, jalankan `xattr -d com.apple.quarantine devspace` (hanya untuk file yang sumnya sudah Anda periksa).
 3. Jalankan `./devspace`. Pada kali pertama dijalankan, program menulis `devspace.toml` yang berisi komentar ke `~/.config/devspace/` di Linux (atau `$XDG_CONFIG_HOME/devspace` jika diatur) atau `~/Library/Application Support/DevSpace/` di macOS, dengan statusnya di `.devspace-state` di sebelahnya, lalu menjalankan server dan terowongan. Untuk pemakaian portabel, letakkan `devspace.toml` di samping program: folder itu yang kemudian dipakai. `--config FILE` memilih file lain.
 4. Program terowongan: pasang `ngrok` atau `cloudflared` (di `PATH` Anda) atau letakkan di folder `tools` di samping program atau di samping `devspace.toml`; pinggy memakai `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI membuka salah satu folder proyek Anda sebagai ruang kerja, lalu menggunakan a
 
 ## Pembaruan
 
-**Pengaturan → Pembaruan → Periksa pembaruan** memeriksa [rilis GitHub](https://github.com/snakex21/devspace-go/releases) repositori ini. Dengan "Periksa saat DevSpace dimulai (paling banyak sekali sehari)" aktif (default), pemeriksaan dilakukan paling banyak sekali sehari dan hanya memberi tahu; tidak ada yang dipasang tanpa klik Anda.
+**Pengaturan → Pembaruan → Periksa pembaruan** memeriksa [rilis GitHub](https://github.com/snakex21/devspace/releases) repositori ini. Dengan "Periksa saat DevSpace dimulai (paling banyak sekali sehari)" aktif (default), pemeriksaan dilakukan paling banyak sekali sehari dan hanya memberi tahu; tidak ada yang dipasang tanpa klik Anda.
 
 **Unduh dan pasang** mengunduh `devspace-gui.exe`, `devspace.exe` dan `SHA256SUMS`, lalu memeriksa kedua file itu dengan jumlah checksum-nya. Jika jumlahnya tidak cocok, tidak ada yang berubah. Jika cocok, DevSpace menutup diri, mengganti file-filenya, menyimpan file lama sebagai `.old`, dan berjalan lagi. **Yang baru** menampilkan catatan rilis. **Pulihkan versi sebelumnya** mengembalikan file `.old`.
 

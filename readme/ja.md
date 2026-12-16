@@ -25,7 +25,7 @@ DevSpaceはWindows向け（ウィンドウ付き）と、Linux・macOS向け（�
 
 ## クイックスタート
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases)から`devspace-gui.exe`をダウンロードし、専用のフォルダー（例: `C:\DevSpace`）に入れます。`devspace.exe`は同じサーバーをウィンドウなしで動かすもので、コンソール用です。
+1. [Releases](https://github.com/snakex21/devspace/releases)から`devspace-gui.exe`をダウンロードし、専用のフォルダー（例: `C:\DevSpace`）に入れます。`devspace.exe`は同じサーバーをウィンドウなしで動かすもので、コンソール用です。
 2. 固定の公開アドレスを得るには、[ngrok](https://ngrok.com)で無料アカウントを作成します。`ngrok.exe`をDevSpaceの隣の`tools`フォルダーに入れ、`ngrok config add-authtoken <your token>`を一度実行し、ngrokのダッシュボードから無料の固定ドメイン（例: `name.ngrok-free.app`）をコピーします。
 3. `devspace-gui.exe`をダブルクリックします。初回起動時に、隣にコメント付きの`devspace.toml`を書き出し、サーバーとトンネルを起動します。
 4. **設定**でプロジェクトのフォルダーを追加し、ngrokドメインを貼り付けてから、**保存**と**再起動**をクリックします。
@@ -37,7 +37,7 @@ DevSpaceはWindows向け（ウィンドウ付き）と、Linux・macOS向け（�
 
 3.1 以降、どのリリースにもコンソール用パッケージがあります: `devspace-linux-x64.tar.gz`、`devspace-linux-arm64.tar.gz`、`devspace-macos-arm64.tar.gz`（Apple シリコン）、`devspace-macos-x64.tar.gz`（Intel）。これは`devspace.exe`と同じツールとトンネルを備えた同じサーバーで、ウィンドウはありません。設定は`devspace.toml`にあります。これらのパッケージはGitHub上で自動的にビルドとテストされていますが、実機での利用はまだ少ないため、問題があればご報告ください。
 
-1. お使いのシステム用のパッケージと`SHA256SUMS`を[Releases](https://github.com/snakex21/devspace-go/releases)からダウンロードし、検証（`sha256sum -c SHA256SUMS --ignore-missing`、macOSでは`shasum -a 256 -c SHA256SUMS --ignore-missing`）してから展開します: `tar -xzf devspace-linux-x64.tar.gz`。
+1. お使いのシステム用のパッケージと`SHA256SUMS`を[Releases](https://github.com/snakex21/devspace/releases)からダウンロードし、検証（`sha256sum -c SHA256SUMS --ignore-missing`、macOSでは`shasum -a 256 -c SHA256SUMS --ignore-missing`）してから展開します: `tar -xzf devspace-linux-x64.tar.gz`。
 2. `cd devspace-linux-x64` を実行し、展開ツールで実行権限が失われた場合は`chmod +x devspace`を実行します。macOSではプログラムはAppleによる公証を受けていません。macOSが開くのを拒否する場合は、`xattr -d com.apple.quarantine devspace`を実行してください（サムを確認したファイルに対してのみ）。
 3. `./devspace`を実行します。初回起動時に、Linuxでは`~/.config/devspace/`（設定されている場合は`$XDG_CONFIG_HOME/devspace`）、macOSでは`~/Library/Application Support/DevSpace/`に、コメント付きの`devspace.toml`を書き出します。状態は隣の`.devspace-state`に保存され、サーバーとトンネルが起動します。持ち運び可能な構成にするには、`devspace.toml`をプログラムの隣に置きます。そのフォルダーが使われます。`--config FILE`で別のファイルを指定できます。
 4. トンネル用のプログラム: `ngrok`または`cloudflared`をインストールして`PATH`に通すか、プログラムまたは`devspace.toml`の隣にある`tools`フォルダーに入れます。pinggyは`ssh`（OpenSSH）を使います。
@@ -146,7 +146,7 @@ AIはプロジェクトフォルダーの1つをワークスペースとして�
 
 ## アップデート
 
-**設定 → アップデート → アップデートを確認**は、このリポジトリの[GitHubリリース](https://github.com/snakex21/devspace-go/releases)を確認します。"DevSpace の起動時に確認（1 日に最大 1 回）"がオン（既定）の場合、確認は1日1回までで、通知のみを行います。クリックしない限り何もインストールされません。
+**設定 → アップデート → アップデートを確認**は、このリポジトリの[GitHubリリース](https://github.com/snakex21/devspace/releases)を確認します。"DevSpace の起動時に確認（1 日に最大 1 回）"がオン（既定）の場合、確認は1日1回までで、通知のみを行います。クリックしない限り何もインストールされません。
 
 **ダウンロードしてインストール**は`devspace-gui.exe`、`devspace.exe`、`SHA256SUMS`をダウンロードし、2つのファイルをチェックサムと照合します。チェックサムが一致しない場合は何も変更されません。一致すれば、DevSpaceは終了し、ファイルを置き換え、古いファイルを`.old`として残してから再起動します。**新機能**はリリースノートを表示します。**以前のバージョンに戻す**は`.old`ファイルを元に戻します。
 

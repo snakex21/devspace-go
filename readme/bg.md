@@ -25,7 +25,7 @@ DevSpace е малък локален MCP сървър за Windows (с проз
 
 ## Бърз старт
 
-1. Изтеглете `devspace-gui.exe` от [Releases](https://github.com/snakex21/devspace-go/releases) и го поставете в отделна папка, например `C:\DevSpace`. `devspace.exe` е същият сървър без прозорец, за конзола.
+1. Изтеглете `devspace-gui.exe` от [Releases](https://github.com/snakex21/devspace/releases) и го поставете в отделна папка, например `C:\DevSpace`. `devspace.exe` е същият сървър без прозорец, за конзола.
 2. За постоянен публичен адрес създайте безплатен акаунт в [ngrok](https://ngrok.com). Поставете `ngrok.exe` в папка `tools` до DevSpace, изпълнете `ngrok config add-authtoken <your token>` веднъж и копирайте безплатния си статичен домейн (например `name.ngrok-free.app`) от таблото на ngrok.
 3. Щракнете два пъти върху `devspace-gui.exe`. При първото стартиране той записва коментиран `devspace.toml` до себе си и стартира сървъра и тунела.
 4. В **Настройки** добавете папките на вашите проекти и поставете домейна на ngrok, след това щракнете **Запази** и **Рестартирай**.
@@ -37,7 +37,7 @@ DevSpace е малък локален MCP сървър за Windows (с проз
 
 От версия 3.1 всяко издание има и пакети за конзола: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) и `devspace-macos-x64.tar.gz` (Intel). Това е същият сървър със същите инструменти и тунели като `devspace.exe`, но без прозорец: настройките са в `devspace.toml`. Тези пакети се изграждат и тестват автоматично в GitHub, но на реални компютри все още са използвани малко, затова моля докладвайте проблемите.
 
-1. Изтеглете пакета за вашата система и `SHA256SUMS` от [Releases](https://github.com/snakex21/devspace-go/releases), проверете ги (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) и ги разархивирайте: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Изтеглете пакета за вашата система и `SHA256SUMS` от [Releases](https://github.com/snakex21/devspace/releases), проверете ги (`sha256sum -c SHA256SUMS --ignore-missing`, на macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) и ги разархивирайте: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64` и, ако инструментът за разархивиране е загубил правата, `chmod +x devspace`. На macOS програмата не е нотаризирана; ако macOS откаже да я отвори, изпълнете `xattr -d com.apple.quarantine devspace` (само за файл, чиято сума сте проверили).
 3. Стартирайте `./devspace`. При първото стартиране той записва коментиран `devspace.toml` в `~/.config/devspace/` на Linux (`$XDG_CONFIG_HOME/devspace`, ако е зададено) или в `~/Library/Application Support/DevSpace/` на macOS, със състоянието в `.devspace-state` до него, и стартира сървъра и тунела. За преносима настройка поставете `devspace.toml` до програмата: тогава се използва тази папка. `--config FILE` избира друг файл.
 4. Програми за тунели: инсталирайте `ngrok` или `cloudflared` (във вашия `PATH`) или ги поставете в папка `tools` до програмата или до `devspace.toml`; pinggy използва `ssh` (OpenSSH).
@@ -146,7 +146,7 @@ AI отваря една от вашите папки на проекти кат
 
 ## Актуализации
 
-**Настройки → Актуализации → Проверка за актуализации** проверява [GitHub releases](https://github.com/snakex21/devspace-go/releases) на това хранилище. С включено "Проверка при стартиране на DevSpace (най-много веднъж на ден)" (по подразбиране) проверява най-много веднъж на ден и само ви уведомява; нищо не се инсталира без ваш клик.
+**Настройки → Актуализации → Проверка за актуализации** проверява [GitHub releases](https://github.com/snakex21/devspace/releases) на това хранилище. С включено "Проверка при стартиране на DevSpace (най-много веднъж на ден)" (по подразбиране) проверява най-много веднъж на ден и само ви уведомява; нищо не се инсталира без ваш клик.
 
 **Изтегляне и инсталиране** изтегля `devspace-gui.exe`, `devspace.exe` и `SHA256SUMS` и проверява двата файла според контролните суми. Ако някоя сума не съвпада, нищо не се променя. След това DevSpace се затваря, заменя файловете си, запазва предишните като `.old` и се стартира отново. **Какво е новото** показва бележките към версията. **Възстановяване на предишната версия** възстановява `.old` файловете.
 

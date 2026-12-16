@@ -25,7 +25,7 @@ DevSpace ونڈوز کے لیے (ونڈو کے ساتھ) اور Linux اور mac
 
 ## فوری آغاز
 
-1. [Releases](https://github.com/snakex21/devspace-go/releases) سے `devspace-gui.exe` ڈاؤن لوڈ کریں اور اسے اس کے اپنے فولڈر میں رکھیں، مثلاً `C:\DevSpace`۔ `devspace.exe` وہی سرور ہے جو بغیر ونڈو کے کنسول کے لیے ہے۔
+1. [Releases](https://github.com/snakex21/devspace/releases) سے `devspace-gui.exe` ڈاؤن لوڈ کریں اور اسے اس کے اپنے فولڈر میں رکھیں، مثلاً `C:\DevSpace`۔ `devspace.exe` وہی سرور ہے جو بغیر ونڈو کے کنسول کے لیے ہے۔
 2. ایک مستقل عوامی پتے کے لیے [ngrok](https://ngrok.com) کا مفت اکاؤنٹ بنائیں۔ `ngrok.exe` کو DevSpace کے ساتھ والے `tools` فولڈر میں رکھیں، `ngrok config add-authtoken <your token>` ایک بار چلائیں، اور ngrok ڈیش بورڈ سے اپنا مفت جامد ڈومین (مثلاً `name.ngrok-free.app`) کاپی کریں۔
 3. `devspace-gui.exe` پر ڈبل کلک کریں۔ پہلی بار شروع کرنے پر یہ اپنے ساتھ ایک تبصروں والی `devspace.toml` فائل لکھے گا اور سرور اور ٹنل شروع کرے گا۔
 4. **ترتیبات** میں اپنے پروجیکٹ فولڈرز شامل کریں اور ngrok ڈومین پیسٹ کریں، پھر **محفوظ کریں** اور **دوبارہ شروع کریں** پر کلک کریں۔
@@ -37,7 +37,7 @@ DevSpace ونڈوز کے لیے (ونڈو کے ساتھ) اور Linux اور mac
 
 ورژن 3.1 سے ہر ریلیز میں کنسول پیکجز بھی ہیں: `devspace-linux-x64.tar.gz`، `devspace-linux-arm64.tar.gz`، `devspace-macos-arm64.tar.gz` (Apple silicon) اور `devspace-macos-x64.tar.gz` (Intel)۔ یہ وہی سرور ہے جو `devspace.exe` کے ساتھ وہی ٹولز اور ٹنلز رکھتا ہے، بغیر ونڈو کے: ترتیبات `devspace.toml` میں ہیں۔ یہ پیکجز GitHub پر خودکار طور پر بنتے اور ٹیسٹ ہوتے ہیں، لیکن حقیقی مشینوں پر ان کا استعمال ابھی کم ہوا ہے، اس لیے مسائل کی اطلاع دیں۔
 
-1. اپنے سسٹم کا پیکج اور `SHA256SUMS` [Releases](https://github.com/snakex21/devspace-go/releases) سے ڈاؤن لوڈ کریں، ان کی جانچ کریں (`sha256sum -c SHA256SUMS --ignore-missing`، macOS پر `shasum -a 256 -c SHA256SUMS --ignore-missing`) اور پھر کھولیں: `tar -xzf devspace-linux-x64.tar.gz`۔
+1. اپنے سسٹم کا پیکج اور `SHA256SUMS` [Releases](https://github.com/snakex21/devspace/releases) سے ڈاؤن لوڈ کریں، ان کی جانچ کریں (`sha256sum -c SHA256SUMS --ignore-missing`، macOS پر `shasum -a 256 -c SHA256SUMS --ignore-missing`) اور پھر کھولیں: `tar -xzf devspace-linux-x64.tar.gz`۔
 2. `cd devspace-linux-x64` اور اگر آپ کے ان پیک کرنے والے ٹول نے موڈ ضائع کر دیا ہو تو `chmod +x devspace`۔ macOS پر پروگرام notarized نہیں ہے؛ اگر macOS اسے کھولنے سے انکار کرے تو `xattr -d com.apple.quarantine devspace` چلائیں (صرف اس فائل کے لیے جس کا سم آپ نے چیک کیا ہو)۔
 3. `./devspace` چلائیں۔ پہلی بار شروع ہونے پر یہ Linux پر `~/.config/devspace/` میں (اگر `$XDG_CONFIG_HOME/devspace` سیٹ ہو تو وہاں) یا macOS پر `~/Library/Application Support/DevSpace/` میں تبصروں والی `devspace.toml` لکھتا ہے، اس کی حالت اس کے ساتھ `.devspace-state` میں رہتی ہے، اور سرور اور ٹنل شروع کرتا ہے۔ پورٹیبل سیٹ اپ کے لیے `devspace.toml` کو پروگرام کے ساتھ رکھیں: تب وہی فولڈر استعمال ہوتا ہے۔ `--config FILE` کوئی اور فائل چنتا ہے۔
 4. ٹنل پروگرام: `ngrok` یا `cloudflared` انسٹال کریں (اپنے `PATH` میں) یا انہیں پروگرام کے ساتھ یا `devspace.toml` کے ساتھ والے `tools` فولڈر میں رکھیں؛ pinggy `ssh` (OpenSSH) استعمال کرتا ہے۔
@@ -146,7 +146,7 @@ AI آپ کے پروجیکٹ فولڈرز میں سے ایک کو ورک اسپی
 
 ## اپ ڈیٹس
 
-**ترتیبات → اپ ڈیٹس → اپ ڈیٹس چیک کریں** اس ریپوزٹری کی [GitHub ریلیزز](https://github.com/snakex21/devspace-go/releases) کو دیکھتا ہے۔ "DevSpace شروع ہونے پر چیک کریں (دن میں زیادہ سے زیادہ ایک بار)" آن ہونے پر (ڈیفالٹ)، یہ دن میں زیادہ سے زیادہ ایک بار دیکھتا ہے اور صرف بتاتا ہے؛ آپ کے کلک کے بغیر کچھ انسٹال نہیں ہوتا۔
+**ترتیبات → اپ ڈیٹس → اپ ڈیٹس چیک کریں** اس ریپوزٹری کی [GitHub ریلیزز](https://github.com/snakex21/devspace/releases) کو دیکھتا ہے۔ "DevSpace شروع ہونے پر چیک کریں (دن میں زیادہ سے زیادہ ایک بار)" آن ہونے پر (ڈیفالٹ)، یہ دن میں زیادہ سے زیادہ ایک بار دیکھتا ہے اور صرف بتاتا ہے؛ آپ کے کلک کے بغیر کچھ انسٹال نہیں ہوتا۔
 
 **ڈاؤن لوڈ اور انسٹال کریں** `devspace-gui.exe`، `devspace.exe` اور `SHA256SUMS` ڈاؤن لوڈ کرتا ہے اور دونوں فائلوں کو چیک سمز سے جانچتا ہے۔ اگر کوئی مجموعہ مطابقت نہ رکھے تو کچھ نہیں بدلتا۔ پھر DevSpace بند ہوتا ہے، اپنی فائلیں بدلتا ہے، پچھلی فائلیں `.old` کے طور پر رکھتا ہے اور دوبارہ شروع ہوتا ہے۔ **نیا کیا ہے** ریلیز نوٹس دکھاتا ہے۔ **پچھلا ورژن بحال کریں** `.old` فائلیں واپس لاتا ہے۔
 

@@ -25,7 +25,7 @@ DevSpace 是一个适用于 Windows（带窗口）以及 Linux 和 macOS（控�
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/snakex21/devspace-go/releases) 下载 `devspace-gui.exe`，放入其自己的文件夹，例如 `C:\DevSpace`。`devspace.exe` 是同一个服务器的无窗口版本，适用于控制台。
+1. 从 [Releases](https://github.com/snakex21/devspace/releases) 下载 `devspace-gui.exe`，放入其自己的文件夹，例如 `C:\DevSpace`。`devspace.exe` 是同一个服务器的无窗口版本，适用于控制台。
 2. 如需稳定的公共地址，请注册一个免费的 [ngrok](https://ngrok.com) 账户。将 `ngrok.exe` 放入 DevSpace 旁边的 `tools` 文件夹，运行一次 `ngrok config add-authtoken <your token>`，然后从 ngrok 控制面板复制您的免费静态域名（例如 `name.ngrok-free.app`）。
 3. 双击 `devspace-gui.exe`。首次启动时，它会在自身旁边写入一个带注释的 `devspace.toml`，并启动服务器和隧道。
 4. 在 **设置** 中添加您的项目文件夹并粘贴 ngrok 域名，然后点击 **保存** 和 **重新启动**。
@@ -37,7 +37,7 @@ DevSpace 是一个适用于 Windows（带窗口）以及 Linux 和 macOS（控�
 
 自 3.1 起，每个版本还提供控制台安装包：`devspace-linux-x64.tar.gz`、`devspace-linux-arm64.tar.gz`、`devspace-macos-arm64.tar.gz`（Apple silicon）和 `devspace-macos-x64.tar.gz`（Intel）。它与 `devspace.exe` 是同一个服务器，具有相同的工具和隧道，只是没有窗口：设置保存在 `devspace.toml` 中。这些安装包在 GitHub 上自动构建和测试，但在真实机器上使用还很少，因此请报告遇到的问题。
 
-1. 从 [Releases](https://github.com/snakex21/devspace-go/releases) 下载适用于您系统的安装包和 `SHA256SUMS`，进行校验（`sha256sum -c SHA256SUMS --ignore-missing`，macOS 上为 `shasum -a 256 -c SHA256SUMS --ignore-missing`），然后解压：`tar -xzf devspace-linux-x64.tar.gz`。
+1. 从 [Releases](https://github.com/snakex21/devspace/releases) 下载适用于您系统的安装包和 `SHA256SUMS`，进行校验（`sha256sum -c SHA256SUMS --ignore-missing`，macOS 上为 `shasum -a 256 -c SHA256SUMS --ignore-missing`），然后解压：`tar -xzf devspace-linux-x64.tar.gz`。
 2. `cd devspace-linux-x64`；如果解压工具丢失了执行权限，则运行 `chmod +x devspace`。macOS 上该程序未经公证；如果 macOS 拒绝打开它，请运行 `xattr -d com.apple.quarantine devspace`（仅针对您已校验过校验和的文件）。
 3. 运行 `./devspace`。首次启动时，它会在 Linux 上把带注释的 `devspace.toml` 写入 `~/.config/devspace/`（若设置了 `$XDG_CONFIG_HOME` 则写入 `$XDG_CONFIG_HOME/devspace`），在 macOS 上写入 `~/Library/Application Support/DevSpace/`，状态保存在旁边的 `.devspace-state` 中，并启动服务器和隧道。若需便携式设置，请将 `devspace.toml` 放在程序旁边：此时将使用该文件夹。`--config FILE` 可指定其他文件。
 4. 隧道程序：安装 `ngrok` 或 `cloudflared`（放在您的 `PATH` 中），或将它们放入程序旁边或 `devspace.toml` 旁边的 `tools` 文件夹；pinggy 使用 `ssh`（OpenSSH）。
@@ -146,7 +146,7 @@ AI 会将一个项目文件夹作为工作区打开，然后使用以下工具�
 
 ## 更新
 
-**设置 → 更新 → 检查更新** 会查看本仓库的 [GitHub 发布版本](https://github.com/snakex21/devspace-go/releases)。开启“DevSpace 启动时检查（每天最多一次）”（默认）后，它每天最多检查一次，且仅作提示；未经您点击，不会安装任何内容。
+**设置 → 更新 → 检查更新** 会查看本仓库的 [GitHub 发布版本](https://github.com/snakex21/devspace/releases)。开启“DevSpace 启动时检查（每天最多一次）”（默认）后，它每天最多检查一次，且仅作提示；未经您点击，不会安装任何内容。
 
 **下载并安装** 会下载 `devspace-gui.exe`、`devspace.exe` 和 `SHA256SUMS`，并用校验和检查这两个文件。如果校验和不匹配，则不会有任何更改。随后 DevSpace 关闭、替换其文件、将旧文件保留为 `.old` 并重新启动。**新内容** 显示发布说明。**恢复到上一版本** 恢复 `.old` 文件。
 

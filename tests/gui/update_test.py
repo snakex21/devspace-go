@@ -18,7 +18,7 @@ import psutil
 u = ctypes.windll.user32
 U_AUTO, U_CHECK, U_INSTALL, U_CHANGES, U_ROLLBACK = 261, 262, 263, 264, 265
 MARK = b"\0DEVSPACE-TEST-UPDATE-3.9.0"
-REPO = "snakex21/devspace-go"
+REPO = "snakex21/devspace"
 
 work = os.path.normpath(os.path.abspath(os.path.join(gt.WORK, "update")))  # forward slashes in arguments work too
 shutil.rmtree(work, ignore_errors=True)

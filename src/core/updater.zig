@@ -25,7 +25,7 @@
 const std = @import("std");
 
 /// The repository whose releases are used.
-pub const repo = "snakex21/devspace-go";
+pub const repo = "snakex21/devspace";
 pub const api_base = "https://api.github.com";
 pub const assets = [_][]const u8{ "devspace-gui.exe", "devspace.exe" };
 pub const sums_name = "SHA256SUMS";

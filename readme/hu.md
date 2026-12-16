@@ -25,7 +25,7 @@ A DevSpace egy kis helyi MCP-kiszolgáló Windowsra (ablakkal), valamint Linuxra
 
 ## Gyors kezdés
 
-1. Töltsd le a `devspace-gui.exe` fájlt a [Releases](https://github.com/snakex21/devspace-go/releases) oldalról, és tedd külön mappába, például `C:\DevSpace`. A `devspace.exe` ugyanaz a kiszolgáló ablak nélkül, konzolhoz.
+1. Töltsd le a `devspace-gui.exe` fájlt a [Releases](https://github.com/snakex21/devspace/releases) oldalról, és tedd külön mappába, például `C:\DevSpace`. A `devspace.exe` ugyanaz a kiszolgáló ablak nélkül, konzolhoz.
 2. Egy állandó nyilvános címhez szerezz ingyenes fiókot a [ngrok](https://ngrok.com) oldalon. Tedd az `ngrok.exe` fájlt a DevSpace melletti `tools` mappába, egyszer futtasd az `ngrok config add-authtoken <your token>` parancsot, és másold ki az ingyenes statikus domainedet (például `name.ngrok-free.app`) az ngrok irányítópultjáról.
 3. Kattints duplán a `devspace-gui.exe` fájlra. Az első indításkor mellé ír egy kommentekkel ellátott `devspace.toml` fájlt, és elindítja a kiszolgálót és az alagutat.
 4. A **Beállítások** részben add hozzá a projektmappáidat és illeszd be az ngrok domaint, majd kattints a **Mentés** és a **Újraindítás** gombra.
@@ -37,7 +37,7 @@ Nincs szükség telepítőre és parancssorra. Minden beállítás az ablakban �
 
 A 3.1-es verziótól kezdve minden kiadás tartalmaz konzolos csomagokat is: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) és `devspace-macos-x64.tar.gz` (Intel). Ugyanaz a kiszolgáló ugyanazokkal az eszközökkel és alagutakkal, mint a `devspace.exe`, ablak nélkül: a beállítások a `devspace.toml` fájlban vannak. Ezeket a csomagokat a GitHubon automatikusan építik és tesztelik, de valódi gépeken még keveset használták, ezért kérjük, jelezd a problémákat.
 
-1. Töltsd le a rendszerednek megfelelő csomagot és a `SHA256SUMS` fájlt a [Releases](https://github.com/snakex21/devspace-go/releases) oldalról, ellenőrizd (`sha256sum -c SHA256SUMS --ignore-missing`, macOS-en `shasum -a 256 -c SHA256SUMS --ignore-missing`), és csomagold ki: `tar -xzf devspace-linux-x64.tar.gz`.
+1. Töltsd le a rendszerednek megfelelő csomagot és a `SHA256SUMS` fájlt a [Releases](https://github.com/snakex21/devspace/releases) oldalról, ellenőrizd (`sha256sum -c SHA256SUMS --ignore-missing`, macOS-en `shasum -a 256 -c SHA256SUMS --ignore-missing`), és csomagold ki: `tar -xzf devspace-linux-x64.tar.gz`.
 2. `cd devspace-linux-x64`, és ha a kicsomagoló eszköz elvesztette a jogosultságot, `chmod +x devspace`. macOS-en a program nincs notarizálva; ha a macOS nem nyitja meg, futtasd: `xattr -d com.apple.quarantine devspace` (csak olyan fájlra, amelynek az összegét ellenőrizted).
 3. Futtasd: `./devspace`. Az első indításkor kommentekkel ellátott `devspace.toml` fájlt ír Linuxon a `~/.config/devspace/` mappába (vagy a `$XDG_CONFIG_HOME/devspace` mappába, ha be van állítva), macOS-en a `~/Library/Application Support/DevSpace/` mappába, az állapota pedig a mellette lévő `.devspace-state` mappában van; majd elindítja a kiszolgálót és az alagutat. Hordozható beállításhoz tegyél `devspace.toml` fájlt a program mellé: akkor azt a mappát használja. A `--config FILE` másik fájlt választ.
 4. Alagútprogramok: telepítsd az `ngrok`-ot vagy a `cloudflared`-ot (a `PATH`-ban), vagy tedd őket a program vagy a `devspace.toml` melletti `tools` mappába; a pinggy az `ssh`-t (OpenSSH) használja.
@@ -146,7 +146,7 @@ Az AI az egyik projektmappádat munkaterületként nyitja meg, majd ezeket az es
 
 ## Frissítések
 
-A **Beállítások → Frissítések → Frissítések keresése** ellenőrzi ennek a tárolónak a [GitHub-kiadásait](https://github.com/snakex21/devspace-go/releases). A "Keresés a DevSpace indulásakor (legfeljebb naponta egyszer)" bekapcsolt állapotában (alapértelmezés) legfeljebb naponta egyszer néz rá, és csak tájékoztat; semmi nem települ a kattintásod nélkül.
+A **Beállítások → Frissítések → Frissítések keresése** ellenőrzi ennek a tárolónak a [GitHub-kiadásait](https://github.com/snakex21/devspace/releases). A "Keresés a DevSpace indulásakor (legfeljebb naponta egyszer)" bekapcsolt állapotában (alapértelmezés) legfeljebb naponta egyszer néz rá, és csak tájékoztat; semmi nem települ a kattintásod nélkül.
 
 A **Letöltés és telepítés** letölti a `devspace-gui.exe`, a `devspace.exe` és a `SHA256SUMS` fájlokat, és ellenőrzi mindkét fájlt az összegek alapján. Ha egy összeg nem egyezik, semmi nem változik. Különben a DevSpace bezáródik, lecseréli a fájljait, a korábbiakat `.old` néven megőrzi, és újraindul. A **Újdonságok** megmutatja a kiadási megjegyzéseket. A **Az előző verzió visszaállítása** visszaállítja a `.old` fájlokat.
 
