@@ -66,60 +66,16 @@ pub const version = core.mcp.server_version;
 
 // ------------------------------------------------------------ crash log (X1/X3)
 
-var crash_dir_buf: [std.fs.max_path_bytes]u8 = undefined;
-var crash_dir: []const u8 = "";
-
 pub const panic = std.debug.FullPanic(crashPanic);
 
 fn crashPanic(msg: []const u8, first_trace_addr: ?usize) noreturn {
-    writeCrashLog(msg, first_trace_addr orelse @returnAddress());
-    std.debug.defaultPanic(msg, first_trace_addr);
-}
-
-fn writeCrashLog(msg: []const u8, addr: usize) void {
-    if (crash_dir.len == 0) return;
-    var st: log.SYSTEMTIME = undefined;
-    GetLocalTime(&st);
-    var name_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = std.fmt.bufPrint(&name_buf, "{s}\\crash-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.txt", .{ crash_dir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond }) catch return;
-    const f = std.fs.cwd().createFile(path, .{}) catch return;
-    defer f.close();
-    var buf: [4096]u8 = undefined;
-    var w = f.writer(&buf);
-    const out = &w.interface;
-    out.print("DevSpace {s} crashed.\nMessage: {s}\nAddress: 0x{x}\n\nStack:\n", .{ version, msg, addr }) catch {};
-    if (std.debug.getSelfDebugInfo()) |di| {
-        std.debug.writeCurrentStackTrace(out, di, .no_color, addr) catch {};
-    } else |_| out.print("  (no debug information)\n", .{}) catch {};
-    appendLogTail(out);
-    out.flush() catch {};
-    // Tell the user where it is (stderr is the console in console mode).
-    var fba_buf: [1024]u8 = undefined;
-    var fba = std.heap.FixedBufferAllocator.init(&fba_buf);
-    std.debug.print("\n{s}\n", .{i18n.t(fba.allocator(), "console.crashed", &.{path})});
-}
-
-/// The last 200 lines of devspace.log (read without allocating).
-fn appendLogTail(out: *std.Io.Writer) void {
-    var pbuf: [std.fs.max_path_bytes]u8 = undefined;
-    const p = std.fmt.bufPrint(&pbuf, "{s}\\devspace.log", .{crash_dir}) catch return;
-    const f = std.fs.cwd().openFile(p, .{}) catch return;
-    defer f.close();
-    var tail: [32 * 1024]u8 = undefined;
-    const size = (f.stat() catch return).size;
-    const start = if (size > tail.len) size - tail.len else 0;
-    const n = f.preadAll(&tail, start) catch return;
-    var text: []const u8 = tail[0..n];
-    var lines: usize = 0;
-    var i: usize = text.len;
-    while (i > 0) : (i -= 1) {
-        if (text[i - 1] == '\n') {
-            lines += 1;
-            if (lines > 200) break;
-        }
+    if (core.crash.write(msg, first_trace_addr orelse @returnAddress())) |path| {
+        // Tell the user where it is (stderr is the console in console mode).
+        var fba_buf: [1024]u8 = undefined;
+        var fba = std.heap.FixedBufferAllocator.init(&fba_buf);
+        std.debug.print("\n{s}\n", .{i18n.t(fba.allocator(), "console.crashed", &.{path})});
     }
-    text = text[i..];
-    out.print("\nLast log lines:\n{s}\n", .{text}) catch {};
+    std.debug.defaultPanic(msg, first_trace_addr);
 }
 
 extern "kernel32" fn GetLocalTime(*log.SYSTEMTIME) callconv(.winapi) void;
@@ -255,7 +211,7 @@ pub fn main() !u8 {
 
     show_activity = cfg.activity == .short;
     core.mcp.activity_width = consoleWidth() -| 11;
-    crash_dir = std.fmt.bufPrint(&crash_dir_buf, "{s}\\logs", .{cfg.state_dir}) catch "";
+    core.crash.setDir(cfg.state_dir);
     log.open(cfg.state_dir) catch |e| std.debug.print("(log file not available: {s})\n", .{@errorName(e)});
     defer log.close();
     var sink_ctx: u8 = 0;

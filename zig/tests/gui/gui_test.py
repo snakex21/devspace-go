@@ -25,6 +25,7 @@ RESULTS = []
 user32 = ctypes.windll.user32
 WM_COMMAND, WM_CLOSE = 0x0111, 0x0010
 ID_START, ID_STOP, ID_RESTART = 100, 101, 102
+ID_JOB_STOP0 = 114
 
 
 def check(name, cond, detail=""):
@@ -53,7 +54,7 @@ def up():
 
 
 def call(name, args):
-    if name != "open_default_workspace":
+    if name not in ("open_default_workspace", "bash_jobs"):
         args = dict(args, workspaceId="default")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                        "params": {"name": name, "arguments": args}}).encode()
@@ -108,7 +109,7 @@ provider = 'off'
     shot = os.path.join(WORK, "gui-real.bmp")
     if os.path.exists(shot):
         os.remove(shot)
-    proc = subprocess.Popen([EXE, "--config", cfg, "--theme=light", f"--shot={shot}", "--shot-after=14000"])
+    proc = subprocess.Popen([EXE, "--config", cfg, "--theme=light", f"--shot={shot}", "--shot-after=22000"])
     try:
         check("G1 starts serving on launch", wait_for(up, 15))
         hwnd = None
@@ -125,6 +126,15 @@ provider = 'off'
         text = log_text()
         check("G4 activity lines in the log", "[activity] write" in text and "[activity] bash  exit 3  kod 3" in text, "")
         check("G5 no file contents, no secret", "TAJNA-TREŚĆ" not in text and SECRET not in text)
+
+        # Background job: shown with Stop; Stop ends it.
+        call("bash", {"command": "Start-Sleep -Seconds 120", "background": True})
+        stop_btn = descendants(hwnd).get(ID_JOB_STOP0)
+        shown = stop_btn and wait_for(lambda: user32.IsWindowVisible(ctypes.c_void_p(stop_btn)) != 0, 5)
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, ID_JOB_STOP0, 0)
+        gone = stop_btn and wait_for(lambda: user32.IsWindowVisible(ctypes.c_void_p(stop_btn)) == 0, 5)
+        listing, _ = call("bash_jobs", {"action": "list"})
+        check("G21 background job: listed with Stop; Stop ends it", shown and gone and "Start-Sleep" in listing and "running" not in listing.replace("not running", ""), listing.replace("\n", " | ")[:160])
 
         user32.PostMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, ID_RESTART, 0)
         check("G6 Restart: stopped then serving again",
@@ -145,6 +155,8 @@ provider = 'off'
         if proc.poll() is None:
             proc.kill()
     settings_test()
+    if os.environ.get("GUI_TEST_X2") == "1":
+        x2_test()
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
     return 1 if failed else 0
@@ -277,6 +289,91 @@ provider = 'off'
         blocker.close()
         if proc.poll() is None:
             proc.kill()
+
+
+def gui_windows():
+    """{pid: hwnd} of every DevSpace window."""
+    found = {}
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(h, _):
+        buf = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(ctypes.c_void_p(h), buf, 64)
+        if buf.value == "DevSpaceWindow":
+            p = ctypes.c_ulong()
+            user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+            found[p.value] = h
+        return True
+    user32.EnumWindows(proto(cb), 0)
+    return found
+
+
+def x2_test():
+    """X2: a double-clicked window runs under a supervisor; a crash restarts
+    it with a notice; a crash loop stops; the next start shows the report.
+    Needs a Debug build (the /debug/panic route)."""
+    work = os.path.join(WORK, "x2")
+    ws = os.path.join(work, "ws")
+    os.makedirs(ws, exist_ok=True)
+    port = PORT + 6
+    cfg = os.path.join(work, "devspace.toml")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"[server]\nport = {port}\nlang = 'pl'\nstate_dir = 'state'\n[workspaces]\nroots = ['{ws}']\n[tunnel]\nprovider = 'off'\n")
+    logs = os.path.join(work, "state", "logs")
+    if os.path.isdir(logs):
+        for n in os.listdir(logs):
+            if n.startswith("crash"):
+                os.remove(os.path.join(logs, n))
+    base = f"http://127.0.0.1:{port}"
+
+    def up_():
+        try:
+            urllib.request.urlopen(base + "/healthz", timeout=2).read()
+            return True
+        except Exception:
+            return False
+
+    def panic():
+        try:
+            urllib.request.urlopen(base + "/debug/panic", timeout=5).read()
+        except Exception:
+            pass
+
+    def crashes():
+        return sorted(n for n in os.listdir(logs) if n.startswith("crash-2") and n.endswith(".txt")) if os.path.isdir(logs) else []
+
+    before = set(gui_windows())
+    env = dict(os.environ, DEVSPACE_TEST_PANIC="1", DEVSPACE_TEST_SUPERVISE_MIN_MS="3000")
+    sup = subprocess.Popen([EXE, "--config", cfg, "--theme=dark"], env=env)
+    mine = set()
+    try:
+        ok = wait_for(up_, 15)
+        first = set(gui_windows()) - before
+        mine |= first
+        check("X2 double-click start: the window runs as a child of the supervisor", ok and first and sup.pid not in first)
+        time.sleep(3.5)
+        panic()
+        time.sleep(1)
+        restarted = wait_for(lambda: (set(gui_windows()) - before - first) and up_(), 20)
+        second = set(gui_windows()) - before - first
+        mine |= second
+        check("X2 crash: report written, window started again and serving", restarted and len(crashes()) == 1, str(crashes()))
+        seen = os.path.join(logs, "crash-seen.txt")
+        check("X2 the restarted window shows the report once (crash-seen)", wait_for(lambda: os.path.exists(seen) and open(seen).read().strip() == crashes()[0], 5))
+        time.sleep(1.2)  # a different second for the next report's name
+        panic()
+        stopped = wait_for(lambda: sup.poll() is not None, 15)
+        check("X2 crash loop (sooner than the minimum): the supervisor stops, nothing left serving",
+              stopped and sup.returncode == 3 and not up_() and not (set(gui_windows()) - before), f"exit={sup.poll()}")
+        shot = os.path.join(work, "after-crash.bmp")
+        p = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-start", f"--shot={shot}", "--shot-after=2500"])
+        p.wait(30)
+        check("X2 next start: the newest report is shown", len(crashes()) == 2 and open(seen).read().strip() == crashes()[-1] and os.path.exists(shot))
+    finally:
+        if sup.poll() is None:
+            sup.kill()
+        for pid in mine:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
 
 
 if __name__ == "__main__":

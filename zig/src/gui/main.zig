@@ -35,6 +35,7 @@ const WM_TUNNEL = wx.WM_APP + 2;
 const WM_STARTED = wx.WM_APP + 3;
 const WM_STOPPED = wx.WM_APP + 4;
 const WM_POWERBROADCAST: u32 = 0x0218;
+const WM_JOBS = wx.WM_APP + 5;
 
 const timer_copied: usize = 1;
 const timer_shot: usize = 2;
@@ -42,7 +43,8 @@ const timer_poll: usize = 3;
 
 const State = enum { stopped, starting, running, stopping, failed };
 
-const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search, tab_overview, tab_settings };
+const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search, tab_overview, tab_settings, job_stop0, job_stop1, job_stop2 };
+const max_jobs_shown = 3;
 const n_ids = @typeInfo(Id).@"enum".fields.len;
 
 pub const View = enum { overview, settings };
@@ -80,6 +82,9 @@ const Geo = struct {
     values: [4]w.RECT = undefined,
     notice: w.RECT = undefined,
     log_label: w.RECT = undefined,
+    jobs_label: w.RECT = undefined,
+    job_rows: [max_jobs_shown]w.RECT = undefined,
+    jobs_more: w.RECT = undefined,
     tabs_left: i32 = 0,
     tabs_right: i32 = 0,
     min_w: i32 = 0,
@@ -122,7 +127,60 @@ pub var app: struct {
     shot_after_ms: u32 = 2500,
     autostart: bool = true,
     geo: Geo = .{},
+    /// X2: started again by the supervisor after a crash.
+    after_crash: bool = false,
+    /// A crash report not shown yet (path), shown under the card.
+    crash_note: Buf = .{},
 } = .{};
+
+/// Running background jobs, as last read from the shell (window thread).
+const JobRow = struct { id: [6]u8 = undefined, cmd: Buf = .{}, survive: bool = false };
+var jobs: [max_jobs_shown]JobRow = @splat(.{});
+var jobs_n: usize = 0;
+var jobs_more: usize = 0;
+
+/// Reads the running background jobs; relayouts when the count changes.
+fn refreshJobs() void {
+    var n: usize = 0;
+    var more: usize = 0;
+    if (app.state == .running) if (app.svc) |svc| {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        const list = svc.shell.list(arena.allocator()) catch &.{};
+        for (list) |j| {
+            if (!j.running) continue;
+            if (n == max_jobs_shown) {
+                more += 1;
+                continue;
+            }
+            @memcpy(jobs[n].id[0..@min(6, j.id.len)], j.id[0..@min(6, j.id.len)]);
+            jobs[n].cmd.set(j.command);
+            jobs[n].survive = j.survive;
+            n += 1;
+        }
+    };
+    const relayout = n != jobs_n or more != jobs_more;
+    jobs_n = n;
+    jobs_more = more;
+    if (relayout) {
+        layout();
+        if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0080);
+    } else if (n > 0) {
+        if (app.hwnd) |h| _ = w.InvalidateRect(h, null, 0);
+    }
+}
+
+/// Called by the shell from any thread when a job starts or ends.
+fn onJobsChanged() void {
+    _ = wx.PostMessageW(app.hwnd, WM_JOBS, 0, 0);
+}
+
+fn stopJob(i: usize) void {
+    if (i >= jobs_n) return;
+    const svc = app.svc orelse return;
+    _ = svc.shell.stop(&jobs[i].id); // bounded: kills the job's process tree, does not wait for output
+    refreshJobs();
+}
 
 var ring: model.Ring = undefined;
 var log_posted = std.atomic.Value(bool).init(false);
@@ -246,6 +304,7 @@ fn startWorker() void {
     info_mutex.unlock();
     log.status("{s}", .{tr("console.ready")});
     app.running_sig = settings.signature(&svc.cfg);
+    svc.shell.on_change = onJobsChanged;
     app.started_svc = svc;
     ok = true;
     if (!app.demo) svc.startTunnel(.{ .func = onTunnel }) catch |e| log.err("tunnel: {s}", .{@errorName(e)});
@@ -375,6 +434,7 @@ fn retext() void {
         .{ .copy, "window.copy" },                   .{ .open_folder, "window.open_folder" }, .{ .seg_all, "window.filter_all" },
         .{ .seg_tools, "window.filter_tools" },      .{ .seg_conn, "window.filter_connection" }, .{ .seg_err, "window.filter_errors" },
         .{ .details, "window.details" },             .{ .tab_overview, "settings.tab_overview" }, .{ .tab_settings, "settings.tab_settings" },
+        .{ .job_stop0, "window.job_stop" },          .{ .job_stop1, "window.job_stop" },      .{ .job_stop2, "window.job_stop" },
     };
     for (pairs) |p| setText(p[0], tr(p[1]));
     syncAddressButtons();
@@ -423,6 +483,9 @@ fn showView(v: View) void {
     for ([_]Id{ .start, .stop, .restart, .copy, .show, .open_folder, .seg_all, .seg_tools, .seg_conn, .seg_err, .details, .search }) |id| if (ctl(id)) |h| {
         _ = w.ShowWindow(h, show);
     };
+    if (v == .settings) for (0..max_jobs_shown) |i| if (ctl(@enumFromInt(@intFromEnum(Id.job_stop0) + i))) |h| {
+        _ = w.ShowWindow(h, w.SW_HIDE);
+    };
     if (app.log_view) |h| _ = w.ShowWindow(h, show);
     if (app.settings_page) |h| _ = w.ShowWindow(h, if (v == .settings) w.SW_SHOW else w.SW_HIDE);
     layout();
@@ -456,6 +519,11 @@ fn createControls() void {
     makeButton(.details, "window.details", w.BS_AUTOCHECKBOX | wx.WS_GROUP);
     makeButton(.tab_overview, "settings.tab_overview", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
     makeButton(.tab_settings, "settings.tab_settings", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
+    for (0..max_jobs_shown) |i| {
+        const id: Id = @enumFromInt(@intFromEnum(Id.job_stop0) + i);
+        makeButton(id, "window.job_stop", w.BS_PUSHBUTTON);
+        if (ctl(id)) |h| _ = w.ShowWindow(h, w.SW_HIDE);
+    }
     skin.setEdge(ctl(.tab_overview), .first);
     skin.setEdge(ctl(.tab_settings), .last);
     _ = w.SendMessageW(ctl(.tab_overview).?, wx.BM_SETCHECK, 1, 0);
@@ -666,6 +734,35 @@ fn layout() void {
     const buttons_w = x - m;
     y += ch + px(20);
 
+    // Background jobs that are running, each with Stop.
+    for (0..max_jobs_shown) |i| {
+        const h = ctl(@enumFromInt(@intFromEnum(Id.job_stop0) + i)) orelse continue;
+        if (i >= jobs_n) {
+            _ = w.ShowWindow(h, w.SW_HIDE);
+            continue;
+        }
+    }
+    if (jobs_n > 0) {
+        _ = wx.SelectObject(dc, app.bold);
+        g.jobs_label = .{ .left = m, .top = y, .right = W - m, .bottom = y + th };
+        _ = wx.SelectObject(dc, app.font);
+        y += th + px(6);
+        const stop_w = buttonWidth(dc, "window.job_stop");
+        for (0..jobs_n) |i| {
+            const id: Id = @enumFromInt(@intFromEnum(Id.job_stop0) + i);
+            place(id, W - m - stop_w, y, stop_w, ch);
+            if (ctl(id)) |h| _ = w.ShowWindow(h, w.SW_SHOW);
+            g.job_rows[i] = .{ .left = m, .top = y, .right = W - m - stop_w - px(12), .bottom = y + ch };
+            y += ch + px(4);
+        }
+        g.jobs_more = .{ .left = m, .top = y, .right = W - m, .bottom = y };
+        if (jobs_more > 0) {
+            g.jobs_more.bottom = y + th;
+            y += th + px(4);
+        }
+        y += px(12);
+    }
+
     // Log toolbar.
     _ = wx.SelectObject(dc, app.bold);
     const log_w = wx.textWidth8(dc, tr("window.log"));
@@ -754,6 +851,31 @@ fn paint(hwnd: w.HWND) void {
 
     if (g.notice.bottom > g.notice.top) if (noticeText()) |nt| wx.drawText(dc, nt.text, g.notice, theme.toneColor(nt.tone), wx.DT_WORDBREAK);
 
+    if (jobs_n > 0) {
+        _ = wx.SelectObject(dc, app.bold);
+        wx.drawText(dc, tr("window.jobs"), g.jobs_label, pal.text, one);
+        _ = wx.SelectObject(dc, app.font);
+        for (jobs[0..jobs_n], 0..) |*j, i| {
+            var r = g.job_rows[i];
+            const idw = wx.textWidth8(dc, "000000");
+            wx.drawText(dc, &j.id, .{ .left = r.left, .top = r.top, .right = r.left + idw, .bottom = r.bottom }, pal.muted, one);
+            r.left += idw + px(12);
+            if (j.survive) {
+                const sw = wx.textWidth8(dc, tr("window.job_survives"));
+                wx.drawText(dc, tr("window.job_survives"), .{ .left = r.right - sw, .top = r.top, .right = r.right, .bottom = r.bottom }, pal.warn, one);
+                r.right -= sw + px(12);
+            }
+            wx.drawMiddle(dc, j.cmd.get(), r, pal.text, one);
+        }
+        if (jobs_more > 0) {
+            var nb: [12]u8 = undefined;
+            var fb: [64]u8 = undefined;
+            var fba = std.heap.FixedBufferAllocator.init(&fb);
+            const more = i18n.t(fba.allocator(), "window.jobs_more", &.{std.fmt.bufPrint(&nb, "{d}", .{jobs_more}) catch "?"});
+            wx.drawText(dc, more, g.jobs_more, pal.muted, one);
+        }
+    }
+
     _ = wx.SelectObject(dc, app.bold);
     wx.drawText(dc, tr("window.log"), g.log_label, pal.text, one);
 }
@@ -762,6 +884,7 @@ fn paint(hwnd: w.HWND) void {
 /// a restart.
 fn noticeText() ?struct { text: []const u8, tone: theme.Tone } {
     if (app.state == .failed and app.problem.n > 0) return .{ .text = app.problem.get(), .tone = .bad };
+    if (app.crash_note.n > 0) return .{ .text = app.crash_note.get(), .tone = .warn };
     if (app.restart_needed and app.state == .running) return .{ .text = tr("window.restart_needed"), .tone = .warn };
     return null;
 }
@@ -777,7 +900,10 @@ fn dupe(buf: []u8, s: []const u8) []const u8 {
 fn command(id: u16, code: u32) void {
     const e = std.meta.intToEnum(Id, id) catch return;
     switch (e) {
-        .start => startService(),
+        .start => {
+            app.crash_note.n = 0;
+            startService();
+        },
         .stop => stopService(),
         .restart => {
             app.restart_pending = true;
@@ -806,6 +932,7 @@ fn command(id: u16, code: u32) void {
         .search => if (code == wx.EN_CHANGE) readFilter(),
         .tab_overview => showView(.overview),
         .tab_settings => showView(.settings),
+        .job_stop0, .job_stop1, .job_stop2 => stopJob(@intFromEnum(e) - @intFromEnum(Id.job_stop0)),
     }
 }
 
@@ -853,6 +980,7 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
                 setText(.copy, tr("window.copy"));
             } else if (wp == timer_poll) {
                 settings.poll();
+                refreshJobs(); // jobs that ended by themselves
             } else if (wp == timer_shot) {
                 _ = w.KillTimer(hwnd, timer_shot);
                 if (app.shot) |p| wx.saveWindowBmp(hwnd, p) catch |e| log.err("screenshot: {s}", .{@errorName(e)});
@@ -863,6 +991,10 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
         WM_LOG => {
             log_posted.store(false, .release);
             logview.update();
+            return 0;
+        },
+        WM_JOBS => {
+            refreshJobs();
             return 0;
         },
         WM_TUNNEL => {
@@ -962,6 +1094,8 @@ fn run(inst: w.HINSTANCE) !i32 {
     const exe_dir = try std.fs.selfExeDirPathAlloc(arena);
     app.cfg_path = try std.fs.path.join(arena, &.{ exe_dir, config.file_name });
     var lang_override: ?[]const u8 = null;
+    var child = false;
+    var no_supervise = false;
     const args = try std.process.argsAlloc(arena);
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
@@ -991,6 +1125,12 @@ fn run(inst: w.HINSTANCE) !i32 {
             app.shot_after_ms = std.fmt.parseInt(u32, v, 10) catch 2500;
         } else if (argValue(a, "--shot")) |v| {
             app.shot = v;
+        } else if (std.mem.eql(u8, a, "--child")) {
+            child = true;
+        } else if (std.mem.eql(u8, a, "--after-crash")) {
+            app.after_crash = true;
+        } else if (std.mem.eql(u8, a, "--no-supervise")) {
+            no_supervise = true;
         } else if (argValue(a, "--size")) |v| {
             var it = std.mem.splitScalar(u8, v, 'x');
             const sw = std.fmt.parseInt(i32, it.next() orelse "", 10) catch 0;
@@ -999,6 +1139,10 @@ fn run(inst: w.HINSTANCE) !i32 {
         }
     }
     app.base_dir = std.fs.path.dirname(app.cfg_path) orelse exe_dir;
+    // X2: a double-click starts a small supervisor that runs the window as a
+    // child and starts it again after a crash (screenshots and tests run the
+    // window directly).
+    if (!child and !no_supervise and app.shot == null) return supervise(arena, args);
 
     // Language and log folder from the settings, if they can be read now.
     var lang: []const u8 = "auto";
@@ -1016,6 +1160,8 @@ fn run(inst: w.HINSTANCE) !i32 {
     labels = makeLabels();
     ring = try model.Ring.init(gpa, model.capacity);
     log.open(state_dir) catch {};
+    core.crash.setDir(state_dir);
+    noteCrash(arena);
     defer log.close();
     log.addSink(.{ .ctx = &ring, .func = sink });
 
@@ -1079,4 +1225,66 @@ fn isDialogKey(msg: *w.MSG) bool {
     const h = app.hwnd orelse return false;
     if (msg.message != wx.WM_KEYDOWN or msg.wParam != 0x09) return false;
     return IsDialogMessageW(h, msg) != 0;
+}
+
+// ------------------------------------------------------------------ crashes (X2)
+
+pub const panic = std.debug.FullPanic(guiPanic);
+
+fn guiPanic(msg: []const u8, first_trace_addr: ?usize) noreturn {
+    _ = core.crash.write(msg, first_trace_addr orelse @returnAddress());
+    std.debug.defaultPanic(msg, first_trace_addr); // exit code 3: the supervisor restarts the window
+}
+
+/// A crash report that has not been shown yet becomes the notice under the
+/// card (once: its name is kept in logs\crash-seen.txt).
+fn noteCrash(a: std.mem.Allocator) void {
+    const latest = core.crash.newest(a) orelse return;
+    const name = std.fs.path.basename(latest.path);
+    const seen_path = std.fs.path.join(a, &.{ core.crash.dir, "crash-seen.txt" }) catch return;
+    var buf: [128]u8 = undefined;
+    const seen = std.fs.cwd().readFile(seen_path, &buf) catch "";
+    if (std.mem.eql(u8, std.mem.trim(u8, seen, " \r\n"), name)) return;
+    std.fs.cwd().writeFile(.{ .sub_path = seen_path, .data = name }) catch {};
+    app.crash_note.set(i18n.t(a, if (app.after_crash) "window.crash_restarted" else "window.crash_previous", &.{latest.path}));
+}
+
+/// Debug builds only (tests): DEVSPACE_TEST_SUPERVISE_MIN_MS shortens the
+/// minute a window must have run before a crash restarts it.
+fn superviseMinMs() u64 {
+    if (@import("builtin").mode == .Debug) {
+        var b: [32]u8 = undefined;
+        var fba = std.heap.FixedBufferAllocator.init(&b);
+        if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_SUPERVISE_MIN_MS")) |v| return std.fmt.parseInt(u64, v, 10) catch 60_000 else |_| {}
+    }
+    return 60_000;
+}
+
+/// Runs the window as a child process. A crash (exit code 3 from a panic, or
+/// an exception code) restarts it once it has run for a minute; a crash
+/// sooner than that is a crash loop: the supervisor stops, and the next
+/// start shows the report. Closing the window normally ends both.
+fn supervise(a: std.mem.Allocator, args: []const [:0]u8) !i32 {
+    const self_exe = try std.fs.selfExePathAlloc(a);
+    var after_crash = false;
+    while (true) {
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.append(a, self_exe);
+        for (args[1..]) |x| try argv.append(a, x);
+        try argv.append(a, "--child");
+        if (after_crash) try argv.append(a, "--after-crash");
+        var proc = std.process.Child.init(argv.items, a);
+        const started = std.time.milliTimestamp();
+        try proc.spawn();
+        const term = proc.wait() catch return 1; // waits-forever: ends when the window process exits
+        const code: u32 = switch (term) {
+            .Exited => |c| c,
+            else => 1,
+        };
+        const crashed = code == 3 or code >= 0xC0000000;
+        if (!crashed) return @intCast(code & 0x7FFFFFFF);
+        const ran: u64 = @intCast(@max(0, std.time.milliTimestamp() - started));
+        if (ran < superviseMinMs()) return 3;
+        after_crash = true;
+    }
 }

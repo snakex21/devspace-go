@@ -196,7 +196,7 @@ def actions(h, wheel_target):
 
 def run_case(dpi, theme):
     tag = f"{'sys' if dpi == 0 else dpi}-{theme}"
-    args = [EXE, "--config", CFG, f"--theme={theme}", "--size=620x720"]
+    args = [EXE, "--config", CFG, f"--theme={theme}", "--size=620x720", "--no-supervise"]
     if dpi:
         args.append(f"--dpi={dpi}")
     proc = subprocess.Popen(args)
