@@ -7,7 +7,6 @@ build/
 # The pinned Zig toolchain (see tools/TOOLCHAIN.md) and tool binaries
 tools/zig-*/
 *.exe
-!tools/cloudflared.exe
 
 # Runtime config and state (user-specific)
 devspace.toml

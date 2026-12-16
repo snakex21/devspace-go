@@ -25,6 +25,7 @@ last Go commit is the parent of the switch commit).
     zig.cmd build -Doptimize=ReleaseSafe
     zig.cmd build test            # unit tests
     zig.cmd build fakes           # fake-ngrok.exe and fake-cloudflared.exe
+                                  # (real cloudflared/ngrok are not in git: tools/TOOLCHAIN.md)
     python tests/lint/waits.py    # no unexplained unbounded waits
     python tests/gui/gui_test.py zig-out\bin\devspace-gui.exe <work dir> <port>
     python tests/gui/update_test.py zig-out\bin\devspace-gui.exe <work dir> <port>
