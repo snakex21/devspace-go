@@ -1,8 +1,8 @@
 # DevSpace
 
-**ChatGPT, Claude 또는 다른 AI 앱이 사용자의 Windows 컴퓨터에 있는 프로젝트에서 작업하도록 하세요.**
+**ChatGPT, Claude 또는 다른 AI 앱이 사용자의 컴퓨터에 있는 프로젝트에서 작업하도록 하세요.**
 
-DevSpace는 Windows용 작은 로컬 MCP 서버입니다. AI 앱은 공개 터널을 통해 이 서버에 연결한 뒤 로컬 폴더의 코드를 읽고, 검색하고, 편집하고, 실행할 수 있습니다. 파일은 사용자의 컴퓨터에 그대로 남으며 추가 서비스로 업로드되는 것은 없습니다. DevSpace는 터널을 열고 AI 앱의 요청에 응답할 뿐입니다.
+DevSpace는 Windows용(창이 있는)과 Linux 및 macOS용(콘솔 프로그램, 실험적) 작은 로컬 MCP 서버입니다. AI 앱은 공개 터널을 통해 이 서버에 연결한 뒤 로컬 폴더의 코드를 읽고, 검색하고, 편집하고, 실행할 수 있습니다. 파일은 사용자의 컴퓨터에 그대로 남으며 추가 서비스로 업로드되는 것은 없습니다. DevSpace는 터널을 열고 AI 앱의 요청에 응답할 뿐입니다.
 
 ![실행 중인 DevSpace 창](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace는 Windows용 작은 로컬 MCP 서버입니다. AI 앱은 공개 터�
 ## 목차
 
 - [빠른 시작](#빠른-시작)
+- [Linux 및 macOS (실험적)](#linux-및-macos-실험적)
 - [DevSpace 2.x에서 업그레이드](#devspace-2x에서-업그레이드)
 - [창](#창)
 - [설정](#설정)
@@ -32,9 +33,27 @@ DevSpace는 Windows용 작은 로컬 MCP 서버입니다. AI 앱은 공개 터�
 
 설치 프로그램이나 명령줄은 필요하지 않습니다. 모든 설정은 창과 `devspace.toml`에 있으며, 둘은 항상 동기화됩니다.
 
+## Linux 및 macOS (실험적)
+
+3.1부터 모든 릴리스에는 콘솔 패키지도 포함됩니다: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz`(Apple 실리콘)와 `devspace-macos-x64.tar.gz`(Intel). `devspace.exe`와 같은 도구와 터널을 쓰는 같은 서버이지만 창은 없습니다. 설정은 `devspace.toml`에 있습니다. 이 패키지는 GitHub에서 자동으로 빌드되고 테스트되지만, 실제 컴퓨터에서는 아직 많이 사용되지 않았으므로 문제가 있으면 알려 주세요.
+
+1. 시스템에 맞는 패키지와 `SHA256SUMS`를 [Releases](https://github.com/snakex21/devspace-go/releases)에서 내려받아 체크섬을 확인하고(`sha256sum -c SHA256SUMS --ignore-missing`, macOS에서는 `shasum -a 256 -c SHA256SUMS --ignore-missing`) 압축을 풉니다: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64`를 실행하고, 압축 해제 도구가 실행 권한을 잃었다면 `chmod +x devspace`를 실행합니다. macOS에서는 프로그램이 공증(notarization)을 받지 않았습니다. macOS가 열기를 거부하면 `xattr -d com.apple.quarantine devspace`를 실행하세요(체크섬을 확인한 파일에 대해서만).
+3. `./devspace`를 실행합니다. 처음 시작할 때 Linux에서는 `~/.config/devspace/`(`$XDG_CONFIG_HOME`이 설정되어 있으면 `$XDG_CONFIG_HOME/devspace`), macOS에서는 `~/Library/Application Support/DevSpace/`에 주석이 달린 `devspace.toml`을 만들고, 상태는 그 옆의 `.devspace-state`에 저장한 뒤 서버와 터널을 시작합니다. 휴대용으로 쓰려면 프로그램 옆에 `devspace.toml`을 두세요. 그러면 그 폴더가 사용됩니다. `--config FILE`은 다른 파일을 선택합니다.
+4. 터널 프로그램: `ngrok` 또는 `cloudflared`를 설치하거나(`PATH`에 등록), 프로그램 옆이나 `devspace.toml` 옆의 `tools` 폴더에 넣으세요. pinggy는 `ssh`(OpenSSH)를 사용합니다.
+5. `devspace.toml`을 편집합니다(프로젝트 폴더는 `[workspaces]` 아래, ngrok 도메인은 `[tunnel.ngrok]` 아래). 그다음 Ctrl+C로 DevSpace를 멈추고 다시 시작합니다. 콘솔의 박스에 표시된 MCP 서버 주소를 AI 앱에 복사합니다([연결](#chatgpt-claude-gemini-연결) 참조).
+
+Windows와 다른 점:
+
+- `bash` 도구는 로그인 셸 `bash -l`을 실행합니다(bash가 없으면 `sh`). `shell = 'powershell'`이면 PowerShell 7(`pwsh`)을 사용합니다.
+- 전체 디스크 접근 모드에서도 키체인과 키링(`~/Library/Keychains`, `~/.local/share/keyrings`), 브라우저 프로필, DevSpace 자체 설정 폴더는 차단됩니다. `devspace.toml`과 상태 파일은 사용자만 읽을 수 있습니다.
+- 명령이 중지되면 그 명령이 시작한 모든 것도 함께 중지되며, 세션을 의도적으로 떠나는 프로그램(데몬, `setsid`)만 예외입니다.
+- 자동 업데이트가 없습니다. 새 패키지를 내려받아 프로그램을 교체하세요.
+- 시스템 시작 시 자동 실행은 내장되어 있지 않습니다. 원하면 Linux에서는 systemd 사용자 서비스(`~/.config/systemd/user/devspace.service`에 `ExecStart=/path/to/devspace`와 `Restart=on-failure`를 넣고 `systemctl --user enable --now devspace`), macOS에서는 `KeepAlive`가 있는 LaunchAgent를 사용하세요.
+
 ## DevSpace 2.x에서 업그레이드
 
-**DevSpace 3.0.0는 Windows 전용입니다.** Linux와 macOS용 패키지는 계획 중입니다. 그때까지는 해당 시스템에서 DevSpace 2.x를 계속 사용하세요.
+**DevSpace 3.0.0는 Windows 전용이었습니다.** 3.1부터 Linux와 macOS에는 위에서 설명한 콘솔 패키지가 있으며(실험적), 그 시스템에서는 DevSpace 2.x를 계속 사용할 수도 있습니다.
 
 1. DevSpace 2.x를 닫습니다.
 2. `devspace-gui.exe`(콘솔을 쓴다면 `devspace.exe`도)를 기존 DevSpace 폴더나 새 폴더에 넣고 `devspace-gui.exe`를 더블 클릭합니다.
@@ -118,7 +137,7 @@ AI는 프로젝트 폴더 중 하나를 작업 공간으로 열고 다음 도구
 ## 보안
 
 - **비밀 경로.** 공개 주소는 `/mcp/<secret>`로 끝납니다. 이것이 없는 터널 요청은 `404`를 받습니다. 터널 주소를 알아낸 낯선 사람이 접근하지 못하도록 막아 줍니다. 전체 주소를 비밀번호처럼 취급하세요. 유출되면 설정에서 **새로 생성**를 클릭하고 새 주소를 AI 앱에 붙여넣으세요.
-- **전체 디스크 접근이 기본값입니다.** "컴퓨터 전체" 모드에서 AI는 열린 프로젝트뿐 아니라 드라이브의 어떤 폴더든 읽고 쓸 수 있습니다. 자격 증명 저장소(SSH 키, 브라우저 비밀번호 등)와 DevSpace 자체의 설정은 항상 차단됩니다. 접근을 제한하려면 **나열된 폴더** 또는 **프로젝트만**를 선택하세요. 프로젝트 밖의 모든 접근은 `.devspace-state\outside-access.log`에 기록됩니다.
+- **전체 디스크 접근이 기본값입니다.** "컴퓨터 전체" 모드에서 AI는 열린 프로젝트뿐 아니라 드라이브의 어떤 폴더든 읽고 쓸 수 있습니다. 자격 증명 저장소(SSH 키, 브라우저 비밀번호 등)와 DevSpace 자체의 설정은 항상 차단됩니다. 접근을 제한하려면 **나열된 폴더** 또는 **프로젝트만**를 선택하세요. 프로젝트 밖의 모든 접근은 `.devspace-state\outside-access.log`에 기록됩니다. 이는 또한 AI가 DevSpace가 시작하는 프로그램(예: `tools\ngrok.exe`)을 바꾸고 사용자 권한으로 명령을 실행할 수 있다는 뜻이므로, 신뢰하는 AI 앱과 대화에서만 사용하세요.
 - **터널 트래픽은 고유 포트를 사용합니다.** 터널은 `127.0.0.1`의 별도 포트(로컬 포트 + 1, 기본값 `7677`)로 전달됩니다. 그곳에 도착하는 모든 것은 인터넷에서 온 것으로 간주되며, 헤더 내용과 관계없이 비밀 경로가 필요합니다. 로컬 포트는 이 컴퓨터의 프로그램에만 응답합니다. 전달 헤더가 있거나 `Host` 헤더가 반복되는 터널 프로그램의 요청은 거부되거나 원격 요청으로 처리됩니다. 이 포트는 스스로 바뀌지 않습니다. 이미 사용 중이면 DevSpace가 시작되지 않고 해당 포트를 쓰는 프로그램의 이름을 알려 줍니다. 창과 콘솔에 터널 포트가 표시됩니다.
 - **DevSpace 자체의 비밀은 보호됩니다.** `devspace.toml`과 그 모든 사본(예: `devspace.toml.bak-...`), `.devspace-state` 폴더, `cloudflare-tunnel.json`은 어떤 폴더에서든, 어떤 접근 모드에서든 파일 도구로 읽거나 변경할 수 없습니다.
 - **비밀 경로를 끄려면**(터널이 설정된 경우) 확인이 필요하며, 꺼져 있는 동안 창에 빨간 경고가 표시됩니다.
@@ -131,7 +150,7 @@ AI는 프로젝트 폴더 중 하나를 작업 공간으로 열고 다음 도구
 
 **다운로드 및 설치**은 `devspace-gui.exe`, `devspace.exe`, `SHA256SUMS`를 내려받아 두 파일을 체크섬과 대조합니다. 체크섬이 일치하지 않으면 아무것도 바뀌지 않습니다. 일치하면 DevSpace가 종료되고, 파일을 교체하며, 이전 파일을 `.old`로 보관한 뒤 다시 시작합니다. **새로운 기능**는 릴리스 노트를 보여 줍니다. **이전 버전 복원**은 `.old` 파일을 되돌립니다.
 
-업데이트는 `devspace.toml`과 `.devspace-state` 폴더를 건드리지 않습니다.
+업데이트는 `devspace.toml`과 `.devspace-state` 폴더를 건드리지 않습니다. Linux와 macOS에서는 자동 업데이트가 없으므로 GitHub 릴리스에서 새 패키지를 내려받으세요.
 
 ## 문제 해결
 
@@ -152,6 +171,7 @@ DevSpace 3는 [Zig](https://ziglang.org) 0.15.2로 작성되었으며 다른 의
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd`는 `tools\`에 있는 고정 버전 컴파일러를 실행합니다([tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md) 참조). GUI와 복원력 테스트는 `tests\`에 있습니다. 설계와 테스트 결과는 [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md), [docs/RESILIENCE.md](../docs/RESILIENCE.md)에 설명되어 있습니다.

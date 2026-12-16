@@ -1,8 +1,8 @@
 # DevSpace
 
-**Anna ChatGPT:n, Clauden tai muun tekoälysovelluksen työskennellä oman Windows-tietokoneesi projekteissa.**
+**Anna ChatGPT:n, Clauden tai muun tekoälysovelluksen työskennellä oman tietokoneesi projekteissa.**
 
-DevSpace on pieni paikallinen MCP-palvelin Windowsille. Tekoälysovelluksesi yhdistää siihen julkisen tunnelin kautta, ja sen jälkeen se voi lukea, hakea, muokata ja suorittaa koodia paikallisissa kansioissasi. Tiedostot pysyvät tietokoneellasi, eikä mitään ladata lisäpalveluun: DevSpace vain avaa tunnelin ja vastaa tekoälysovelluksen pyyntöihin.
+DevSpace on pieni paikallinen MCP-palvelin Windowsille (ikkunalla) sekä Linuxille ja macOS:lle (konsolisovellus, kokeellinen). Tekoälysovelluksesi yhdistää siihen julkisen tunnelin kautta, ja sen jälkeen se voi lukea, hakea, muokata ja suorittaa koodia paikallisissa kansioissasi. Tiedostot pysyvät tietokoneellasi, eikä mitään ladata lisäpalveluun: DevSpace vain avaa tunnelin ja vastaa tekoälysovelluksen pyyntöihin.
 
 ![DevSpace-ikkuna käynnissä](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace on pieni paikallinen MCP-palvelin Windowsille. Tekoälysovelluksesi yhd
 ## Sisällys
 
 - [Pikaopas](#pikaopas)
+- [Linux ja macOS (kokeellinen)](#linux-ja-macos-kokeellinen)
 - [Päivitys DevSpace 2.x:stä](#päivitys-devspace-2xstä)
 - [Ikkuna](#ikkuna)
 - [Asetukset](#asetukset)
@@ -32,9 +33,27 @@ DevSpace on pieni paikallinen MCP-palvelin Windowsille. Tekoälysovelluksesi yhd
 
 Asennusohjelmaa tai komentoriviä ei tarvita. Kaikki asetukset ovat ikkunassa ja tiedostossa `devspace.toml`; molemmat pysyvät synkronoituina.
 
+## Linux ja macOS (kokeellinen)
+
+Versiosta 3.1 lähtien jokaisessa julkaisussa on myös konsolipaketit: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ja `devspace-macos-x64.tar.gz` (Intel). Kyseessä on sama palvelin samoilla työkaluilla ja tunneleilla kuin `devspace.exe`, mutta ilman ikkunaa: asetukset ovat tiedostossa `devspace.toml`. Nämä paketit rakennetaan ja testataan automaattisesti GitHubissa, mutta niitä ei ole vielä käytetty paljon oikeilla koneilla, joten ilmoita ongelmista.
+
+1. Lataa järjestelmääsi vastaava paketti ja `SHA256SUMS` osoitteesta [Releases](https://github.com/snakex21/devspace-go/releases), tarkista ne (`sha256sum -c SHA256SUMS --ignore-missing`, macOS:llä `shasum -a 256 -c SHA256SUMS --ignore-missing`) ja pura paketti: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` ja, jos purkutyökalu menetti oikeudet, `chmod +x devspace`. macOS:llä ohjelmaa ei ole notarisoitu; jos macOS ei suostu avaamaan sitä, suorita `xattr -d com.apple.quarantine devspace` (vain tiedostolle, jonka tarkistussumman olet tarkistanut).
+3. Suorita `./devspace`. Ensimmäisellä käynnistyskerralla se kirjoittaa kommentoidun tiedoston `devspace.toml` kansioon `~/.config/devspace/` Linuxissa (tai `$XDG_CONFIG_HOME/devspace`, jos se on asetettu) tai kansioon `~/Library/Application Support/DevSpace/` macOS:ssä, tilatiedot kansioon `.devspace-state` sen viereen, ja käynnistää palvelimen ja tunnelin. Siirrettävää käyttöä varten aseta `devspace.toml` ohjelman viereen: silloin käytetään sitä kansiota. `--config FILE` valitsee toisen tiedoston.
+4. Tunneliohjelmat: asenna `ngrok` tai `cloudflared` (`PATH`-polkuusi) tai aseta ne kansioon `tools` ohjelman tai `devspace.toml`-tiedoston viereen; pinggy käyttää `ssh`-ohjelmaa (OpenSSH).
+5. Muokkaa `devspace.toml`-tiedostoa (projektikansiot kohdassa `[workspaces]`, ngrok-verkkotunnus kohdassa `[tunnel.ngrok]`), pysäytä DevSpace sitten näppäimillä Ctrl+C ja käynnistä se uudelleen. Kopioi MCP-palvelimen osoite konsolin ruudusta tekoälysovellukseesi (katso [Yhdistäminen](#chatgpt-claude-ja-gemini-yhdistäminen)).
+
+Erot Windowsiin:
+
+- `bash`-työkalu suorittaa kirjautumiskuoresi `bash -l` (tai `sh`, jos bashia ei ole); PowerShell 7 (`pwsh`) asetuksella `shell = 'powershell'`.
+- Täysi käyttöoikeus estää myös avainnipun ja avainrenkaat (`~/Library/Keychains`, `~/.local/share/keyrings`), selainprofiilit ja DevSpacen oman asetuskansion. `devspace.toml` ja tilatiedostot ovat luettavissa vain sinulle.
+- Kun komento pysäytetään, kaikki sen käynnistämä pysäytetään myös, paitsi ohjelmat, jotka poistuvat sen istunnosta tarkoituksella (taustapalvelut, `setsid`).
+- Ei automaattisia päivityksiä: lataa uusi paketti ja korvaa ohjelma.
+- Käynnistymistä järjestelmän mukana ei ole sisäänrakennettu. Jos haluat sen, käytä Linuxissa systemd-käyttäjäpalvelua (`~/.config/systemd/user/devspace.service`, jossa `ExecStart=/polku/devspace` ja `Restart=on-failure`, sitten `systemctl --user enable --now devspace`) tai macOS:llä LaunchAgentia, jossa on `KeepAlive`.
+
 ## Päivitys DevSpace 2.x:stä
 
-**DevSpace 3.0.0 on vain Windowsille.** Linux- ja macOS-paketit ovat suunnitteilla; siihen asti käytä näillä järjestelmillä DevSpace 2.x:ää.
+**DevSpace 3.0.0 oli vain Windowsille.** Versiosta 3.1 lähtien Linuxilla ja macOS:llä on yllä kuvatut konsolipaketit (kokeellinen); voit edelleen käyttää DevSpace 2.x:ää myös niillä.
 
 1. Sulje DevSpace 2.x.
 2. Aseta `devspace-gui.exe` (ja `devspace.exe`, jos käytät konsolia) vanhan DevSpace-kansiosi tai uuden kansion sisään ja kaksoisnapsauta `devspace-gui.exe`.
@@ -118,7 +137,7 @@ Tekoäly avaa yhden projektikansioistasi työtilaksi ja käyttää sen jälkeen 
 ## Turvallisuus
 
 - **Salainen polku.** Julkinen osoite päättyy polkuun `/mcp/<secret>`. Tunnelin kautta tulevat pyynnöt ilman sitä saavat vastauksen `404`. Tämä pitää ulkopuoliset poissa, vaikka he löytäisivät tunnelin osoitteen. Käsittele koko osoitetta salasanana. Jos se vuotaa, napsauta Asetukset-kohdassa **Luo uusi** ja liitä uusi osoite tekoälysovellukseesi.
-- **Koko levyn käyttöoikeus on oletus.** Tilassa "Koko tietokone" tekoäly voi lukea ja kirjoittaa mihin tahansa kansioon asemillasi, ei vain avoimessa projektissa. Tunnistetietovarastot (SSH-avaimet, selainsalasanat ja vastaavat) sekä DevSpacen omat asetukset ovat aina estettyjä. Rajoittaaksesi käyttöoikeutta valitse **Valitut kansiot** tai **Vain projekti**. Jokainen projektin ulkopuolinen käyttö kirjataan tiedostoon `.devspace-state\outside-access.log`.
+- **Koko levyn käyttöoikeus on oletus.** Tilassa "Koko tietokone" tekoäly voi lukea ja kirjoittaa mihin tahansa kansioon asemillasi, ei vain avoimessa projektissa. Tunnistetietovarastot (SSH-avaimet, selainsalasanat ja vastaavat) sekä DevSpacen omat asetukset ovat aina estettyjä. Rajoittaaksesi käyttöoikeutta valitse **Valitut kansiot** tai **Vain projekti**. Jokainen projektin ulkopuolinen käyttö kirjataan tiedostoon `.devspace-state\outside-access.log`. Tämä tarkoittaa myös, että tekoäly voi muuttaa ohjelmia, joita DevSpace käynnistää (esimerkiksi `tools\ngrok.exe`), ja suorittaa komentoja käyttäjäoikeuksillasi, joten käytä sitä vain tekoälysovellusten ja keskustelujen kanssa, joihin luotat.
 - **Tunnelin liikenteellä on oma porttinsa.** Tunnelit ohjaavat liikenteen erilliseen porttiin osoitteessa `127.0.0.1` (paikallinen portti + 1, oletuksena `7677`). Kaikki sinne saapuva katsotaan internetistä tulevaksi, ja se vaatii salaisen polun riippumatta sen otsikoista. Paikallinen portti vastaa vain tämän tietokoneen ohjelmille; tunneliohjelmien pyynnöt, joissa on uudelleenohjausotsikoita tai toistuva `Host`-otsikko, hylätään tai käsitellään etäpyyntöinä. Tämä portti ei siirry koskaan itsestään: jos se on varattu, DevSpace ei käynnisty ja ilmoittaa ohjelman, joka sitä käyttää. Ikkuna ja konsoli näyttävät tunnelin portin.
 - **DevSpacen omat salaisuudet on estetty.** Tiedostoa `devspace.toml` ja sen kaikkia kopioita (esimerkiksi `devspace.toml.bak-...`), kansiota `.devspace-state` ja tiedostoa `cloudflare-tunnel.json` ei voi lukea tai muuttaa tiedostotyökaluilla missään kansiossa eikä missään käyttötilassa.
 - **Salaisen polun poistaminen käytöstä** tunnelin ollessa määritettynä vaatii vahvistuksen, ja ikkuna näyttää punaisen varoituksen niin kauan kuin se pysyy pois käytöstä.
@@ -131,7 +150,7 @@ Tekoäly avaa yhden projektikansioistasi työtilaksi ja käyttää sen jälkeen 
 
 **Lataa ja asenna** lataa tiedostot `devspace-gui.exe`, `devspace.exe` ja `SHA256SUMS` ja tarkistaa molemmat tiedostot tarkistesummia vasten. Jos jokin summa ei täsmää, mitään ei muuteta. Muuten DevSpace sulkeutuu, korvaa tiedostonsa, säilyttää edelliset tiedostot nimellä `.old` ja käynnistyy uudelleen. **Mitä uutta** näyttää julkaisutiedot. **Palauta edellinen versio** palauttaa `.old`-tiedostot.
 
-Tiedostoa `devspace.toml` ja kansiota `.devspace-state` ei muuteta päivityksessä.
+Tiedostoa `devspace.toml` ja kansiota `.devspace-state` ei muuteta päivityksessä. Linuxilla ja macOS:llä ei ole automaattista päivitystä: lataa uusi paketti osoitteesta Releases.
 
 ## Vianmääritys
 
@@ -152,6 +171,7 @@ DevSpace 3 on kirjoitettu kielellä [Zig](https://ziglang.org) 0.15.2 eikä sill
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` suorittaa lukitun kääntäjän kansiosta `tools\` (katso [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI- ja kestävyystestit ovat kansiossa `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) ja [docs/RESILIENCE.md](../docs/RESILIENCE.md) kuvaavat suunnittelun ja testitulokset.

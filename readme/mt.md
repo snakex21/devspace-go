@@ -1,8 +1,8 @@
 # DevSpace
 
-**Ħalli ChatGPT, Claude jew app ieħor tal-AI jaħdmu fil-proġetti fuq il-kompjuter Windows tiegħek stess.**
+**Ħalli ChatGPT, Claude jew app ieħor tal-AI jaħdmu fil-proġetti fuq il-kompjuter tiegħek stess.**
 
-DevSpace huwa server MCP lokali żgħir għal Windows. L-app tal-AI tiegħek tikkonnettja magħha permezz ta' tunnel pubbliku, u mbagħad tista' taqra, tfittex, teditja u tmexxi kodiċi fil-folders lokali tiegħek. Il-fajls jibqgħu fuq il-kompjuter tiegħek u ma jitgħabbew xejn f'servizz addizzjonali: DevSpace jiftaħ biss it-tunnel u jwieġeb it-talbiet tal-app tal-AI.
+DevSpace huwa server MCP lokali żgħir għal Windows (b'finestra), u għal Linux u macOS (programm ta' console, sperimentali). L-app tal-AI tiegħek tikkonnettja magħha permezz ta' tunnel pubbliku, u mbagħad tista' taqra, tfittex, teditja u tmexxi kodiċi fil-folders lokali tiegħek. Il-fajls jibqgħu fuq il-kompjuter tiegħek u ma jitgħabbew xejn f'servizz addizzjonali: DevSpace jiftaħ biss it-tunnel u jwieġeb it-talbiet tal-app tal-AI.
 
 ![Il-finestra ta' DevSpace, taħdem](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace huwa server MCP lokali żgħir għal Windows. L-app tal-AI tiegħek tik
 ## Kontenut
 
 - [Bidu rapidu](#bidu-rapidu)
+- [Linux u macOS (sperimentali)](#linux-u-macos-sperimentali)
 - [Aġġornament minn DevSpace 2.x](#aġġornament-minn-devspace-2x)
 - [Il-finestra](#il-finestra)
 - [Impostazzjonijiet](#impostazzjonijiet)
@@ -32,9 +33,27 @@ DevSpace huwa server MCP lokali żgħir għal Windows. L-app tal-AI tiegħek tik
 
 Ma hemm bżonn ta' installatur u lanqas ta' linja tal-kmand. Is-settings kollha jinsabu fil-finestra u f'`devspace.toml`; it-tnejn jibqgħu sinkronizzati.
 
+## Linux u macOS (sperimentali)
+
+Mill-verżjoni 3.1 kull rilaxx għandu wkoll pakketti għal console: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) u `devspace-macos-x64.tar.gz` (Intel). Huwa l-istess server bl-istess għodod u tuneli bħal `devspace.exe`, mingħajr finestra: is-settings jinsabu f'`devspace.toml`. Dawn il-pakketti jinbnew u jiġu ttestjati awtomatikament fuq GitHub, imma għadhom ftit użati fuq kompjuters veri, għalhekk irrapporta l-problemi.
+
+1. Niżżel il-pakkett għas-sistema tiegħek u `SHA256SUMS` minn [Releases](https://github.com/snakex21/devspace-go/releases), iċċekkjah (`sha256sum -c SHA256SUMS --ignore-missing`, fuq macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) u estrah: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` u, jekk l-għodda tal-estrazzjoni tilfet il-modalità, `chmod +x devspace`. Fuq macOS il-programm mhuwiex notarizzat; jekk macOS jirrifjuta li jiftaħha, mexxi `xattr -d com.apple.quarantine devspace` (biss għal fajl li s-somma tiegħu ċċekkjajt).
+3. Mexxi `./devspace`. Fl-ewwel tnedija jikteb `devspace.toml` bil-kummenti fil-folder `~/.config/devspace/` fuq Linux (`$XDG_CONFIG_HOME/devspace` jekk hu settjat) jew f'`~/Library/Application Support/DevSpace/` fuq macOS, bl-istat tiegħu f'`.devspace-state` ħdejh, u jibda s-server u t-tunnel. Għal setup portabbli, poġġi `devspace.toml` ħdejn il-programm: mbagħad jintuża dak il-folder. `--config FILE` jagħżel fajl ieħor.
+4. Programmi tat-tunnel: installa `ngrok` jew `cloudflared` (fil-`PATH` tiegħek) jew poġġihom f'folder `tools` ħdejn il-programm jew ħdejn `devspace.toml`; pinggy juża `ssh` (OpenSSH).
+5. Editja `devspace.toml` (folders tal-proġetti taħt `[workspaces]`, id-dominju ta' ngrok taħt `[tunnel.ngrok]`), imbagħad waqqaf DevSpace b'Ctrl+C u erġa' ibdih. Ikkopja l-indirizz tas-server MCP mill-kaxxa fil-console u żidu fl-app tal-AI tiegħek (ara [Konnessjoni](#konnessjoni-ma-chatgpt-claude-u-gemini)).
+
+X'inhu differenti minn Windows:
+
+- Il-għodda `bash` tmexxi l-shell tal-login tiegħek `bash -l` (jew `sh` jekk ma jkunx hemm bash); PowerShell 7 (`pwsh`) b'`shell = 'powershell'`.
+- L-aċċess sħiħ jimblokka wkoll il-keychains u l-keyrings (`~/Library/Keychains`, `~/.local/share/keyrings`), il-profili tal-browser u l-folder tas-settings tad-DevSpace innifsu. `devspace.toml` u l-fajls tal-istat jistgħu jinqraw minnek biss.
+- Meta kmand jitwaqqaf, jitwaqqaf miegħu dak kollu li beda, ħlief programmi li jħallu s-sessjoni tiegħu apposta (daemons, `setsid`).
+- Ebda aġġornament awtomatiku: niżżel il-pakkett il-ġdid u ibdel il-programm.
+- Il-bidu mas-sistema mhuwiex mibni fih. Jekk trid dan, uża servizz tal-utent systemd fuq Linux (`~/.config/systemd/user/devspace.service` b'`ExecStart=/path/to/devspace` u `Restart=on-failure`, imbagħad `systemctl --user enable --now devspace`) jew LaunchAgent b'`KeepAlive` fuq macOS.
+
 ## Aġġornament minn DevSpace 2.x
 
-**DevSpace 3.0.0 huwa għal Windows biss.** Pakketti għal Linux u macOS huma ppjanati; sa dak iż-żmien, kompli tuża DevSpace 2.x fuq dawk is-sistemi.
+**DevSpace 3.0.0 kien għal Windows biss.** Mill-3.1 'il quddiem, Linux u macOS għandhom il-pakketti tal-console hawn fuq (sperimentali); tista' wkoll tibqa' tuża DevSpace 2.x hemm.
 
 1. Agħlaq DevSpace 2.x.
 2. Poġġi `devspace-gui.exe` (u `devspace.exe` jekk tuża console) fil-folder tad-DevSpace l-antik tiegħek, jew f'folder ġdid, u ikklikkja darbtejn fuq `devspace-gui.exe`.
@@ -118,7 +137,7 @@ L-AI tiftaħ wieħed mill-folders tal-proġetti tiegħek bħala spazju tax-xogħ
 ## Sigurtà
 
 - **It-triq sigrieta.** L-indirizz pubbliku jispiċċa b'`/mcp/<secret>`. Talbiet permezz tat-tunnel mingħajrha jirċievu `404`. Din iżżomm lil barranin li jsibu l-indirizz tat-tunnel tiegħek milli jidħlu. Ittratta l-indirizz sħiħ bħal password. Jekk jitnixxa, ikklikkja **Oħloq ġdid** fil-Impostazzjonijiet u waħħal l-indirizz il-ġdid fl-app tal-AI.
-- **Aċċess għad-disk kollu huwa d-default.** Bil-"Il-kompjuter kollu", l-AI tista' taqra u tikteb fi kwalunkwe folder fuq id-drives tiegħek, mhux biss fil-proġett miftuħ. Il-maħżen tal-kredenzjali (ċwievet SSH, passwords tal-browser u simili) u s-settings tad-DevSpace innifsu dejjem huma mblukkati. Biex tillimita l-aċċess, agħżel **Fowlders elenkati** jew **Il-proġett biss**. Kull aċċess barra l-proġett jiġi rreġistrat f'`.devspace-state\outside-access.log`.
+- **Aċċess għad-disk kollu huwa d-default.** Bil-"Il-kompjuter kollu", l-AI tista' taqra u tikteb fi kwalunkwe folder fuq id-drives tiegħek, mhux biss fil-proġett miftuħ. Il-maħżen tal-kredenzjali (ċwievet SSH, passwords tal-browser u simili) u s-settings tad-DevSpace innifsu dejjem huma mblukkati. Biex tillimita l-aċċess, agħżel **Fowlders elenkati** jew **Il-proġett biss**. Kull aċċess barra l-proġett jiġi rreġistrat f'`.devspace-state\outside-access.log`. Dan ifisser ukoll li l-AI tista' tibdel il-programmi li DevSpace jibda (pereżempju `tools\ngrok.exe`) u tmexxi kmandi bid-drittijiet tal-kont tiegħek, għalhekk uża dan biss ma' apps tal-AI u chats li tafdahom.
 - **It-traffiku tat-tunnel għandu port tiegħu.** It-tuneli jgħaddu t-traffiku għal port separat fuq `127.0.0.1` (il-port lokali + 1, default `7677`). Kull ħaġa li tasal hemm titqies bħala ġejja mill-internet u teħtieġ it-triq sigrieta, irrispettivament x'jgħidu l-headers tagħha. Il-port lokali jwieġeb biss lill-programmi ta' dan il-kompjuter; talbiet minn programmi tat-tunnel, b'headers ta' forwarding jew b'header `Host` ripetut, jiġu miċħuda jew jitqiesu remoti. Dan il-port qatt ma jiċċaqlaq waħdu: jekk ikun okkupat, DevSpace ma jibdiex u jsemmi l-programm li qed jużah. It-tieqa u l-konsole juru l-port tat-tunnel.
 - **Is-sigrieti ta' DevSpace nfushom huma mblukkati.** `devspace.toml` u kull kopja tiegħu (pereżempju `devspace.toml.bak-...`), il-folder `.devspace-state` u `cloudflare-tunnel.json` ma jistgħux jinqraw jew jinbidlu permezz tal-għodod tal-fajls, f'kull folder u f'kull modalità ta' aċċess.
 - **It-tqegħid tat-triq sigrieta għal barra** meta tunnel ikun issettjat jitlob konferma, u l-finestra turi twissija ħamra sakemm tibqa' mitfija.
@@ -131,7 +150,7 @@ L-AI tiftaħ wieħed mill-folders tal-proġetti tiegħek bħala spazju tax-xogħ
 
 **Niżżel u installa** jniżżel `devspace-gui.exe`, `devspace.exe` u `SHA256SUMS`, u jivverifikaż-żewġ fajls kontra s-somom tagħhom. Jekk xi suma ma taqbilx, ebda ħaġa ma tinbidel. Inkella, DevSpace jagħlaq ruħu, jissostitwixxi l-fajls tiegħu, iżomm dawk preċedenti bħala `.old` u jerġa' jibda. **X'inhu ġdid** juri n-noti tar-rilaxx. **Erġa' lura għall-verżjoni preċedenti** iġib lura l-fajls `.old`.
 
-Il-`devspace.toml` tiegħek u l-folder `.devspace-state` ma jiġux affettwati minn aġġornament.
+Il-`devspace.toml` tiegħek u l-folder `.devspace-state` ma jiġux affettwati minn aġġornament. Fuq Linux u macOS ma hemm l-ebda aġġornament awtomatiku: niżżel il-pakkett il-ġdid minn Releases.
 
 ## Soluzzjoni ta' problemi
 
@@ -152,6 +171,7 @@ DevSpace 3 huwa miktub fil-[Zig](https://ziglang.org) 0.15.2 u m'għandux dipend
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` jmexxi l-compiler iffissat minn `tools\` (ara [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Il-GUI u t-testijiet tar-reżiljenza jinsabu f'`tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) u [docs/RESILIENCE.md](../docs/RESILIENCE.md) jiddeskrivu d-disinn u r-riżultati tat-testijiet.

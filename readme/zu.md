@@ -1,8 +1,8 @@
 # DevSpace
 
-**Vumela i-ChatGPT, i-Claude noma olunye uhlelo lwe-AI ukuthi lusebenze kumaphrojekthi akho ekhompyutha ye-Windows.**
+**Vumela i-ChatGPT, i-Claude noma olunye uhlelo lwe-AI ukuthi lusebenze kumaphrojekthi akho ekhompyutheni yakho.**
 
-I-DevSpace iyisevha encane yasendaweni ye-MCP ye-Windows. Uhlelo lwakho lwe-AI luxhuma kuyo ngomhubhe womphakathi (tunnel) bese lungafunda, lusesha, luhlele futhi lusebenzise ikhodi emafolda akho asendaweni. Amafayela ahlala ekhompyutheni yakho, futhi akukho okulayishwa kusevisi eyengeziwe: i-DevSpace ivula umhubhe kuphela futhi iphendula izicelo zohlelo lwe-AI.
+I-DevSpace iyisevha encane yasendaweni ye-MCP ye-Windows (enewindi), nowe-Linux nowe-macOS (uhlelo lwekhonsoli, ekuhlolweni). Uhlelo lwakho lwe-AI luxhuma kuyo ngomhubhe womphakathi (tunnel) bese lungafunda, lusesha, luhlele futhi lusebenzise ikhodi emafolda akho asendaweni. Amafayela ahlala ekhompyutheni yakho, futhi akukho okulayishwa kusevisi eyengeziwe: i-DevSpace ivula umhubhe kuphela futhi iphendula izicelo zohlelo lwe-AI.
 
 ![Iwindi le-DevSpace, lisebenza](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ I-DevSpace iyisevha encane yasendaweni ye-MCP ye-Windows. Uhlelo lwakho lwe-AI l
 ## Okuqukethwe
 
 - [Ukuqala ngokushesha](#ukuqala-ngokushesha)
+- [I-Linux ne-macOS (ekuhlolweni)](#i-linux-ne-macos-ekuhlolweni)
 - [Ukuthuthukisa kusuka ku-DevSpace 2.x](#ukuthuthukisa-kusuka-ku-devspace-2x)
 - [Iwindi](#iwindi)
 - [Izilungiselelo](#izilungiselelo)
@@ -32,9 +33,27 @@ I-DevSpace iyisevha encane yasendaweni ye-MCP ye-Windows. Uhlelo lwakho lwe-AI l
 
 Akudingeki isifakeli noma umugqa womyalo. Zonke izilungiselelo zisewindini nasku-`devspace.toml`; zombili ziyahambisana njalo.
 
+## I-Linux ne-macOS (ekuhlolweni)
+
+Kusukela ku-3.1 yonke inguqulo inamaphakheji ekhonsoli: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) kanye `devspace-macos-x64.tar.gz` (Intel). Iyisevha efanayo enamathuluzi nemihubhe efanayo ne-`devspace.exe`, ngaphandle kwewindi: izilungiselelo zisku-`devspace.toml`. Lawa maphakheji akhiwa futhi ahlolwa ngokuzenzekelayo ku-GitHub, kodwa asasetshenziswa kancane emishinini yangempela, ngakho sicela ubike izinkinga.
+
+1. Landa iphakheji yesistimu yakho ne-`SHA256SUMS` kusuka ku-[Releases](https://github.com/snakex21/devspace-go/releases), uyihlole (`sha256sum -c SHA256SUMS --ignore-missing`, ku-macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) bese uyikhipha: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` futhi, uma isisetshenziswa sakho sokukhipha silahlekelwe yimodi, `chmod +x devspace`. Ku-macOS uhlelo alugunyaziwe (notarized); uma i-macOS inqaba ukulivula, sebenzisa `xattr -d com.apple.quarantine devspace` (kuphela kwifayela ohlole isamba salo).
+3. Qalisa `./devspace`. Ekuqaleni ibhala i-`devspace.toml` enezimvo ku-`~/.config/devspace/` ku-Linux (noma `$XDG_CONFIG_HOME/devspace` uma kusethiwe) noma ku-`~/Library/Application Support/DevSpace/` ku-macOS, isimo sayo sisefolda ye-`.devspace-state` eseduze, bese iqalisa isevha nomhubhe. Ukuze usethe okungathuthwa, beka i-`devspace.toml` eduze nohlelo: lowo folda uyosetshenziswa. I-`--config FILE` ikhetha enye ifayela.
+4. Izinhlelo zomhubhe: faka i-`ngrok` noma i-`cloudflared` (kwi-`PATH` yakho) noma uzibeke efolda ye-`tools` eduze nohlelo noma eduze ne-`devspace.toml`; i-pinggy isebenzisa i-`ssh` (OpenSSH).
+5. Hlela i-`devspace.toml` (amafolda amaphrojekthi ngaphansi kwe-`[workspaces]`, isizinda se-ngrok ngaphansi kwe-`[tunnel.ngrok]`), bese umisa i-DevSpace nge-Ctrl+C uphinde uyiqalise. Kopisha ikheli leseva ye-MCP kubhokisi ekhonsoli uliyengeze kuhlelo lwakho lwe-AI (bheka [Ukuxhuma](#ukuxhuma-i-chatgpt-i-claude-ne-gemini)).
+
+Umehluko kuWindows:
+
+- Ithuluzi le-`bash` liqalisa i-login shell yakho `bash -l` (noma i-`sh` uma kungekho bash); i-PowerShell 7 (`pwsh`) nge-`shell = 'powershell'`.
+- Ukufinyelela okuphelele futhi kuvimba ama-keychain namakhiye (`~/Library/Keychains`, `~/.local/share/keyrings`), amaphrofayli esiphequluli nefolda yezilungiselelo ze-DevSpace. I-`devspace.toml` namafayela esimo ayafundeka nguwe kuphela.
+- Uma umyalo umiswa, konke esawuqalisayo nakho kuyamiswa, ngaphandle kwezinhlelo ezishiya useshini waso ngamabomu (ama-daemon, i-`setsid`).
+- Akukho sibuyekezo esizenzakalelayo: landa iphakheji entsha ushintshe uhlelo.
+- Ukuqala kanye nesistimu akukhona okwakhelwe ngaphakathi. Uma ukudinga, sebenzisa isevisi yomsebenzisi we-systemd ku-Linux (i-`~/.config/systemd/user/devspace.service` enale `ExecStart=/path/to/devspace` ne-`Restart=on-failure`, bese `systemctl --user enable --now devspace`) noma i-LaunchAgent enale `KeepAlive` ku-macOS.
+
 ## Ukuthuthukisa kusuka ku-DevSpace 2.x
 
-**I-DevSpace 3.0.0 ya-Windows kuphela.** Amaphakheji ka-Linux ne-macOS ahleliwe; kuze kube khona lokho, qhubeka usebenzisa i-DevSpace 2.x kulezo zinhlelo.
+**I-DevSpace 3.0.0 yayi-Windows kuphela.** Kusukela ku-3.1, i-Linux ne-macOS zinamaphakheji ekhonsoli angenhla (ekuhlolweni); ungaqhubeka usebenzisa i-DevSpace 2.x kulezo zinhlelo.
 
 1. Vala i-DevSpace 2.x.
 2. Beka i-`devspace-gui.exe` (kanye ne-`devspace.exe` uma usebenzisa ikhonsoli) efolda ye-DevSpace yakudala, noma kwefolda entsha, bese uchofoza kabili i-`devspace-gui.exe`.
@@ -118,7 +137,7 @@ I-AI ivula enye yamafolda amaphrojekthi akho njengendawo yokusebenzela bese iseb
 ## Ukuphepha
 
 - **Indlela eyimfihlo.** Ikheli lomphakathi liphela nge-`/mcp/<secret>`. Izicelo ezidlula kumhubhe ngaphandle kwalo zithola i-`404`. Lokhu kugcina izihlobo ezingaziwa ezithola ikheli lomhubhe ngaphandle. Phatha ikheli eliphelele njengephasiwedi. Uma livuza, chofoza i-**Dala entsha** ku-Izilungiselelo bese unamathisela ikheli elisha kuhlelo lwe-AI.
-- **Ukufinyelela kudiski yonke kuyinto ezenzekelayo.** Ngo-"Wonke umshini", i-AI ingafunda futhi ibhale noma iyiphi ifolda kuma-drive akho, hhayi iphrojekthi evuliwe kuphela. Izitolo zezitifiketi (amakhiyi e-SSH, amaphasiwedi webhrawuza nokuthi kanjalo) nezilungiselelo ze-DevSpace ngokwayo zivimbelwa njalo. Ukuze unciphise ukufinyelela, khetha i-**Amafolda akhethiwe** noma i-**Iphrojekthi kuphela**. Wonke ukufinyelela ngaphandle kwephrojekthi kuyarekhodwa ku-`.devspace-state\outside-access.log`.
+- **Ukufinyelela kudiski yonke kuyinto ezenzekelayo.** Ngo-"Wonke umshini", i-AI ingafunda futhi ibhale noma iyiphi ifolda kuma-drive akho, hhayi iphrojekthi evuliwe kuphela. Izitolo zezitifiketi (amakhiyi e-SSH, amaphasiwedi webhrawuza nokuthi kanjalo) nezilungiselelo ze-DevSpace ngokwayo zivimbelwa njalo. Ukuze unciphise ukufinyelela, khetha i-**Amafolda akhethiwe** noma i-**Iphrojekthi kuphela**. Wonke ukufinyelela ngaphandle kwephrojekthi kuyarekhodwa ku-`.devspace-state\outside-access.log`. Lokhu futhi kusho ukuthi i-AI ingashintsha izinhlelo ezaqalwa yi-DevSpace (isibonelo `tools\ngrok.exe`) futhi isebenzise imiyalo ngamalungelo akho omsebenzisi, ngakho yisebenzise kuphela ngezinhlelo ze-AI nezingxoxo oziethembayo.
 - **Ukuhamba kwemihubhe kunephoti yayo.** Imihubhe ithumela kwiphoti eyehlukile ku-`127.0.0.1` (iphoti yasendaweni + 1, `7677` okuzenzekelayo). Konke okufika lapho kuthathwa njengokusuka ku-inthanethi futhi kudinga indlela eyimfihlo, nanoma yimaphi amahedha alo. Iphoti yasendaweni iphendula kuphela izinhlelo zalo mshini; izicelo ezivela ezinhlelweni zomhubhe ezinamahedha okudlulisela noma ahedha ka-`Host` aphindwayo ziyanqatshelwa noma zithathwe njengezikude. Le phothi ayikaze ishintshe yodwa: uma isetshenziwe, i-DevSpace ayiqali futhi ibhala igama lohlelo olusebenzisa lona. Iwindi nekhonsoli kukhombisa iphothi yesingxobo.
 - **Izimfihlo zeDevSpace zivinjiwe.** I-`devspace.toml` nakho konke okuyikhopi yayo (isibonelo `devspace.toml.bak-...`), ifolda ye-`.devspace-state` kanye ne-`cloudflare-tunnel.json` azikwazi ukufundwa noma ukushintshwa ngezixhobo zamafayela, kunoma iyiphi ifolda nanoma yimuphi imodi yokufinyelela.
 - **Ukuvala indlela eyimfihlo** uma kukhona umhubhe osethiwe kudinga ukuqinisekiswa, futhi iwindi libonisa isexwayiso esibomvu isikhathi eside silele.
@@ -131,7 +150,7 @@ I-**Izilungiselelo → Izibuyekezo → Hlola izibuyekezo** ibheka [izinguqulo ze
 
 I-**Landa bese ufaka** ilanda i-`devspace-gui.exe`, i-`devspace.exe` kanye ne-`SHA256SUMS` bese ihlola womabili amafayela ngamasumu okuhlola. Uma isamba singahambisani, akukho okushintshayo. Bese i-DevSpace iyavala, ishintshe amafayela ayo, igcine ayangaphambilini njenge-`.old` bese iqalisa kabusha. I-**Yini entsha** ibonisa amanothi okukhishwa. I-**Buyisela inguqulo yangaphambilini** ibuyisela amafayela e-`.old`.
 
-I-`devspace.toml` yakho nefolda ye-`.devspace-state` akuthintwa isibuyekezo.
+I-`devspace.toml` yakho nefolda ye-`.devspace-state` akuthintwa isibuyekezo. Ku-Linux nasku-macOS akukho sibuyekezo esizenzakalelayo: landa iphakheji entsha kusuka ku-Releases.
 
 ## Ukuxazulula izinkinga
 
@@ -152,6 +171,7 @@ I-DevSpace 3 ibhalwe nge-[Zig](https://ziglang.org) 0.15.2 futhi ayinanoma yimip
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 I-`zig.cmd` iqalisa isihumbisi esiboshwe kusuka ku-`tools\` (bheka [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Ukuhlola kwe-GUI nokumelana kusekhona ku-`tests\`; i-[docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), i-[docs/DESIGN.md](../docs/DESIGN.md) ne-[docs/RESILIENCE.md](../docs/RESILIENCE.md) zichaza umklamo nemiphumela yokuhlola.

@@ -1,8 +1,8 @@
 # DevSpace
 
-**Deixa que ChatGPT, Claude o una altra aplicació d'IA treballi en els projectes del teu propi ordinador amb Windows.**
+**Deixa que ChatGPT, Claude o una altra aplicació d'IA treballi en els projectes del teu propi ordinador.**
 
-DevSpace és un petit servidor MCP local per a Windows. La teva aplicació d'IA s'hi connecta a través d'un túnel públic i després pot llegir, cercar, editar i executar codi a les teves carpetes locals. Els fitxers es queden al teu ordinador, i no es puja res a cap servei addicional: DevSpace només obre el túnel i respon les peticions de l'aplicació d'IA.
+DevSpace és un petit servidor MCP local per a Windows (amb finestra), i per a Linux i macOS (un programa de consola, experimental). La teva aplicació d'IA s'hi connecta a través d'un túnel públic i després pot llegir, cercar, editar i executar codi a les teves carpetes locals. Els fitxers es queden al teu ordinador, i no es puja res a cap servei addicional: DevSpace només obre el túnel i respon les peticions de l'aplicació d'IA.
 
 ![Finestra de DevSpace en execució](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace és un petit servidor MCP local per a Windows. La teva aplicació d'IA 
 ## Contingut
 
 - [Inici ràpid](#inici-ràpid)
+- [Linux i macOS (experimental)](#linux-i-macos-experimental)
 - [Actualització des de DevSpace 2.x](#actualització-des-de-devspace-2x)
 - [La finestra](#la-finestra)
 - [Configuració](#configuració)
@@ -32,9 +33,27 @@ DevSpace és un petit servidor MCP local per a Windows. La teva aplicació d'IA 
 
 No cal cap instal·lador ni cap línia d'ordres. Tota la configuració és a la finestra i a `devspace.toml`; els dos es mantenen sincronitzats.
 
+## Linux i macOS (experimental)
+
+Des de la 3.1, cada publicació també té paquets de consola: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) i `devspace-macos-x64.tar.gz` (Intel). És el mateix servidor amb les mateixes eines i túnels que `devspace.exe`, però sense finestra: la configuració és a `devspace.toml`. Aquests paquets es construeixen i es proven automàticament a GitHub, però encara s'han fet servir poc en ordinadors reals, així que informa dels problemes.
+
+1. Descarrega el paquet per al teu sistema i `SHA256SUMS` des de [Releases](https://github.com/snakex21/devspace-go/releases), verifica'ls (`sha256sum -c SHA256SUMS --ignore-missing`, a macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i descomprimeix-lo: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` i, si l'eina de descompressió ha perdut el mode, `chmod +x devspace`. A macOS el programa no està notaritzat; si macOS es nega a obrir-lo, executa `xattr -d com.apple.quarantine devspace` (només per a un fitxer la suma del qual has verificat).
+3. Executa `./devspace`. En el primer inici escriu un `devspace.toml` amb comentaris a `~/.config/devspace/` a Linux (`$XDG_CONFIG_HOME/devspace` si està definit) o a `~/Library/Application Support/DevSpace/` a macOS, amb el seu estat a `.devspace-state` al costat, i inicia el servidor i el túnel. Per a una configuració portàtil, posa un `devspace.toml` al costat del programa: aleshores s'usa aquesta carpeta. `--config FILE` tria un altre fitxer.
+4. Programes de túnel: instal·la `ngrok` o `cloudflared` (al teu `PATH`) o posa'ls en una carpeta `tools` al costat del programa o del `devspace.toml`; pinggy usa `ssh` (OpenSSH).
+5. Edita `devspace.toml` (carpetes de projectes sota `[workspaces]`, el domini de ngrok sota `[tunnel.ngrok]`), després atura DevSpace amb Ctrl+C i torna'l a iniciar. Copia l'adreça del servidor MCP del quadre de la consola a la teva aplicació d'IA (vegeu [Connexió](#connexió-de-chatgpt-claude-i-gemini)).
+
+Què és diferent de Windows:
+
+- L'eina `bash` executa el teu intèrpret d'inici de sessió `bash -l` (o `sh` si no hi ha bash); PowerShell 7 (`pwsh`) amb `shell = 'powershell'`.
+- L'accés complet també bloqueja els clauers i les claus (`~/Library/Keychains`, `~/.local/share/keyrings`), els perfils del navegador i la carpeta de configuració pròpia de DevSpace. `devspace.toml` i els fitxers d'estat només els pots llegir tu.
+- Quan s'atura una ordre, s'atura també tot el que ha iniciat, excepte els programes que deixen la seva sessió intencionadament (dimonis, `setsid`).
+- Sense actualitzacions automàtiques: descarrega el nou paquet i substitueix el programa.
+- Iniciar-se amb el sistema no està integrat. Si ho vols, fes servir un servei d'usuari systemd a Linux (`~/.config/systemd/user/devspace.service` amb `ExecStart=/path/to/devspace` i `Restart=on-failure`, després `systemctl --user enable --now devspace`) o un LaunchAgent amb `KeepAlive` a macOS.
+
 ## Actualització des de DevSpace 2.x
 
-**DevSpace 3.0.0 només és per a Windows.** Els paquets per a Linux i macOS estan previstos; mentrestant, continua usant DevSpace 2.x en aquests sistemes.
+**DevSpace 3.0.0 era només per a Windows.** Des de la 3.1, Linux i macOS tenen els paquets de consola descrits més amunt (experimental); també pots seguir usant DevSpace 2.x allà.
 
 1. Tanca DevSpace 2.x.
 2. Posa `devspace-gui.exe` (i `devspace.exe` si fas servir la consola) a la carpeta de l'antic DevSpace, o en una carpeta nova, i fes doble clic a `devspace-gui.exe`.
@@ -118,7 +137,7 @@ La IA obre una de les carpetes de projecte com a espai de treball i després uti
 ## Seguretat
 
 - **La ruta secreta.** L'adreça pública acaba en `/mcp/<secret>`. Les peticions a través del túnel sense ella reben un `404`. Això manté fora els desconeguts que trobin la teva adreça de túnel. Tracta l'adreça completa com una contrasenya. Si es filtra, fes clic a **Genera'n una de nova** a Configuració i enganxa la nova adreça a la teva aplicació d'IA.
-- **L'accés complet al disc és el predeterminat.** Amb "Tot l'ordinador", la IA pot llegir i escriure qualsevol carpeta de les teves unitats, no només el projecte obert. Els magatzems de credencials (claus SSH, contrasenyes del navegador i similars) i la configuració pròpia de DevSpace sempre estan bloquejats. Per limitar l'accés, tria **Carpetes indicades** o **Només el projecte**. Cada accés fora del projecte queda registrat a `.devspace-state\outside-access.log`.
+- **L'accés complet al disc és el predeterminat.** Amb "Tot l'ordinador", la IA pot llegir i escriure qualsevol carpeta de les teves unitats, no només el projecte obert. Els magatzems de credencials (claus SSH, contrasenyes del navegador i similars) i la configuració pròpia de DevSpace sempre estan bloquejats. Per limitar l'accés, tria **Carpetes indicades** o **Només el projecte**. Cada accés fora del projecte queda registrat a `.devspace-state\outside-access.log`. També vol dir que la IA pot canviar els programes que inicia DevSpace (per exemple `tools\ngrok.exe`) i executar ordres amb els drets del teu usuari, així que usa-ho només amb aplicacions i xats d'IA en què confiïs.
 - **El trànsit del túnel té el seu propi port.** Els túnels reenvien a un port separat a `127.0.0.1` (el port local + 1, `7677` per defecte). Tot el que arriba allà es considera que ve d'Internet i necessita la ruta secreta, independentment de les seves capçaleres. El port local només respon a programes d'aquest ordinador; les peticions de programes de túnel, amb capçaleres de reenviament o amb una capçalera `Host` repetida, es rebutgen o es tracten com a remotes. Aquest port mai no es mou sol: si està ocupat, DevSpace no s'inicia i indica quin programa l'utilitza. La finestra i la consola mostren el port del túnel.
 - **Els secrets propis de DevSpace estan bloquejats.** `devspace.toml` i qualsevol còpia (per exemple `devspace.toml.bak-...`), la carpeta `.devspace-state` i `cloudflare-tunnel.json` no es poden llegir ni canviar amb les eines de fitxers, en cap carpeta i en cap mode d'accés.
 - **Desactivar la ruta secreta** amb un túnel configurat demana confirmació, i la finestra mostra un avís vermell mentre continuï desactivada.
@@ -131,7 +150,7 @@ La IA obre una de les carpetes de projecte com a espai de treball i després uti
 
 **Descarrega i instal·la** descarrega `devspace-gui.exe`, `devspace.exe` i `SHA256SUMS`, i verifica els dos fitxers contra les sumes. Si alguna suma no coincideix, no canvia res. Després DevSpace es tanca, substitueix els seus fitxers, conserva els anteriors com a `.old` i es torna a iniciar. **Novetats** mostra les notes de la versió. **Restaura la versió anterior** restaura els fitxers `.old`.
 
-El teu `devspace.toml` i la carpeta `.devspace-state` no es toquen en una actualització.
+El teu `devspace.toml` i la carpeta `.devspace-state` no es toquen en una actualització. A Linux i macOS no hi ha actualització automàtica: descarrega el paquet nou des de Releases.
 
 ## Resolució de problemes
 
@@ -152,6 +171,7 @@ DevSpace 3 està escrit en [Zig](https://ziglang.org) 0.15.2 i no té cap altra 
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` executa el compilador fixat des de `tools\` (vegeu [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Les proves de la GUI i de resiliència són a `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) i [docs/RESILIENCE.md](../docs/RESILIENCE.md) descriuen el disseny i els resultats de les proves.

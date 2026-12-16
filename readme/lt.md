@@ -1,8 +1,8 @@
 # DevSpace
 
-**Leiskite ChatGPT, Claude ar kitai DI programai dirbti jūsų asmeninio Windows kompiuterio projektuose.**
+**Leiskite ChatGPT, Claude ar kitai DI programai dirbti jūsų asmeninio kompiuterio projektuose.**
 
-DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows. Jūsų DI programa prisijungia prie jo per viešąjį tunelį ir tada gali skaityti, ieškoti, redaguoti bei vykdyti kodą jūsų vietiniuose aplankuose. Failai lieka jūsų kompiuteryje, ir niekas nesiunčiama į papildomą paslaugą: DevSpace tik atveria tunelį ir atsako į DI programos užklausas.
+DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows (su langu), o Linux ir macOS (konsolinė programa, eksperimentaliai). Jūsų DI programa prisijungia prie jo per viešąjį tunelį ir tada gali skaityti, ieškoti, redaguoti bei vykdyti kodą jūsų vietiniuose aplankuose. Failai lieka jūsų kompiuteryje, ir niekas nesiunčiama į papildomą paslaugą: DevSpace tik atveria tunelį ir atsako į DI programos užklausas.
 
 ![DevSpace langas, veikiantis](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows. Jūsų DI program
 ## Turinys
 
 - [Greita pradžia](#greita-pradžia)
+- [Linux ir macOS (eksperimentaliai)](#linux-ir-macos-eksperimentaliai)
 - [Atnaujinimas iš DevSpace 2.x](#atnaujinimas-iš-devspace-2x)
 - [Langas](#langas)
 - [Nustatymai](#nustatymai)
@@ -32,9 +33,27 @@ DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows. Jūsų DI program
 
 Diegimo programa ar komandinė eilutė nereikalinga. Visi nustatymai yra lange ir faile `devspace.toml`; jie visada sinchronizuojami.
 
+## Linux ir macOS (eksperimentaliai)
+
+Nuo 3.1 versijos kiekvienas leidimas turi ir konsolinių paketų: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ir `devspace-macos-x64.tar.gz` (Intel). Tai tas pats serveris su tais pačiais įrankiais ir tuneliais kaip `devspace.exe`, tik be lango: nustatymai yra `devspace.toml` faile. Šie paketai automatiškai sukuriami ir išbandomi GitHub, bet realiuose kompiuteriuose dar mažai naudoti, todėl apie problemas praneškite.
+
+1. Atsisiųskite paketą savo sistemai ir `SHA256SUMS` iš [Releases](https://github.com/snakex21/devspace-go/releases), patikrinkite sumą (`sha256sum -c SHA256SUMS --ignore-missing`, macOS – `shasum -a 256 -c SHA256SUMS --ignore-missing`) ir išskleiskite: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` ir, jei išskleidimo įrankis neišsaugojo leidimų, `chmod +x devspace`. macOS programa nėra notarizuota; jei macOS neleidžia jos atidaryti, paleiskite `xattr -d com.apple.quarantine devspace` (tik failui, kurio sumą patikrinote).
+3. Paleiskite `./devspace`. Pirmą kartą paleidus, Linux sistemoje `~/.config/devspace/` (arba `$XDG_CONFIG_HOME/devspace`, jei nustatyta), o macOS sistemoje `~/Library/Application Support/DevSpace/` bus įrašytas komentarais pažymėtas `devspace.toml`, jo būsena – `.devspace-state` šalia jo, ir paleisti serveris bei tunelis. Jei norite portatyvios sąrankos, padėkite `devspace.toml` šalia programos: tada naudojamas tas aplankas. `--config FILE` pasirenka kitą failą.
+4. Tunelių programos: įdiekite `ngrok` arba `cloudflared` (kad jos būtų jūsų `PATH`) arba įdėkite jas į aplanką `tools`, esantį šalia programos ar šalia `devspace.toml`; pinggy naudoja `ssh` (OpenSSH).
+5. Redaguokite `devspace.toml` (projektų aplankai skiltyje `[workspaces]`, ngrok domenas skiltyje `[tunnel.ngrok]`), tada sustabdykite DevSpace klavišais Ctrl+C ir paleiskite iš naujo. Nukopijuokite MCP serverio adresą iš konsolės rėmelio į savo DI programą (žr. [Prijungimas](#chatgpt-claude-ir-gemini-prijungimas)).
+
+Kuo skiriasi nuo Windows:
+
+- Įrankis `bash` vykdo jūsų prisijungimo apvalkalą `bash -l` (arba `sh`, jei bash nėra); PowerShell 7 (`pwsh`) naudojamas su `shell = 'powershell'`.
+- Prieiga prie viso disko taip pat blokuoja raktų saugyklas (`~/Library/Keychains`, `~/.local/share/keyrings`), naršyklių profilius ir paties DevSpace nustatymų aplanką. `devspace.toml` ir būsenos failus gali skaityti tik jūsų paskyra.
+- Kai komanda sustabdoma, sustabdoma viskas, ką ji paleido, išskyrus programas, kurios tyčia palieka jos sesiją (demonus, `setsid`).
+- Automatinių atnaujinimų nėra: atsisiųskite naują paketą ir pakeiskite programą.
+- Paleidimas kartu su sistema nėra integruotas. Jei jo norite, Linux sistemoje naudokite systemd vartotojo tarnybą (`~/.config/systemd/user/devspace.service` su `ExecStart=/path/to/devspace` ir `Restart=on-failure`, tada `systemctl --user enable --now devspace`), o macOS – LaunchAgent su `KeepAlive`.
+
 ## Atnaujinimas iš DevSpace 2.x
 
-**DevSpace 3.0.0 skirta tik Windows.** Paketai Linux ir macOS yra planuojami; kol kas tose sistemose toliau naudokite DevSpace 2.x.
+**DevSpace 3.0.0 buvo skirta tik Windows.** Nuo 3.1 versijos Linux ir macOS turi aukščiau aprašytus konsolinius paketus (eksperimentaliai); ten taip pat galite toliau naudoti DevSpace 2.x.
 
 1. Uždarykite DevSpace 2.x.
 2. Įdėkite `devspace-gui.exe` (ir `devspace.exe`, jei naudojate konsolę) į senojo DevSpace aplanką arba į naują aplanką ir du kartus spustelėkite `devspace-gui.exe`.
@@ -118,7 +137,7 @@ DI atveria vieną iš jūsų projektų aplankų kaip darbo erdvę, tada naudoja 
 ## Saugumas
 
 - **Slaptas kelias.** Viešasis adresas baigiasi `/mcp/<secret>`. Užklausos per tunelį be jo gauna `404`. Tai apsaugo nuo svetimų žmonių, radusių jūsų tunelio adresą. Su pilnu adresu elkitės kaip su slaptažodžiu. Jei jis nutekėjo, skiltyje Nustatymai spustelėkite **Generuoti naują** ir įklijuokite naują adresą į DI programą.
-- **Prieiga prie viso disko yra numatytoji.** Režime "Visas kompiuteris" DI gali skaityti ir rašyti bet kuriame jūsų diskų aplanke, ne tik atidarytame projekte. Įgaliojimų saugyklos (SSH raktai, naršyklių slaptažodžiai ir panašiai) bei paties DevSpace nustatymai visada užblokuoti. Norėdami apriboti prieigą, pasirinkite **Nurodyti aplankai** arba **Tik projektas**. Kiekviena prieiga už projekto ribų įrašoma į `.devspace-state\outside-access.log`.
+- **Prieiga prie viso disko yra numatytoji.** Režime "Visas kompiuteris" DI gali skaityti ir rašyti bet kuriame jūsų diskų aplanke, ne tik atidarytame projekte. Įgaliojimų saugyklos (SSH raktai, naršyklių slaptažodžiai ir panašiai) bei paties DevSpace nustatymai visada užblokuoti. Norėdami apriboti prieigą, pasirinkite **Nurodyti aplankai** arba **Tik projektas**. Kiekviena prieiga už projekto ribų įrašoma į `.devspace-state\outside-access.log`. Tai taip pat reiškia, kad DI gali pakeisti programas, kurias DevSpace paleidžia (pavyzdžiui, `tools\ngrok.exe`), ir vykdyti komandas su jūsų paskyros teisėmis, todėl naudokite tai tik su DI programomis ir pokalbiais, kuriais pasitikite.
 - **Tunelio srautas turi atskirą prievadą.** Tuneliai persiunčia į atskirą prievadą `127.0.0.1` (vietinis prievadas + 1, numatytasis `7677`). Viskas, kas ten atkeliauja, laikoma atkeliavusia iš interneto ir reikalauja slapto kelio, nepaisant antraščių turinio. Vietinis prievadas atsako tik šio kompiuterio programoms; tunelių programų užklausos su persiuntimo antraštėmis arba su pasikartojančia `Host` antraštę atmetamos arba laikomos nuotolinėmis. Šis prievadas niekada pats nesikeičia: jei jis užimtas, DevSpace nepasileidžia ir nurodo programą, kuri jį naudoja. Lange ir konsolėje rodomas tunelio prievadas.
 - **DevSpace savieji slaptumai užblokuoti.** `devspace.toml` ir visos jo kopijos (pavyzdžiui, `devspace.toml.bak-...`), aplankas `.devspace-state` ir `cloudflare-tunnel.json` negali būti skaitomi ar keičiami failų įrankiais, bet kuriame aplanke ir bet kuriuo prieigos režimu.
 - **Slapto kelio išjungimas**, kai tunelis nustatytas, reikalauja patvirtinimo, o langas rodo raudoną įspėjimą, kol jis išjungtas.
@@ -131,7 +150,7 @@ DI atveria vieną iš jūsų projektų aplankų kaip darbo erdvę, tada naudoja 
 
 **Atsisiųsti ir įdiegti** atsisiunčia `devspace-gui.exe`, `devspace.exe` ir `SHA256SUMS` bei patikrina abu failus pagal kontrolines sumas. Jei suma nesutampa, nieko nekeičiama. Kitaip DevSpace užsidaro, pakeičia savo failus, senus išsaugo kaip `.old` ir paleidžiamas iš naujo. **Kas naujo** rodo leidimo pastabas. **Atkurti ankstesnę versiją** grąžina `.old` failus.
 
-Atnaujinimas neliečia jūsų `devspace.toml` ir aplanko `.devspace-state`.
+Atnaujinimas neliečia jūsų `devspace.toml` ir aplanko `.devspace-state`. Linux ir macOS sistemose automatinio atnaujinimo nėra: atsisiųskite naują paketą iš Releases.
 
 ## Trikčių šalinimas
 
@@ -152,6 +171,7 @@ DevSpace 3 parašytas [Zig](https://ziglang.org) 0.15.2 versija ir neturi kitų 
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` paleidžia fiksuotą kompiliatorių iš `tools\` (žr. [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI ir atsparumo testai yra `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) ir [docs/RESILIENCE.md](../docs/RESILIENCE.md) aprašo dizainą ir testų rezultatus.

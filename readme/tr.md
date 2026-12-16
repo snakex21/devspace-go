@@ -1,8 +1,8 @@
 # DevSpace
 
-**ChatGPT, Claude veya başka bir yapay zeka uygulamasının Windows bilgisayarınızdaki projelerde çalışmasına izin verin.**
+**ChatGPT, Claude veya başka bir yapay zeka uygulamasının bilgisayarınızdaki projelerde çalışmasına izin verin.**
 
-DevSpace, Windows için küçük bir yerel MCP sunucusudur. Yapay zeka uygulamanız ona genel bir tünel üzerinden bağlanır ve ardından yerel klasörlerinizdeki kodu okuyabilir, arayabilir, düzenleyebilir ve çalıştırabilir. Dosyalar bilgisayarınızda kalır ve ek bir hizmete hiçbir şey yüklenmez: DevSpace yalnızca tüneli açar ve yapay zeka uygulamasının isteklerini yanıtlar.
+DevSpace, Windows için (pencereyle) ve Linux ile macOS için (konsol programı, deneysel) küçük bir yerel MCP sunucusudur. Yapay zeka uygulamanız ona genel bir tünel üzerinden bağlanır ve ardından yerel klasörlerinizdeki kodu okuyabilir, arayabilir, düzenleyebilir ve çalıştırabilir. Dosyalar bilgisayarınızda kalır ve ek bir hizmete hiçbir şey yüklenmez: DevSpace yalnızca tüneli açar ve yapay zeka uygulamasının isteklerini yanıtlar.
 
 ![DevSpace penceresi, çalışıyor](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace, Windows için küçük bir yerel MCP sunucusudur. Yapay zeka uygulaman
 ## İçindekiler
 
 - [Hızlı başlangıç](#hızlı-başlangıç)
+- [Linux ve macOS (deneysel)](#linux-ve-macos-deneysel)
 - [DevSpace 2.x'ten yükseltme](#devspace-2xten-yükseltme)
 - [Pencere](#pencere)
 - [Ayarlar](#ayarlar)
@@ -32,9 +33,27 @@ DevSpace, Windows için küçük bir yerel MCP sunucusudur. Yapay zeka uygulaman
 
 Kurulum programı ve komut satırı gerekmez. Tüm ayarlar pencerede ve `devspace.toml` dosyasındadır; ikisi her zaman senkron kalır.
 
+## Linux ve macOS (deneysel)
+
+3.1 sürümünden beri her sürümde konsol paketleri de var: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) ve `devspace-macos-x64.tar.gz` (Intel). Bu, `devspace.exe` ile aynı araçlara ve tünellere sahip aynı sunucudur, ancak pencere olmadan çalışır: ayarlar `devspace.toml` içindedir. Bu paketler GitHub'da otomatik olarak derlenip test ediliyor, ancak gerçek makinelerde henüz az kullanıldı; bu yüzden sorunları bildirin.
+
+1. Sisteminiz için paketi ve `SHA256SUMS` dosyasını [Releases](https://github.com/snakex21/devspace-go/releases) sayfasından indirin, kontrol edin (`sha256sum -c SHA256SUMS --ignore-missing`, macOS'ta `shasum -a 256 -c SHA256SUMS --ignore-missing`) ve açın: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` ve açma aracınız izni kaybettiyse `chmod +x devspace`. macOS'ta program notarize edilmemiştir; macOS açmayı reddederse `xattr -d com.apple.quarantine devspace` komutunu çalıştırın (yalnızca sağlama toplamını kontrol ettiğiniz bir dosya için).
+3. `./devspace` çalıştırın. İlk başlatmada Linux'ta `~/.config/devspace/` içine (ayarlanmışsa `$XDG_CONFIG_HOME/devspace`), macOS'ta `~/Library/Application Support/DevSpace/` içine açıklamalı bir `devspace.toml` yazar; durumu yanındaki `.devspace-state` içinde tutar ve sunucuyu ile tüneli başlatır. Taşınabilir kurulum için programın yanına bir `devspace.toml` koyun: o zaman bu klasör kullanılır. `--config FILE` başka bir dosya seçer.
+4. Tünel programları: `ngrok` veya `cloudflared` kurun (`PATH` içinde) ya da programın veya `devspace.toml` dosyasının yanındaki bir `tools` klasörüne koyun; pinggy `ssh` (OpenSSH) kullanır.
+5. `devspace.toml` dosyasını düzenleyin (proje klasörleri `[workspaces]` altında, ngrok alan adı `[tunnel.ngrok]` altında), sonra Ctrl+C ile DevSpace'i durdurup yeniden başlatın. Konsoldaki kutudan MCP sunucu adresini kopyalayıp yapay zeka uygulamanıza ekleyin (bkz. [Bağlanma](#chatgpt-claude-ve-geminiyi-bağlama)).
+
+Windows'tan farklı olanlar:
+
+- `bash` aracı giriş kabuğunuz `bash -l` (bash yoksa `sh`) komutunu çalıştırır; `shell = 'powershell'` ile PowerShell 7 (`pwsh`).
+- Tam erişim, anahtarlıkları (`~/Library/Keychains`, `~/.local/share/keyrings`), tarayıcı profillerini ve DevSpace'in kendi ayar klasörünü de engeller. `devspace.toml` ve durum dosyaları yalnızca sizin tarafınızdan okunabilir.
+- Bir komut durdurulduğunda, başlattığı her şey de durdurulur; oturumunu bilerek bırakan programlar (daemon'lar, `setsid`) hariç.
+- Otomatik güncelleme yok: yeni paketi indirin ve programı değiştirin.
+- Sistemle birlikte başlatma dahili değildir. İsterseniz Linux'ta bir systemd kullanıcı servisi (`~/.config/systemd/user/devspace.service` içinde `ExecStart=/path/to/devspace` ve `Restart=on-failure`, sonra `systemctl --user enable --now devspace`) veya macOS'ta `KeepAlive` içeren bir LaunchAgent kullanın.
+
 ## DevSpace 2.x'ten yükseltme
 
-**DevSpace 3.0.0 yalnızca Windows içindir.** Linux ve macOS için paketler planlanıyor; o zamana kadar bu sistemlerde DevSpace 2.x kullanmaya devam edin.
+**DevSpace 3.0.0 yalnızca Windows içindi.** 3.1 sürümünden itibaren Linux ve macOS için yukarıdaki konsol paketleri var (deneysel); orada DevSpace 2.x kullanmaya da devam edebilirsiniz.
 
 1. DevSpace 2.x'i kapatın.
 2. `devspace-gui.exe` dosyasını (konsol kullanıyorsanız `devspace.exe` dosyasını da) eski DevSpace klasörünüze veya yeni bir klasöre koyun ve `devspace-gui.exe` dosyasına çift tıklayın.
@@ -118,7 +137,7 @@ Yapay zeka, proje klasörlerinizden birini çalışma alanı olarak açar ve ard
 ## Güvenlik
 
 - **Gizli yol.** Genel adres `/mcp/<secret>` ile biter. Bu olmadan tünel üzerinden gelen istekler `404` alır. Tünel adresini bulan yabancıları dışarıda tutar. Tam adresi bir parola gibi değerlendirin. Sızarsa Ayarlar içinde **Yeni oluştur** düğmesine tıklayın ve yeni adresi yapay zeka uygulamanıza yapıştırın.
-- **Tüm diske erişim varsayılandır.** "Tüm bilgisayar" modunda yapay zeka, diskinizdeki herhangi bir klasörü okuyabilir ve yazabilir; yalnızca açık proje ile sınırlı değildir. Kimlik bilgisi depoları (SSH anahtarları, tarayıcı parolaları ve benzerleri) ile DevSpace'in kendi ayarları her zaman engellenir. Erişimi sınırlamak için **Listelenen klasörler** veya **Yalnızca proje** seçin. Projenin dışındaki her erişim `.devspace-state\outside-access.log` dosyasına kaydedilir.
+- **Tüm diske erişim varsayılandır.** "Tüm bilgisayar" modunda yapay zeka, diskinizdeki herhangi bir klasörü okuyabilir ve yazabilir; yalnızca açık proje ile sınırlı değildir. Kimlik bilgisi depoları (SSH anahtarları, tarayıcı parolaları ve benzerleri) ile DevSpace'in kendi ayarları her zaman engellenir. Erişimi sınırlamak için **Listelenen klasörler** veya **Yalnızca proje** seçin. Projenin dışındaki her erişim `.devspace-state\outside-access.log` dosyasına kaydedilir. Bu ayrıca yapay zekânın DevSpace'in başlattığı programları değiştirebilmesi (örneğin `tools\ngrok.exe`) ve komutları kullanıcı haklarınızla çalıştırabilmesi anlamına gelir; bu yüzden yalnızca güvendiğiniz yapay zeka uygulamaları ve sohbetleriyle kullanın.
 - **Tünel trafiğinin kendi portu vardır.** Tüneller, `127.0.0.1` üzerindeki ayrı bir porta yönlendirir (yerel port + 1, varsayılan `7677`). Oraya gelen her şey internetten gelmiş sayılır ve başlıkları ne olursa olsun gizli yol gerektirir. Yerel port yalnızca bu bilgisayardaki programlara yanıt verir; yönlendirme başlıkları içeren veya tekrarlanan bir `Host` başlığı olan tünel programlarından gelen istekler reddedilir ya da uzak kabul edilir. Bu bağlantı noktası kendiliğinden asla değişmez: kullanımdaysa DevSpace başlamaz ve bunu kullanan programı adıyla belirtir. Pencere ve konsol tünel bağlantı noktasını gösterir.
 - **DevSpace'in kendi sırları engellidir.** `devspace.toml` ve her kopyası (örneğin `devspace.toml.bak-...`), `.devspace-state` klasörü ve `cloudflare-tunnel.json` dosya araçlarıyla, hangi klasörde ve hangi erişim modunda olursa olsun okunamaz veya değiştirilemez.
 - **Gizli yolu kapatmak**, tünel kuruluyken onay ister ve kapalı kaldığı sürece pencere kırmızı bir uyarı gösterir.
@@ -131,7 +150,7 @@ Yapay zeka, proje klasörlerinizden birini çalışma alanı olarak açar ve ard
 
 **İndir ve kur** `devspace-gui.exe`, `devspace.exe` ve `SHA256SUMS` dosyalarını indirir ve her iki dosyayı sağlama toplamlarıyla denetler. Bir toplam eşleşmezse hiçbir şey değişmez. Ardından DevSpace kapanır, dosyalarını değiştirir, önceki dosyaları `.old` olarak saklar ve yeniden başlar. **Yenilikler** sürüm notlarını gösterir. **Önceki sürüme dön** `.old` dosyalarını geri getirir.
 
-`devspace.toml` dosyanıza ve `.devspace-state` klasörünüze bir güncelleme dokunmaz.
+`devspace.toml` dosyanıza ve `.devspace-state` klasörünüze bir güncelleme dokunmaz. Linux ve macOS'ta otomatik güncelleme yoktur: yeni paketi Releases sayfasından indirin.
 
 ## Sorun giderme
 
@@ -152,6 +171,7 @@ DevSpace 3, [Zig](https://ziglang.org) 0.15.2 ile yazılmıştır ve başka bağ
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd`, `tools\` içindeki sabitlenmiş derleyiciyi çalıştırır (bkz. [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI ve dayanıklılık testleri `tests\` içindedir; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) ve [docs/RESILIENCE.md](../docs/RESILIENCE.md) tasarımı ve test sonuçlarını açıklar.

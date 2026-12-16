@@ -1,8 +1,8 @@
 # DevSpace
 
-**Let ChatGPT, Claude or another AI app work in the projects on your own Windows computer.**
+**Let ChatGPT, Claude or another AI app work in the projects on your own computer.**
 
-DevSpace is a small local MCP server for Windows. Your AI app connects to it through a public tunnel and can then read, search, edit and run code in your local folders. The files stay on your computer, and nothing is uploaded to an extra service: DevSpace only opens the tunnel and answers the AI app's requests.
+DevSpace is a small local MCP server for Windows (with a window), and for Linux and macOS (a console program, experimental). Your AI app connects to it through a public tunnel and can then read, search, edit and run code in your local folders. The files stay on your computer, and nothing is uploaded to an extra service: DevSpace only opens the tunnel and answers the AI app's requests.
 
 ![DevSpace window, running](docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace is a small local MCP server for Windows. Your AI app connects to it thr
 ## Contents
 
 - [Quick start](#quick-start)
+- [Linux and macOS (experimental)](#linux-and-macos-experimental)
 - [Upgrading from DevSpace 2.x](#upgrading-from-devspace-2x)
 - [The window](#the-window)
 - [Settings](#settings)
@@ -32,9 +33,27 @@ DevSpace is a small local MCP server for Windows. Your AI app connects to it thr
 
 No installer and no command line are needed. All settings are in the window and in `devspace.toml`; both stay in sync.
 
+## Linux and macOS (experimental)
+
+Since 3.1 every release also has console packages: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) and `devspace-macos-x64.tar.gz` (Intel). It is the same server with the same tools and tunnels as `devspace.exe`, without a window: the settings are in `devspace.toml`. These packages are built and tested automatically on GitHub, but have had little use on real machines yet, so please report problems.
+
+1. Download the package for your system and `SHA256SUMS` from [Releases](https://github.com/snakex21/devspace-go/releases), check it (`sha256sum -c SHA256SUMS --ignore-missing`, on macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) and unpack it: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` and, if your unpacking tool lost the mode, `chmod +x devspace`. On macOS the program is not notarized; if macOS refuses to open it, run `xattr -d com.apple.quarantine devspace` (only for a file whose sum you checked).
+3. Run `./devspace`. On the first start it writes a commented `devspace.toml` to `~/.config/devspace/` on Linux (`$XDG_CONFIG_HOME/devspace` if set) or `~/Library/Application Support/DevSpace/` on macOS, with its state in `.devspace-state` next to it, and starts the server and the tunnel. For a portable setup, put a `devspace.toml` next to the program: then that folder is used. `--config FILE` picks another file.
+4. Tunnel programs: install `ngrok` or `cloudflared` (in your `PATH`) or put them in a `tools` folder next to the program or next to `devspace.toml`; pinggy uses `ssh` (OpenSSH).
+5. Edit `devspace.toml` (project folders under `[workspaces]`, the ngrok domain under `[tunnel.ngrok]`), then stop DevSpace with Ctrl+C and start it again. Copy the MCP server address from the box in the console into your AI app (see [Connecting](#connecting-chatgpt-claude-and-gemini)).
+
+What is different from Windows:
+
+- The `bash` tool runs your login shell `bash -l` (or `sh` if there is no bash); PowerShell 7 (`pwsh`) with `shell = 'powershell'`.
+- Full access also blocks the keychains and keyrings (`~/Library/Keychains`, `~/.local/share/keyrings`), browser profiles and DevSpace's own settings folder. `devspace.toml` and the state files are readable only by you.
+- When a command is stopped, everything it started is stopped with it, except programs that leave its session on purpose (daemons, `setsid`).
+- No automatic updates: download the new package and replace the program.
+- Starting with the system is not built in. If you want it, use a systemd user service on Linux (`~/.config/systemd/user/devspace.service` with `ExecStart=/path/to/devspace` and `Restart=on-failure`, then `systemctl --user enable --now devspace`) or a LaunchAgent with `KeepAlive` on macOS.
+
 ## Upgrading from DevSpace 2.x
 
-**DevSpace 3.0.0 is for Windows only.** Packages for Linux and macOS are planned; until then, keep using DevSpace 2.x on those systems.
+**DevSpace 3.0.0 was for Windows only.** From 3.1, Linux and macOS have the console packages above (experimental); you can also keep using DevSpace 2.x there.
 
 1. Close DevSpace 2.x.
 2. Put `devspace-gui.exe` (and `devspace.exe` if you use the console) in the folder of your old DevSpace, or in a new folder, and double-click `devspace-gui.exe`.
@@ -129,7 +148,7 @@ The AI opens one of your project folders as a workspace and then uses these tool
 
 **Download and install** downloads `devspace-gui.exe`, `devspace.exe` and `SHA256SUMS`, and checks both files against the sums. If a sum does not match, nothing changes. Then DevSpace closes, replaces its files, keeps the previous ones as `.old` and starts again. **What's new** shows the release notes. **Restore the previous version** brings the `.old` files back.
 
-Your `devspace.toml` and the `.devspace-state` folder are not touched by an update.
+Your `devspace.toml` and the `.devspace-state` folder are not touched by an update. On Linux and macOS there is no automatic update: download the new package from Releases.
 
 ## Troubleshooting
 
@@ -150,6 +169,7 @@ DevSpace 3 is written in [Zig](https://ziglang.org) 0.15.2 and has no other depe
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` runs the pinned compiler from `tools\` (see [tools/TOOLCHAIN.md](tools/TOOLCHAIN.md)). The GUI and resilience tests are in `tests\`; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/DESIGN.md](docs/DESIGN.md) and [docs/RESILIENCE.md](docs/RESILIENCE.md) describe the design and the test results.

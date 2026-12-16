@@ -1,8 +1,8 @@
 # DevSpace
 
-**ChatGPT, Claude lub inna aplikacja AI może pracować w projektach na Twoim własnym komputerze z Windows.**
+**ChatGPT, Claude lub inna aplikacja AI może pracować w projektach na Twoim własnym komputerze.**
 
-DevSpace to mały lokalny serwer MCP dla Windows. Aplikacja AI łączy się z nim przez publiczny tunel i może wtedy czytać, przeszukiwać, edytować i uruchamiać kod w Twoich lokalnych folderach. Pliki zostają na Twoim komputerze i nic nie trafia do dodatkowej usługi: DevSpace tylko otwiera tunel i odpowiada na zapytania aplikacji AI.
+DevSpace to mały lokalny serwer MCP dla Windows (z oknem) oraz dla Linuksa i macOS (program konsolowy, eksperymentalnie). Aplikacja AI łączy się z nim przez publiczny tunel i może wtedy czytać, przeszukiwać, edytować i uruchamiać kod w Twoich lokalnych folderach. Pliki zostają na Twoim komputerze i nic nie trafia do dodatkowej usługi: DevSpace tylko otwiera tunel i odpowiada na zapytania aplikacji AI.
 
 ![Okno DevSpace w trakcie pracy](../docs/img/pl-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace to mały lokalny serwer MCP dla Windows. Aplikacja AI łączy się z ni
 ## Spis treści
 
 - [Szybki start](#szybki-start)
+- [Linux i macOS (eksperymentalnie)](#linux-i-macos-eksperymentalnie)
 - [Aktualizacja z DevSpace 2.x](#aktualizacja-z-devspace-2x)
 - [Okno](#okno)
 - [Ustawienia](#ustawienia)
@@ -32,9 +33,27 @@ DevSpace to mały lokalny serwer MCP dla Windows. Aplikacja AI łączy się z ni
 
 Nie trzeba instalatora ani wiersza poleceń. Wszystkie ustawienia są w oknie i w `devspace.toml`, a oba miejsca są zawsze zgodne.
 
+## Linux i macOS (eksperymentalnie)
+
+Od wersji 3.1 każde wydanie ma też pakiety konsolowe: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) i `devspace-macos-x64.tar.gz` (Intel). To ten sam serwer z tymi samymi narzędziami i tunelami co `devspace.exe`, tylko bez okna: ustawienia są w `devspace.toml`. Pakiety są automatycznie budowane i testowane na GitHubie, ale na prawdziwych komputerach były jeszcze mało używane, więc zgłaszaj problemy.
+
+1. Pobierz pakiet dla swojego systemu i `SHA256SUMS` z [wydań (Releases)](https://github.com/snakex21/devspace-go/releases), sprawdź sumę (`sha256sum -c SHA256SUMS --ignore-missing`, w macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) i rozpakuj: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` i, jeśli program do rozpakowania zgubił uprawnienia, `chmod +x devspace`. W macOS program nie jest notaryzowany; jeśli macOS nie chce go otworzyć, uruchom `xattr -d com.apple.quarantine devspace` (tylko dla pliku, którego sumę sprawdziłeś).
+3. Uruchom `./devspace`. Przy pierwszym starcie zapisze plik `devspace.toml` z komentarzami w `~/.config/devspace/` w Linuksie (`$XDG_CONFIG_HOME/devspace`, jeśli ustawione) albo w `~/Library/Application Support/DevSpace/` w macOS, stan w `.devspace-state` obok niego, i uruchomi serwer oraz tunel. Wersja przenośna: połóż `devspace.toml` obok programu, wtedy używany jest ten folder. `--config PLIK` wskazuje inny plik.
+4. Programy tunelu: zainstaluj `ngrok` albo `cloudflared` (w `PATH`) albo włóż je do folderu `tools` obok programu lub obok `devspace.toml`; pinggy używa `ssh` (OpenSSH).
+5. Popraw `devspace.toml` (foldery projektów w `[workspaces]`, domena ngrok w `[tunnel.ngrok]`), zatrzymaj DevSpace przez Ctrl+C i uruchom ponownie. Skopiuj adres serwera MCP z ramki w konsoli do aplikacji AI (zobacz [Podłączenie](#podłączenie-chatgpt-claude-i-gemini)).
+
+Czym różni się od Windows:
+
+- Narzędzie `bash` uruchamia Twoją powłokę logowania `bash -l` (albo `sh`, jeśli nie ma basha); PowerShell 7 (`pwsh`) przy `shell = 'powershell'`.
+- Pełny dostęp blokuje też pęki kluczy (`~/Library/Keychains`, `~/.local/share/keyrings`), profile przeglądarek i folder ustawień DevSpace. `devspace.toml` i pliki stanu może czytać tylko Twoje konto.
+- Zatrzymanie polecenia zatrzymuje wszystko, co ono uruchomiło, oprócz programów, które celowo opuszczają jego sesję (demony, `setsid`).
+- Brak automatycznych aktualizacji: pobierz nowy pakiet i podmień program.
+- Start razem z systemem nie jest wbudowany. Jeśli go chcesz, użyj w Linuksie usługi użytkownika systemd (`~/.config/systemd/user/devspace.service` z `ExecStart=/ścieżka/do/devspace` i `Restart=on-failure`, potem `systemctl --user enable --now devspace`), a w macOS LaunchAgenta z `KeepAlive`.
+
 ## Aktualizacja z DevSpace 2.x
 
-**DevSpace 3.0.0 działa tylko w Windows.** Wersje dla Linuksa i macOS są planowane; do tego czasu na tych systemach zostań przy DevSpace 2.x.
+**DevSpace 3.0.0 działał tylko w Windows.** Od wersji 3.1 Linux i macOS mają opisane wyżej pakiety konsolowe (eksperymentalnie); możesz też dalej używać tam DevSpace 2.x.
 
 1. Zamknij DevSpace 2.x.
 2. Włóż `devspace-gui.exe` (i `devspace.exe`, jeśli używasz konsoli) do folderu starego DevSpace albo do nowego folderu i kliknij dwukrotnie `devspace-gui.exe`.
@@ -131,7 +150,7 @@ AI otwiera jeden z Twoich folderów projektów jako obszar roboczy i używa tych
 
 **Pobierz i zainstaluj** pobiera `devspace-gui.exe`, `devspace.exe` i `SHA256SUMS` oraz sprawdza oba pliki z sumami. Jeśli suma się nie zgadza, nic się nie zmienia. Potem DevSpace zamyka się, podmienia swoje pliki, zostawia poprzednie jako `.old` i uruchamia się ponownie. **Co nowego** pokazuje opis wydania. **Przywróć poprzednią wersję** przywraca pliki `.old`.
 
-Aktualizacja nie zmienia `devspace.toml` ani folderu `.devspace-state`.
+Aktualizacja nie zmienia `devspace.toml` ani folderu `.devspace-state`. W Linuksie i macOS nie ma automatycznej aktualizacji: pobierz nowy pakiet z wydań.
 
 ## Rozwiązywanie problemów
 
@@ -152,6 +171,7 @@ DevSpace 3 jest napisany w [Zig](https://ziglang.org) 0.15.2 i nie ma innych zal
 zig.cmd build                          # zig-out\bin\devspace-gui.exe i devspace.exe
 zig.cmd build test                     # testy jednostkowe
 zig.cmd build -Doptimize=ReleaseSafe   # wersja do wydania
+zig build cross -Doptimize=ReleaseSafe # pakiety dla Linuksa i macOS (zig-out/cross/<system>-<procesor>/devspace)
 ```
 
 `zig.cmd` uruchamia przypięty kompilator z `tools\` (zobacz [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Testy okna i odporności są w `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) i [docs/RESILIENCE.md](../docs/RESILIENCE.md) opisują budowę programu i wyniki testów.

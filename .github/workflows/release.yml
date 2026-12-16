@@ -1,0 +1,66 @@
+# Builds every release asset twice from clean copies of the source, checks
+# that both builds are byte-for-byte identical, packs them and uploads them
+# as a workflow artifact. It never creates or edits a GitHub release: a
+# person downloads the artifact, checks it and publishes the release.
+name: release-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit, branch or tag to build"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Windows: the same host as the local release builds, so the exes match
+    # those (tools/repro_pe.py); Linux and macOS packages are cross-compiled.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.15.2
+          use-cache: false
+      - name: Build twice from clean copies and compare
+        run: |
+          set -euo pipefail
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          build() {
+            src="$T/src-$1"; out="$T/out-$1"
+            rm -rf "$src" "$out"; mkdir -p "$src"
+            git archive HEAD | tar -x -C "$src"
+            (cd "$src" && zig build install -Doptimize=ReleaseSafe --prefix "$out/win" --cache-dir "$T/cache-$1" \
+               && zig build cross -Doptimize=ReleaseSafe --prefix "$out/x" --cache-dir "$T/cache-$1")
+            python tools/repro_pe.py "$out/win/bin/devspace.exe" "$out/win/bin/devspace-gui.exe"
+          }
+          build a
+          build b
+          (cd "$T/out-a" && find . -type f ! -name '*.pdb' | sort | xargs sha256sum) > "$T/a.sums"
+          (cd "$T/out-b" && find . -type f ! -name '*.pdb' | sort | xargs sha256sum) > "$T/b.sums"
+          cat "$T/a.sums"
+          diff "$T/a.sums" "$T/b.sums"
+      - name: Pack and write SHA256SUMS
+        run: |
+          set -euo pipefail
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          python tools/package.py "$T/out-a/win/bin" "$T/out-a/x/cross" "$T/dist"
+          python tools/package.py "$T/out-b/win/bin" "$T/out-b/x/cross" "$T/dist-b" > /dev/null
+          diff "$T/dist/SHA256SUMS" "$T/dist-b/SHA256SUMS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: devspace-release-${{ github.sha }}
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 14

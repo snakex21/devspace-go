@@ -1,8 +1,8 @@
 # DevSpace
 
-**Fai in modo che ChatGPT, Claude o un'altra app AI lavori sui progetti del tuo computer Windows.**
+**Fai in modo che ChatGPT, Claude o un'altra app AI lavori sui progetti del tuo computer.**
 
-DevSpace è un piccolo server MCP locale per Windows. La tua app AI si collega ad esso tramite un tunnel pubblico e può quindi leggere, cercare, modificare ed eseguire codice nelle tue cartelle locali. I file restano sul tuo computer e nulla viene caricato su un servizio aggiuntivo: DevSpace si limita ad aprire il tunnel e a rispondere alle richieste dell'app AI.
+DevSpace è un piccolo server MCP locale per Windows (con finestra) e per Linux e macOS (programma da console, sperimentale). La tua app AI si collega ad esso tramite un tunnel pubblico e può quindi leggere, cercare, modificare ed eseguire codice nelle tue cartelle locali. I file restano sul tuo computer e nulla viene caricato su un servizio aggiuntivo: DevSpace si limita ad aprire il tunnel e a rispondere alle richieste dell'app AI.
 
 ![Finestra di DevSpace, in esecuzione](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace è un piccolo server MCP locale per Windows. La tua app AI si collega a
 ## Indice
 
 - [Avvio rapido](#avvio-rapido)
+- [Linux e macOS (sperimentale)](#linux-e-macos-sperimentale)
 - [Aggiornamento da DevSpace 2.x](#aggiornamento-da-devspace-2x)
 - [La finestra](#la-finestra)
 - [Impostazioni](#impostazioni)
@@ -32,9 +33,27 @@ DevSpace è un piccolo server MCP locale per Windows. La tua app AI si collega a
 
 Non serve un programma di installazione né la riga di comando. Tutte le impostazioni si trovano nella finestra e nel file `devspace.toml`; restano sincronizzate.
 
+## Linux e macOS (sperimentale)
+
+Dalla 3.1 ogni release contiene anche pacchetti da console: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) e `devspace-macos-x64.tar.gz` (Intel). È lo stesso server, con gli stessi strumenti e tunnel di `devspace.exe`, ma senza finestra: le impostazioni si trovano in `devspace.toml`. Questi pacchetti vengono costruiti e testati automaticamente su GitHub, ma finora sono stati usati poco su computer reali, quindi segnala i problemi.
+
+1. Scarica il pacchetto per il tuo sistema e `SHA256SUMS` da [Releases](https://github.com/snakex21/devspace-go/releases), verificalo (`sha256sum -c SHA256SUMS --ignore-missing`, su macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) e decompressilo: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` e, se lo strumento di decompressione ha perso i permessi, `chmod +x devspace`. Su macOS il programma non è notarizzato; se macOS non vuole aprirlo, esegui `xattr -d com.apple.quarantine devspace` (solo per un file di cui hai verificato la somma).
+3. Esegui `./devspace`. Al primo avvio scrive un `devspace.toml` commentato in `~/.config/devspace/` su Linux (`$XDG_CONFIG_HOME/devspace` se impostato) oppure in `~/Library/Application Support/DevSpace/` su macOS, con il suo stato in `.devspace-state` accanto, e avvia il server e il tunnel. Per una configurazione portatile, metti un `devspace.toml` accanto al programma: in tal caso viene usata quella cartella. `--config FILE` sceglie un altro file.
+4. Programmi di tunnel: installa `ngrok` o `cloudflared` (nel tuo `PATH`) oppure mettili in una cartella `tools` accanto al programma o accanto a `devspace.toml`; pinggy usa `ssh` (OpenSSH).
+5. Modifica `devspace.toml` (cartelle dei progetti in `[workspaces]`, il dominio ngrok in `[tunnel.ngrok]`), poi ferma DevSpace con Ctrl+C e riavvialo. Copia l'indirizzo del server MCP dal riquadro della console e incollalo nella tua app AI (vedi [Collegamento](#collegamento-a-chatgpt-claude-e-gemini)).
+
+Cosa cambia rispetto a Windows:
+
+- Lo strumento `bash` esegue la tua shell di login `bash -l` (o `sh` se non c'è bash); PowerShell 7 (`pwsh`) con `shell = 'powershell'`.
+- L'accesso completo blocca anche i portachiavi (`~/Library/Keychains`, `~/.local/share/keyrings`), i profili dei browser e la cartella delle impostazioni di DevSpace. `devspace.toml` e i file di stato sono leggibili solo da te.
+- Quando un comando viene fermato, vengono fermati anche tutti i processi che ha avviato, tranne i programmi che lasciano di proposito la sua sessione (demoni, `setsid`).
+- Nessun aggiornamento automatico: scarica il nuovo pacchetto e sostituisci il programma.
+- L'avvio insieme al sistema non è integrato. Se lo vuoi, usa un servizio utente systemd su Linux (`~/.config/systemd/user/devspace.service` con `ExecStart=/percorso/di/devspace` e `Restart=on-failure`, poi `systemctl --user enable --now devspace`) oppure un LaunchAgent con `KeepAlive` su macOS.
+
 ## Aggiornamento da DevSpace 2.x
 
-**DevSpace 3.0.0 è solo per Windows.** I pacchetti per Linux e macOS sono in programma; nel frattempo, continua a usare DevSpace 2.x su quei sistemi.
+**DevSpace 3.0.0 era solo per Windows.** Dalla 3.1, Linux e macOS hanno i pacchetti da console descritti sopra (sperimentali); puoi anche continuare a usare DevSpace 2.x lì.
 
 1. Chiudi DevSpace 2.x.
 2. Metti `devspace-gui.exe` (e `devspace.exe` se usi la console) nella cartella del vecchio DevSpace, oppure in una nuova cartella, e fai doppio clic su `devspace-gui.exe`.
@@ -118,7 +137,7 @@ L'AI apre una delle tue cartelle di progetto come spazio di lavoro, poi usa ques
 ## Sicurezza
 
 - **Il percorso segreto.** L'indirizzo pubblico termina con `/mcp/<secret>`. Le richieste attraverso il tunnel senza di esso ricevono `404`. Impedisce agli estranei che trovano il tuo indirizzo del tunnel di accedere. Tratta l'indirizzo completo come una password. Se trapela, fai clic su **Genera nuovo** in Impostazioni e incolla il nuovo indirizzo nell'app AI.
-- **L'accesso a tutto il disco è l'impostazione predefinita.** Con "Intero computer" l'AI può leggere e scrivere qualsiasi cartella dei tuoi dischi, non solo il progetto aperto. Gli archivi di credenziali (chiavi SSH, password del browser e simili) e le impostazioni di DevSpace stesso sono sempre bloccati. Per limitare l'accesso, scegli **Cartelle elencate** o **Solo progetto**. Ogni accesso fuori dal progetto viene registrato in `.devspace-state\outside-access.log`.
+- **L'accesso a tutto il disco è l'impostazione predefinita.** Con "Intero computer" l'AI può leggere e scrivere qualsiasi cartella dei tuoi dischi, non solo il progetto aperto. Gli archivi di credenziali (chiavi SSH, password del browser e simili) e le impostazioni di DevSpace stesso sono sempre bloccati. Per limitare l'accesso, scegli **Cartelle elencate** o **Solo progetto**. Ogni accesso fuori dal progetto viene registrato in `.devspace-state\outside-access.log`. Significa anche che l'AI può modificare i programmi che DevSpace avvia (ad esempio `tools\ngrok.exe`) ed eseguire comandi con i diritti del tuo account, quindi usalo solo con app AI e chat di cui ti fidi.
 - **Il traffico del tunnel ha una porta propria.** I tunnel inoltrano a una porta separata su `127.0.0.1` (porta locale + 1, predefinita `7677`). Tutto ciò che arriva lì è considerato proveniente da Internet e richiede il percorso segreto, qualunque cosa dicano le sue intestazioni. La porta locale risponde solo ai programmi di questo computer; le richieste dei programmi di tunnel, con intestazioni di inoltro o con un'intestazione `Host` ripetuta, vengono rifiutate o trattate come remote. Questa porta non si sposta mai da sola: se è occupata, DevSpace non si avvia e indica il programma che la sta usando. La finestra e la console mostrano la porta del tunnel.
 - **I segreti di DevSpace sono bloccati.** `devspace.toml` e ogni sua copia (ad esempio `devspace.toml.bak-...`), la cartella `.devspace-state` e `cloudflare-tunnel.json` non possono essere letti o modificati con gli strumenti per i file, in qualsiasi cartella e in qualsiasi modalità di accesso.
 - **Disattivare il percorso segreto** con un tunnel configurato richiede conferma, e la finestra mostra un avviso rosso finché resta disattivato.
@@ -131,7 +150,7 @@ L'AI apre una delle tue cartelle di progetto come spazio di lavoro, poi usa ques
 
 **Scarica e installa** scarica `devspace-gui.exe`, `devspace.exe` e `SHA256SUMS`, e verifica i due file con le somme. Se una somma non corrisponde, non cambia nulla. Altrimenti DevSpace si chiude, sostituisce i suoi file, conserva i precedenti come `.old` e si riavvia. **Novità** mostra le note di rilascio. **Ripristina la versione precedente** ripristina i file `.old`.
 
-Il tuo `devspace.toml` e la cartella `.devspace-state` non vengono toccati da un aggiornamento.
+Il tuo `devspace.toml` e la cartella `.devspace-state` non vengono toccati da un aggiornamento. Su Linux e macOS non c'è aggiornamento automatico: scarica il nuovo pacchetto da Releases.
 
 ## Risoluzione dei problemi
 
@@ -152,6 +171,7 @@ DevSpace 3 è scritto in [Zig](https://ziglang.org) 0.15.2 e non ha altre dipend
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` esegue il compilatore fissato nella cartella `tools\` (vedi [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). La GUI e i test di resilienza si trovano in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) e [docs/RESILIENCE.md](../docs/RESILIENCE.md) descrivono il progetto e i risultati dei test.

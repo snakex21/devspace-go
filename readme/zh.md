@@ -1,8 +1,8 @@
 # DevSpace
 
-**让 ChatGPT、Claude 或其他 AI 应用在您自己的 Windows 电脑上处理项目。**
+**让 ChatGPT、Claude 或其他 AI 应用在您自己的电脑上处理项目。**
 
-DevSpace 是一个适用于 Windows 的小型本地 MCP 服务器。您的 AI 应用通过公共隧道连接到它，然后就能读取、搜索、编辑和运行本地文件夹中的代码。文件始终保存在您的电脑上，不会上传到任何额外的服务：DevSpace 只负责打开隧道并响应 AI 应用的请求。
+DevSpace 是一个适用于 Windows（带窗口）以及 Linux 和 macOS（控制台程序，实验性）的小型本地 MCP 服务器。您的 AI 应用通过公共隧道连接到它，然后就能读取、搜索、编辑和运行本地文件夹中的代码。文件始终保存在您的电脑上，不会上传到任何额外的服务：DevSpace 只负责打开隧道并响应 AI 应用的请求。
 
 ![DevSpace 窗口，正在运行](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace 是一个适用于 Windows 的小型本地 MCP 服务器。您的 AI �
 ## 目录
 
 - [快速开始](#快速开始)
+- [Linux 和 macOS（实验性）](#linux-和-macos实验性)
 - [从 DevSpace 2.x 升级](#从-devspace-2x-升级)
 - [窗口](#窗口)
 - [设置](#设置)
@@ -32,9 +33,27 @@ DevSpace 是一个适用于 Windows 的小型本地 MCP 服务器。您的 AI �
 
 无需安装程序，也无需命令行。所有设置都在窗口和 `devspace.toml` 中；两者始终保持同步。
 
+## Linux 和 macOS（实验性）
+
+自 3.1 起，每个版本还提供控制台安装包：`devspace-linux-x64.tar.gz`、`devspace-linux-arm64.tar.gz`、`devspace-macos-arm64.tar.gz`（Apple silicon）和 `devspace-macos-x64.tar.gz`（Intel）。它与 `devspace.exe` 是同一个服务器，具有相同的工具和隧道，只是没有窗口：设置保存在 `devspace.toml` 中。这些安装包在 GitHub 上自动构建和测试，但在真实机器上使用还很少，因此请报告遇到的问题。
+
+1. 从 [Releases](https://github.com/snakex21/devspace-go/releases) 下载适用于您系统的安装包和 `SHA256SUMS`，进行校验（`sha256sum -c SHA256SUMS --ignore-missing`，macOS 上为 `shasum -a 256 -c SHA256SUMS --ignore-missing`），然后解压：`tar -xzf devspace-linux-x64.tar.gz`。
+2. `cd devspace-linux-x64`；如果解压工具丢失了执行权限，则运行 `chmod +x devspace`。macOS 上该程序未经公证；如果 macOS 拒绝打开它，请运行 `xattr -d com.apple.quarantine devspace`（仅针对您已校验过校验和的文件）。
+3. 运行 `./devspace`。首次启动时，它会在 Linux 上把带注释的 `devspace.toml` 写入 `~/.config/devspace/`（若设置了 `$XDG_CONFIG_HOME` 则写入 `$XDG_CONFIG_HOME/devspace`），在 macOS 上写入 `~/Library/Application Support/DevSpace/`，状态保存在旁边的 `.devspace-state` 中，并启动服务器和隧道。若需便携式设置，请将 `devspace.toml` 放在程序旁边：此时将使用该文件夹。`--config FILE` 可指定其他文件。
+4. 隧道程序：安装 `ngrok` 或 `cloudflared`（放在您的 `PATH` 中），或将它们放入程序旁边或 `devspace.toml` 旁边的 `tools` 文件夹；pinggy 使用 `ssh`（OpenSSH）。
+5. 编辑 `devspace.toml`（项目文件夹位于 `[workspaces]` 下，ngrok 域名位于 `[tunnel.ngrok]` 下），然后按 Ctrl+C 停止 DevSpace 并重新启动。将控制台中方框内的 MCP 服务器地址复制到您的 AI 应用中（参见[连接](#连接-chatgptclaude-和-gemini)）。
+
+与 Windows 的区别：
+
+- `bash` 工具运行您的登录 shell `bash -l`（若没有 bash 则为 `sh`）；设置 `shell = 'powershell'` 时运行 PowerShell 7（`pwsh`）。
+- 完全访问还会阻止钥匙串和密钥环（`~/Library/Keychains`、`~/.local/share/keyrings`）、浏览器配置文件以及 DevSpace 自身的设置文件夹。`devspace.toml` 和状态文件仅您本人可读。
+- 停止某个命令时，它启动的所有进程也会一并停止，但有意脱离其会话的程序（守护进程、`setsid`）除外。
+- 没有自动更新：下载新安装包并替换程序。
+- 不内置随系统启动功能。如需此功能，在 Linux 上可使用 systemd 用户服务（`~/.config/systemd/user/devspace.service`，包含 `ExecStart=/path/to/devspace` 和 `Restart=on-failure`，然后执行 `systemctl --user enable --now devspace`），在 macOS 上可使用带 `KeepAlive` 的 LaunchAgent。
+
 ## 从 DevSpace 2.x 升级
 
-**DevSpace 3.0.0 仅适用于 Windows。** 适用于 Linux 和 macOS 的安装包正在规划中；在此之前，请在这些系统上继续使用 DevSpace 2.x。
+**DevSpace 3.0.0 仅适用于 Windows。** 从 3.1 起，Linux 和 macOS 有上面的控制台安装包（实验性）；在这些系统上您也可以继续使用 DevSpace 2.x。
 
 1. 关闭 DevSpace 2.x。
 2. 将 `devspace-gui.exe`（如果您使用控制台，还有 `devspace.exe`）放入旧 DevSpace 的文件夹或新文件夹，然后双击 `devspace-gui.exe`。
@@ -118,7 +137,7 @@ AI 会将一个项目文件夹作为工作区打开，然后使用以下工具�
 ## 安全
 
 - **秘密路径。** 公共地址以 `/mcp/<secret>` 结尾。通过隧道发送且不含该路径的请求会收到 `404`。这可以阻止发现隧道地址的陌生人。请将完整地址视为密码。如果它泄露，请在 设置 中点击 **生成新的**，并将新地址粘贴到 AI 应用中。
-- **默认拥有整个磁盘的访问权限。** 在“整台计算机”模式下，AI 可以读写您驱动器上的任何文件夹，而不仅限于打开的项目。凭据存储（SSH 密钥、浏览器密码等）和 DevSpace 自身的设置始终被阻止。要限制访问，请选择 **所列文件夹** 或 **仅项目**。项目之外的每次访问都会记录在 `.devspace-state\outside-access.log` 中。
+- **默认拥有整个磁盘的访问权限。** 在“整台计算机”模式下，AI 可以读写您驱动器上的任何文件夹，而不仅限于打开的项目。凭据存储（SSH 密钥、浏览器密码等）和 DevSpace 自身的设置始终被阻止。要限制访问，请选择 **所列文件夹** 或 **仅项目**。项目之外的每次访问都会记录在 `.devspace-state\outside-access.log` 中。这也意味着 AI 可以更改 DevSpace 启动的程序（例如 `tools\ngrok.exe`），并以您的用户权限运行命令，因此请仅与您信任的 AI 应用和聊天一起使用。
 - **隧道流量有自己的端口。** 隧道会转发到 `127.0.0.1` 上的独立端口（本地端口 + 1，默认 `7677`）。到达该端口的所有内容都被视为来自互联网，无论其标头如何，都需要秘密路径。本地端口只响应本机上的程序；来自隧道程序的请求如果带有转发标头或重复的 `Host` 标头，将被拒绝或视为远程请求。 该端口不会自行更改：如果已被占用，DevSpace 将无法启动，并会指出正在使用它的程序。窗口和控制台会显示隧道端口。
 - **DevSpace 自身的机密受到保护。** `devspace.toml` 及其所有副本（例如 `devspace.toml.bak-...`）、`.devspace-state` 文件夹和 `cloudflare-tunnel.json` 无法通过文件工具读取或更改，无论位于哪个文件夹，也无论处于哪种访问模式。
 - **在已设置隧道的情况下关闭秘密路径**需要确认，只要它保持关闭，窗口就会显示红色警告。
@@ -131,7 +150,7 @@ AI 会将一个项目文件夹作为工作区打开，然后使用以下工具�
 
 **下载并安装** 会下载 `devspace-gui.exe`、`devspace.exe` 和 `SHA256SUMS`，并用校验和检查这两个文件。如果校验和不匹配，则不会有任何更改。随后 DevSpace 关闭、替换其文件、将旧文件保留为 `.old` 并重新启动。**新内容** 显示发布说明。**恢复到上一版本** 恢复 `.old` 文件。
 
-您的 `devspace.toml` 和 `.devspace-state` 文件夹不会因更新而被改动。
+您的 `devspace.toml` 和 `.devspace-state` 文件夹不会因更新而被改动。在 Linux 和 macOS 上没有自动更新：请从 Releases 下载新安装包。
 
 ## 故障排除
 
@@ -152,6 +171,7 @@ DevSpace 3 使用 [Zig](https://ziglang.org) 0.15.2 编写，没有其他依赖�
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` 会运行 `tools\` 中固定版本的编译器（参见 [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)）。GUI 和弹性测试位于 `tests\` 中；[docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)、[docs/DESIGN.md](../docs/DESIGN.md) 和 [docs/RESILIENCE.md](../docs/RESILIENCE.md) 描述了设计和测试结果。

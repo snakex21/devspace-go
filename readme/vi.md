@@ -1,8 +1,8 @@
 # DevSpace
 
-**Cho phép ChatGPT, Claude hoặc ứng dụng AI khác làm việc trên các dự án trong máy tính Windows của bạn.**
+**Cho phép ChatGPT, Claude hoặc ứng dụng AI khác làm việc trên các dự án trong máy tính của bạn.**
 
-DevSpace là một máy chủ MCP cục bộ nhỏ dành cho Windows. Ứng dụng AI của bạn kết nối tới nó qua một đường hầm công khai (tunnel) và sau đó có thể đọc, tìm kiếm, chỉnh sửa và chạy mã trong các thư mục cục bộ của bạn. Tệp vẫn nằm trên máy tính của bạn, và không có gì được tải lên dịch vụ nào khác: DevSpace chỉ mở đường hầm và trả lời các yêu cầu của ứng dụng AI.
+DevSpace là một máy chủ MCP cục bộ nhỏ dành cho Windows (có cửa sổ) và cho Linux và macOS (chương trình bảng điều khiển, thử nghiệm). Ứng dụng AI của bạn kết nối tới nó qua một đường hầm công khai (tunnel) và sau đó có thể đọc, tìm kiếm, chỉnh sửa và chạy mã trong các thư mục cục bộ của bạn. Tệp vẫn nằm trên máy tính của bạn, và không có gì được tải lên dịch vụ nào khác: DevSpace chỉ mở đường hầm và trả lời các yêu cầu của ứng dụng AI.
 
 ![Cửa sổ DevSpace, đang chạy](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace là một máy chủ MCP cục bộ nhỏ dành cho Windows. Ứng dụ
 ## Mục lục
 
 - [Bắt đầu nhanh](#bắt-đầu-nhanh)
+- [Linux và macOS (thử nghiệm)](#linux-và-macos-thử-nghiệm)
 - [Nâng cấp từ DevSpace 2.x](#nâng-cấp-từ-devspace-2x)
 - [Cửa sổ](#cửa-sổ)
 - [Cài đặt](#cài-đặt)
@@ -32,9 +33,27 @@ DevSpace là một máy chủ MCP cục bộ nhỏ dành cho Windows. Ứng dụ
 
 Không cần trình cài đặt hay dòng lệnh. Mọi cài đặt đều nằm trong cửa sổ và trong `devspace.toml`; hai nơi này luôn đồng bộ.
 
+## Linux và macOS (thử nghiệm)
+
+Từ 3.1, mỗi bản phát hành cũng có các gói bảng điều khiển: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) và `devspace-macos-x64.tar.gz` (Intel). Đây là cùng một máy chủ, với cùng công cụ và đường hầm như `devspace.exe`, nhưng không có cửa sổ: cài đặt nằm trong `devspace.toml`. Các gói này được tự động xây dựng và thử nghiệm trên GitHub, nhưng chưa được dùng nhiều trên máy thật, vì vậy hãy báo cáo sự cố.
+
+1. Tải gói cho hệ thống của bạn và `SHA256SUMS` từ [Releases](https://github.com/snakex21/devspace-go/releases), kiểm tra (`sha256sum -c SHA256SUMS --ignore-missing`, trên macOS là `shasum -a 256 -c SHA256SUMS --ignore-missing`) rồi giải nén: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` và, nếu công cụ giải nén làm mất quyền thực thi, `chmod +x devspace`. Trên macOS, chương trình chưa được notarize; nếu macOS từ chối mở, chạy `xattr -d com.apple.quarantine devspace` (chỉ với tệp bạn đã kiểm tra tổng kiểm).
+3. Chạy `./devspace`. Lần khởi động đầu tiên, nó ghi một `devspace.toml` có chú thích vào `~/.config/devspace/` trên Linux (hoặc `$XDG_CONFIG_HOME/devspace` nếu có đặt) hoặc `~/Library/Application Support/DevSpace/` trên macOS, với trạng thái lưu trong `.devspace-state` bên cạnh, rồi khởi động máy chủ và đường hầm. Để dùng dạng portable, đặt một `devspace.toml` cạnh chương trình: khi đó thư mục đó sẽ được dùng. `--config FILE` chọn tệp khác.
+4. Chương trình đường hầm: cài `ngrok` hoặc `cloudflared` (trong `PATH` của bạn) hoặc đặt chúng vào thư mục `tools` cạnh chương trình hoặc cạnh `devspace.toml`; pinggy dùng `ssh` (OpenSSH).
+5. Sửa `devspace.toml` (thư mục dự án dưới `[workspaces]`, tên miền ngrok dưới `[tunnel.ngrok]`), rồi dừng DevSpace bằng Ctrl+C và khởi động lại. Sao chép địa chỉ máy chủ MCP từ khung trong bảng điều khiển vào ứng dụng AI của bạn (xem [Kết nối](#kết-nối-chatgpt-claude-và-gemini)).
+
+Khác với Windows:
+
+- Công cụ `bash` chạy shell đăng nhập `bash -l` của bạn (hoặc `sh` nếu không có bash); PowerShell 7 (`pwsh`) với `shell = 'powershell'`.
+- Quyền truy cập đầy đủ cũng chặn kho khóa (`~/Library/Keychains`, `~/.local/share/keyrings`), hồ sơ trình duyệt và thư mục cài đặt của chính DevSpace. `devspace.toml` và các tệp trạng thái chỉ bạn mới đọc được.
+- Khi một lệnh bị dừng, mọi thứ nó khởi động cũng bị dừng theo, trừ các chương trình rời khỏi phiên của nó có chủ đích (daemon, `setsid`).
+- Không có cập nhật tự động: tải gói mới và thay thế chương trình.
+- Không tích hợp sẵn khởi động cùng hệ thống. Nếu cần, dùng dịch vụ người dùng systemd trên Linux (`~/.config/systemd/user/devspace.service` với `ExecStart=/path/to/devspace` và `Restart=on-failure`, rồi `systemctl --user enable --now devspace`) hoặc LaunchAgent với `KeepAlive` trên macOS.
+
 ## Nâng cấp từ DevSpace 2.x
 
-**DevSpace 3.0.0 chỉ dành cho Windows.** Các gói cho Linux và macOS đang được lên kế hoạch; trong thời gian đó, hãy tiếp tục dùng DevSpace 2.x trên các hệ thống đó.
+**DevSpace 3.0.0 chỉ dành cho Windows.** Từ 3.1, Linux và macOS có các gói bảng điều khiển ở trên (thử nghiệm); bạn cũng có thể tiếp tục dùng DevSpace 2.x trên các hệ thống đó.
 
 1. Đóng DevSpace 2.x.
 2. Đặt `devspace-gui.exe` (và `devspace.exe` nếu bạn dùng bảng điều khiển) vào thư mục DevSpace cũ hoặc một thư mục mới, rồi nhấp đúp `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI mở một trong các thư mục dự án của bạn làm không gian làm v
 ## Bảo mật
 
 - **Đường dẫn bí mật.** Địa chỉ công khai kết thúc bằng `/mcp/<secret>`. Yêu cầu qua đường hầm mà thiếu phần này sẽ nhận `404`. Điều này ngăn người lạ tìm được địa chỉ đường hầm. Hãy coi toàn bộ địa chỉ như mật khẩu. Nếu nó bị rò rỉ, nhấp **Tạo mới** trong Cài đặt và dán địa chỉ mới vào ứng dụng AI.
-- **Truy cập toàn bộ ổ đĩa là mặc định.** Với "Toàn bộ máy tính", AI có thể đọc và ghi bất kỳ thư mục nào trên các ổ đĩa của bạn, không chỉ dự án đang mở. Kho thông tin xác thực (khóa SSH, mật khẩu trình duyệt và tương tự) và cài đặt riêng của DevSpace luôn bị chặn. Để hạn chế truy cập, chọn **Thư mục đã liệt kê** hoặc **Chỉ dự án**. Mọi truy cập ngoài dự án đều được ghi vào `.devspace-state\outside-access.log`.
+- **Truy cập toàn bộ ổ đĩa là mặc định.** Với "Toàn bộ máy tính", AI có thể đọc và ghi bất kỳ thư mục nào trên các ổ đĩa của bạn, không chỉ dự án đang mở. Kho thông tin xác thực (khóa SSH, mật khẩu trình duyệt và tương tự) và cài đặt riêng của DevSpace luôn bị chặn. Để hạn chế truy cập, chọn **Thư mục đã liệt kê** hoặc **Chỉ dự án**. Mọi truy cập ngoài dự án đều được ghi vào `.devspace-state\outside-access.log`. Điều này cũng có nghĩa là AI có thể thay đổi các chương trình mà DevSpace khởi động (ví dụ `tools\ngrok.exe`) và chạy lệnh với quyền người dùng của bạn, vì vậy chỉ dùng với các ứng dụng AI và cuộc trò chuyện mà bạn tin cậy.
 - **Lưu lượng đường hầm có cổng riêng.** Đường hầm chuyển tiếp tới một cổng riêng trên `127.0.0.1` (cổng cục bộ + 1, mặc định `7677`). Mọi thứ đến đó được coi là đến từ internet và cần đường dẫn bí mật, bất kể tiêu đề của nó là gì. Cổng cục bộ chỉ phản hồi các chương trình trên máy này; yêu cầu từ chương trình đường hầm có tiêu đề chuyển tiếp hoặc có tiêu đề `Host` lặp lại sẽ bị từ chối hoặc được coi là từ xa. Cổng này không bao giờ tự thay đổi: nếu đã bị chiếm, DevSpace sẽ không khởi động và sẽ nêu tên chương trình đang dùng cổng đó. Cửa sổ và bảng điều khiển hiển thị cổng đường hầm.
 - **Bí mật của DevSpace được chặn.** `devspace.toml` và mọi bản sao của nó (ví dụ `devspace.toml.bak-...`), thư mục `.devspace-state` và `cloudflare-tunnel.json` không thể đọc hoặc thay đổi qua các công cụ tệp, ở bất kỳ thư mục nào và trong bất kỳ chế độ truy cập nào.
 - **Tắt đường dẫn bí mật** khi đã thiết lập đường hầm sẽ yêu cầu xác nhận, và cửa sổ hiển thị cảnh báo đỏ chừng nào nó còn tắt.
@@ -131,7 +150,7 @@ AI mở một trong các thư mục dự án của bạn làm không gian làm v
 
 **Tải xuống và cài đặt** tải `devspace-gui.exe`, `devspace.exe` và `SHA256SUMS`, rồi kiểm tra cả hai tệp theo tổng kiểm (checksum). Nếu tổng không khớp, không có gì thay đổi. Sau đó DevSpace đóng lại, thay thế các tệp của nó, giữ các tệp cũ dưới dạng `.old` và khởi động lại. **Có gì mới** hiển thị ghi chú phát hành. **Khôi phục phiên bản trước** khôi phục các tệp `.old`.
 
-`devspace.toml` và thư mục `.devspace-state` của bạn không bị ảnh hưởng bởi bản cập nhật.
+`devspace.toml` và thư mục `.devspace-state` của bạn không bị ảnh hưởng bởi bản cập nhật. Trên Linux và macOS không có cập nhật tự động: tải gói mới từ Releases.
 
 ## Khắc phục sự cố
 
@@ -152,6 +171,7 @@ DevSpace 3 được viết bằng [Zig](https://ziglang.org) 0.15.2 và không c
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` chạy trình biên dịch đã ghim từ `tools\` (xem [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Các kiểm thử GUI và khả năng phục hồi nằm trong `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) và [docs/RESILIENCE.md](../docs/RESILIENCE.md) mô tả thiết kế và kết quả kiểm thử.

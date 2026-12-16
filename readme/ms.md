@@ -1,8 +1,8 @@
 # DevSpace
 
-**Biarkan ChatGPT, Claude atau aplikasi AI lain bekerja dalam projek di komputer Windows anda sendiri.**
+**Biarkan ChatGPT, Claude atau aplikasi AI lain bekerja dalam projek di komputer anda sendiri.**
 
-DevSpace ialah pelayan MCP tempatan yang kecil untuk Windows. Aplikasi AI anda menyambung kepadanya melalui terowong awam dan kemudian boleh membaca, mencari, menyunting dan menjalankan kod dalam folder tempatan anda. Fail kekal di komputer anda dan tiada apa-apa dimuat naik ke perkhidmatan tambahan: DevSpace hanya membuka terowong dan menjawab permintaan daripada aplikasi AI.
+DevSpace ialah pelayan MCP tempatan yang kecil untuk Windows (dengan tetingkap), dan untuk Linux dan macOS (program konsol, eksperimental). Aplikasi AI anda menyambung kepadanya melalui terowong awam dan kemudian boleh membaca, mencari, menyunting dan menjalankan kod dalam folder tempatan anda. Fail kekal di komputer anda dan tiada apa-apa dimuat naik ke perkhidmatan tambahan: DevSpace hanya membuka terowong dan menjawab permintaan daripada aplikasi AI.
 
 ![Tetingkap DevSpace, sedang berjalan](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace ialah pelayan MCP tempatan yang kecil untuk Windows. Aplikasi AI anda m
 ## Kandungan
 
 - [Mula pantas](#mula-pantas)
+- [Linux dan macOS (eksperimental)](#linux-dan-macos-eksperimental)
 - [Menaik taraf dari DevSpace 2.x](#menaik-taraf-dari-devspace-2x)
 - [Tetingkap](#tetingkap)
 - [Tetapan](#tetapan)
@@ -32,9 +33,27 @@ DevSpace ialah pelayan MCP tempatan yang kecil untuk Windows. Aplikasi AI anda m
 
 Tiada pemasang atau baris arahan diperlukan. Semua tetapan ada dalam tetingkap dan dalam `devspace.toml`; kedua-duanya kekal segerak.
 
+## Linux dan macOS (eksperimental)
+
+Sejak 3.1 setiap keluaran juga mempunyai pakej konsol: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) dan `devspace-macos-x64.tar.gz` (Intel). Ia pelayan yang sama dengan alat dan terowong yang sama seperti `devspace.exe`, tanpa tetingkap: tetapan ada dalam `devspace.toml`. Pakej ini dibina dan diuji secara automatik di GitHub, tetapi belum banyak digunakan pada komputer sebenar, jadi sila laporkan masalah.
+
+1. Muat turun pakej untuk sistem anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace-go/releases), semak (`sha256sum -c SHA256SUMS --ignore-missing`, pada macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) dan nyahmampatkannya: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` dan, jika alat nyahmampat anda kehilangan mod, `chmod +x devspace`. Pada macOS program itu tidak dinotarikan; jika macOS enggan membukanya, jalankan `xattr -d com.apple.quarantine devspace` (hanya untuk fail yang sumnya telah anda semak).
+3. Jalankan `./devspace`. Pada permulaan pertama ia menulis `devspace.toml` berkomen ke `~/.config/devspace/` pada Linux (`$XDG_CONFIG_HOME/devspace` jika ditetapkan) atau `~/Library/Application Support/DevSpace/` pada macOS, dengan keadaannya dalam `.devspace-state` di sebelahnya, dan memulakan pelayan serta terowong. Untuk persediaan mudah alih, letakkan `devspace.toml` di sebelah program: maka folder itu digunakan. `--config FILE` memilih fail lain.
+4. Program terowong: pasang `ngrok` atau `cloudflared` (dalam `PATH` anda) atau letakkannya dalam folder `tools` di sebelah program atau di sebelah `devspace.toml`; pinggy menggunakan `ssh` (OpenSSH).
+5. Sunting `devspace.toml` (folder projek di bawah `[workspaces]`, domain ngrok di bawah `[tunnel.ngrok]`), kemudian hentikan DevSpace dengan Ctrl+C dan mulakannya semula. Salin alamat pelayan MCP dari kotak dalam konsol ke aplikasi AI anda (lihat [Menyambung](#menyambung-chatgpt-claude-dan-gemini)).
+
+Yang berbeza daripada Windows:
+
+- Alat `bash` menjalankan shell log masuk anda `bash -l` (atau `sh` jika tiada bash); PowerShell 7 (`pwsh`) dengan `shell = 'powershell'`.
+- Akses penuh juga menyekat stor kunci dan keyring (`~/Library/Keychains`, `~/.local/share/keyrings`), profil pelayar dan folder tetapan DevSpace sendiri. `devspace.toml` dan fail keadaan hanya boleh dibaca oleh anda.
+- Apabila arahan dihentikan, semua yang dimulakannya turut dihentikan, kecuali program yang sengaja meninggalkan sesinya (daemon, `setsid`).
+- Tiada kemas kini automatik: muat turun pakej baharu dan gantikan program.
+- Permulaan bersama sistem tidak dibina dalam. Jika anda mahukannya, gunakan perkhidmatan pengguna systemd pada Linux (`~/.config/systemd/user/devspace.service` dengan `ExecStart=/path/to/devspace` dan `Restart=on-failure`, kemudian `systemctl --user enable --now devspace`) atau LaunchAgent dengan `KeepAlive` pada macOS.
+
 ## Menaik taraf dari DevSpace 2.x
 
-**DevSpace 3.0.0 hanya untuk Windows.** Pakej untuk Linux dan macOS sedang dirancang; sehingga itu, teruskan menggunakan DevSpace 2.x pada sistem tersebut.
+**DevSpace 3.0.0 hanya untuk Windows ketika itu.** Dari 3.1, Linux dan macOS mempunyai pakej konsol di atas (eksperimental); anda juga boleh terus menggunakan DevSpace 2.x di sana.
 
 1. Tutup DevSpace 2.x.
 2. Letakkan `devspace-gui.exe` (dan `devspace.exe` jika anda menggunakan konsol) dalam folder DevSpace lama anda, atau dalam folder baharu, dan klik dua kali `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI membuka salah satu folder projek anda sebagai ruang kerja, kemudian menggunak
 ## Keselamatan
 
 - **Laluan rahsia.** Alamat awam berakhir dengan `/mcp/<secret>`. Permintaan melalui terowong tanpanya menerima `404`. Ia menghalang orang asing yang menjumpai alamat terowong anda daripada masuk. Layan alamat penuh seperti kata laluan. Jika ia bocor, klik **Jana baharu** dalam Tetapan dan tampal alamat baharu dalam aplikasi AI.
-- **Akses cakera penuh ialah lalai.** Dengan "Seluruh komputer", AI boleh membaca dan menulis mana-mana folder pada pemacu anda, bukan sahaja projek yang dibuka. Stor bukti kelayakan (kunci SSH, kata laluan pelayar dan seumpamanya) serta tetapan DevSpace sendiri sentiasa disekat. Untuk mengehadkan akses, pilih **Folder yang disenaraikan** atau **Projek sahaja**. Setiap akses di luar projek direkodkan dalam `.devspace-state\outside-access.log`.
+- **Akses cakera penuh ialah lalai.** Dengan "Seluruh komputer", AI boleh membaca dan menulis mana-mana folder pada pemacu anda, bukan sahaja projek yang dibuka. Stor bukti kelayakan (kunci SSH, kata laluan pelayar dan seumpamanya) serta tetapan DevSpace sendiri sentiasa disekat. Untuk mengehadkan akses, pilih **Folder yang disenaraikan** atau **Projek sahaja**. Setiap akses di luar projek direkodkan dalam `.devspace-state\outside-access.log`. Ini juga bermakna AI boleh mengubah program yang dimulakan DevSpace (contohnya `tools\ngrok.exe`) dan menjalankan arahan dengan hak pengguna anda, jadi gunakannya hanya dengan aplikasi AI dan sembang yang anda percayai.
 - **Trafik terowong mempunyai port sendiri.** Terowong memajukan ke port berasingan pada `127.0.0.1` (port tempatan + 1, lalai `7677`). Apa-apa yang tiba di sana dianggap datang dari internet dan memerlukan laluan rahsia, tidak kira apa yang dinyatakan dalam header-nya. Port tempatan hanya menjawab program di komputer ini; permintaan daripada program terowong, dengan header pemajuan atau header `Host` yang berulang, ditolak atau dianggap jauh. Port ini tidak pernah beralih dengan sendirinya: jika sudah digunakan, DevSpace tidak akan bermula dan akan menamakan program yang menggunakannya. Tetingkap dan konsol menunjukkan port terowong.
 - **Rahsia DevSpace sendiri disekat.** `devspace.toml` dan setiap salinannya (contohnya `devspace.toml.bak-...`), folder `.devspace-state` dan `cloudflare-tunnel.json` tidak boleh dibaca atau diubah melalui alat fail, dalam mana-mana folder dan dalam mana-mana mod akses.
 - **Mematikan laluan rahsia** apabila terowong sudah disediakan memerlukan pengesahan, dan tetingkap memaparkan amaran merah selagi ia kekal dimatikan.
@@ -131,7 +150,7 @@ AI membuka salah satu folder projek anda sebagai ruang kerja, kemudian menggunak
 
 **Muat turun dan pasang** memuat turun `devspace-gui.exe`, `devspace.exe` dan `SHA256SUMS`, serta menyemak kedua-dua fail itu dengan jumlah semakan. Jika jumlah tidak sepadan, tiada apa-apa berubah. Jika sepadan, DevSpace menutup diri, menggantikan failnya, menyimpan fail lama sebagai `.old`, dan dimulakan semula. **Apa yang baharu** memaparkan nota keluaran. **Pulihkan versi sebelumnya** memulihkan fail `.old`.
 
-`devspace.toml` dan folder `.devspace-state` anda tidak terjejas oleh kemas kini.
+`devspace.toml` dan folder `.devspace-state` anda tidak terjejas oleh kemas kini. Di Linux dan macOS tiada kemas kini automatik: muat turun pakej baharu dari Releases.
 
 ## Penyelesaian masalah
 
@@ -152,6 +171,7 @@ DevSpace 3 ditulis dalam [Zig](https://ziglang.org) 0.15.2 dan tidak mempunyai k
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` menjalankan pengkompil yang dipin dari `tools\` (lihat [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI dan ujian daya tahan terdapat dalam `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) dan [docs/RESILIENCE.md](../docs/RESILIENCE.md) menerangkan reka bentuk dan keputusan ujian.

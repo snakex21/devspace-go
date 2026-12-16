@@ -1,8 +1,8 @@
 # DevSpace
 
-**Ruhusu ChatGPT, Claude au programu nyingine ya AI ifanye kazi kwenye miradi ya kompyuta yako ya Windows.**
+**Ruhusu ChatGPT, Claude au programu nyingine ya AI ifanye kazi kwenye miradi ya kompyuta yako.**
 
-DevSpace ni seva ndogo ya MCP ya ndani kwa Windows. Programu yako ya AI inaunganishwa nayo kupitia tuneli ya umma, kisha inaweza kusoma, kutafuta, kuhariri na kuendesha msimbo katika folda zako za ndani. Faili zinabaki kwenye kompyuta yako, na hakuna kinachopakiwa kwenye huduma ya ziada: DevSpace hufungua tuneli tu na kujibu maombi ya programu ya AI.
+DevSpace ni seva ndogo ya MCP ya ndani kwa Windows (yenye dirisha), na kwa Linux na macOS (programu ya koni, majaribio). Programu yako ya AI inaunganishwa nayo kupitia tuneli ya umma, kisha inaweza kusoma, kutafuta, kuhariri na kuendesha msimbo katika folda zako za ndani. Faili zinabaki kwenye kompyuta yako, na hakuna kinachopakiwa kwenye huduma ya ziada: DevSpace hufungua tuneli tu na kujibu maombi ya programu ya AI.
 
 ![Dirisha la DevSpace, likiendesha](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace ni seva ndogo ya MCP ya ndani kwa Windows. Programu yako ya AI inaungan
 ## Yaliyomo
 
 - [Kuanza haraka](#kuanza-haraka)
+- [Linux na macOS (majaribio)](#linux-na-macos-majaribio)
 - [Kuboresha kutoka DevSpace 2.x](#kuboresha-kutoka-devspace-2x)
 - [Dirisha](#dirisha)
 - [Mipangilio](#mipangilio)
@@ -32,9 +33,27 @@ DevSpace ni seva ndogo ya MCP ya ndani kwa Windows. Programu yako ya AI inaungan
 
 Hakuna kisakinishi wala mstari wa amri unaohitajika. Mipangilio yote iko kwenye dirisha na kwenye `devspace.toml`; zote mbili zinasawazishwa kila wakati.
 
+## Linux na macOS (majaribio)
+
+Tangu 3.1, kila toleo pia lina vifurushi vya koni: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) na `devspace-macos-x64.tar.gz` (Intel). Ni seva ile ile yenye zana na tuneli zile zile kama `devspace.exe`, bila dirisha: mipangilio iko kwenye `devspace.toml`. Vifurushi hivi hujengwa na kujaribiwa kiotomatiki kwenye GitHub, lakini bado havijatumiwa sana kwenye kompyuta halisi, kwa hiyo tafadhali ripoti matatizo.
+
+1. Pakua kifurushi cha mfumo wako na `SHA256SUMS` kutoka [Releases](https://github.com/snakex21/devspace-go/releases), kikague (`sha256sum -c SHA256SUMS --ignore-missing`, kwenye macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) kisha kifungue: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` na, ikiwa zana yako ya kufungua imepoteza ruhusa, `chmod +x devspace`. Kwenye macOS programu haijathibitishwa (notarized); macOS ikikataa kuifungua, endesha `xattr -d com.apple.quarantine devspace` (kwa faili ambalo jumla yake umeikagua tu).
+3. Endesha `./devspace`. Kuanza kwa mara ya kwanza huandika `devspace.toml` yenye maoni kwenye `~/.config/devspace/` kwenye Linux (au `$XDG_CONFIG_HOME/devspace` ikiwa imewekwa) au `~/Library/Application Support/DevSpace/` kwenye macOS, hali yake ikiwa kwenye `.devspace-state` karibu nayo, kisha huanzisha seva na tuneli. Kwa usanidi unaobebeka, weka `devspace.toml` karibu na programu: folda hiyo ndiyo itakayotumika. `--config FILE` huchagua faili jingine.
+4. Programu za tuneli: sakinisha `ngrok` au `cloudflared` (kwenye `PATH` yako) au uziweke kwenye folda ya `tools` karibu na programu au karibu na `devspace.toml`; pinggy hutumia `ssh` (OpenSSH).
+5. Hariri `devspace.toml` (folda za miradi chini ya `[workspaces]`, kikoa cha ngrok chini ya `[tunnel.ngrok]`), kisha simamisha DevSpace kwa Ctrl+C na uanze tena. Nakili anwani ya seva ya MCP kutoka kisanduku kwenye koni kwenye programu yako ya AI (ona [Kuunganisha](#kuunganisha-chatgpt-claude-na-gemini)).
+
+Tofauti na Windows:
+
+- Zana ya `bash` huendesha shell yako ya kuingia `bash -l` (au `sh` ikiwa hakuna bash); PowerShell 7 (`pwsh`) yenye `shell = 'powershell'`.
+- Ufikiaji kamili pia huzuia keychains na keyrings (`~/Library/Keychains`, `~/.local/share/keyrings`), profaili za vivinjari na folda ya mipangilio ya DevSpace yenyewe. `devspace.toml` na faili za hali zinaweza kusomwa na wewe tu.
+- Amri inapositishwa, kila kitu ilichoanzisha pia kinasitishwa, isipokuwa programu zinazoacha kikao chake kwa makusudi (daemons, `setsid`).
+- Hakuna masasisho ya kiotomatiki: pakua kifurushi kipya na ubadilishe programu.
+- Kuanza pamoja na mfumo hakujajengwa ndani. Ukitaka, tumia huduma ya mtumiaji ya systemd kwenye Linux (`~/.config/systemd/user/devspace.service` yenye `ExecStart=/path/to/devspace` na `Restart=on-failure`, kisha `systemctl --user enable --now devspace`) au LaunchAgent yenye `KeepAlive` kwenye macOS.
+
 ## Kuboresha kutoka DevSpace 2.x
 
-**DevSpace 3.0.0 ni kwa Windows pekee.** Vifurushi vya Linux na macOS vimepangwa; hadi wakati huo, endelea kutumia DevSpace 2.x kwenye mifumo hiyo.
+**DevSpace 3.0.0 ilikuwa kwa Windows pekee.** Kuanzia 3.1, Linux na macOS zina vifurushi vya koni hapo juu (majaribio); unaweza pia kuendelea kutumia DevSpace 2.x kwenye mifumo hiyo.
 
 1. Funga DevSpace 2.x.
 2. Weka `devspace-gui.exe` (na `devspace.exe` ukitumia koni) kwenye folda ya DevSpace yako ya zamani, au kwenye folda mpya, kisha bofya mara mbili `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI hufungua mojawapo ya folda zako za miradi kama eneo la kazi kisha hutumia zan
 ## Usalama
 
 - **Njia ya siri.** Anwani ya umma inaishia na `/mcp/<secret>`. Maombi kupitia tuneli bila hiyo yanapata `404`. Hii huzuia wageni wanaopata anwani ya tuneli. Chukulia anwani nzima kama nenosiri. Ikivuja, bofya **Tengeneza mpya** katika Mipangilio na ubandike anwani mpya kwenye programu yako ya AI.
-- **Ufikiaji wa diski nzima ndiyo chaguo-msingi.** Kwa "Kompyuta nzima", AI inaweza kusoma na kuandika folda yoyote kwenye diski zako, si mradi uliofunguliwa tu. Hifadhi za vitambulisho (funguo za SSH, nywila za kivinjari na kadhalika) na mipangilio ya DevSpace yenyewe huzuiwa kila wakati. Ili kupunguza ufikiaji, chagua **Folda zilizoorodheshwa** au **Mradi pekee**. Kila ufikiaji nje ya mradi hurekodiwa kwenye `.devspace-state\outside-access.log`.
+- **Ufikiaji wa diski nzima ndiyo chaguo-msingi.** Kwa "Kompyuta nzima", AI inaweza kusoma na kuandika folda yoyote kwenye diski zako, si mradi uliofunguliwa tu. Hifadhi za vitambulisho (funguo za SSH, nywila za kivinjari na kadhalika) na mipangilio ya DevSpace yenyewe huzuiwa kila wakati. Ili kupunguza ufikiaji, chagua **Folda zilizoorodheshwa** au **Mradi pekee**. Kila ufikiaji nje ya mradi hurekodiwa kwenye `.devspace-state\outside-access.log`. Pia inamaanisha AI inaweza kubadilisha programu ambazo DevSpace inaanzisha (kwa mfano `tools\ngrok.exe`) na kuendesha amri kwa haki za mtumiaji wako, kwa hiyo itumie tu na programu za AI na mazungumzo unayoyaamini.
 - **Trafiki ya tuneli ina mlango wake.** Tuneli huelekeza kwenye mlango tofauti kwenye `127.0.0.1` (mlango wa ndani + 1, `7677` kwa chaguo-msingi). Kila kitu kinachofika hapo kinachukuliwa kama kinachotoka kwenye intaneti na kinahitaji njia ya siri, bila kujali vichwa vyake. Mlango wa ndani hujibu tu programu kwenye kompyuta hii; maombi kutoka programu za tuneli yenye vichwa vya usambazaji au yenye kichwa `Host` kinachorudiwa hukataliwa au kuchukuliwa kama ya mbali. Mlango huu haubadiliki wenyewe: ukiwa umechukuliwa, DevSpace haianzi na hutaja programu inayoutumia. Dirisha na koni zinaonyesha mlango wa tuneli.
 - **Siri za DevSpace zenyewe zimezuiwa.** `devspace.toml` na kila nakala yake (kwa mfano `devspace.toml.bak-...`), folda ya `.devspace-state` na `cloudflare-tunnel.json` haviwezi kusomwa au kubadilishwa kupitia zana za faili, katika folda yoyote na hali yoyote ya ufikiaji.
 - **Kuzima njia ya siri** ukiwa na tuneli iliyowekwa kunahitaji uthibitisho, na dirisha huonyesha onyo jekundu kwa muda wote inapobaki imezimwa.
@@ -131,7 +150,7 @@ AI hufungua mojawapo ya folda zako za miradi kama eneo la kazi kisha hutumia zan
 
 **Pakua na usakinishe** hupakua `devspace-gui.exe`, `devspace.exe` na `SHA256SUMS` na kukagua faili zote mbili dhidi ya jumla za ukaguzi. Jumla isipolingana, hakuna kinachobadilika. Kisha DevSpace hufunga, hubadilisha faili zake, huhifadhi za awali kama `.old` na kuanza tena. **Kipya ni nini** huonyesha maelezo ya toleo. **Rejesha toleo lililotangulia** hurejesha faili za `.old`.
 
-`devspace.toml` yako na folda ya `.devspace-state` hazigusiwi na sasisho.
+`devspace.toml` yako na folda ya `.devspace-state` hazigusiwi na sasisho. Kwenye Linux na macOS hakuna sasisho la kiotomatiki: pakua kifurushi kipya kutoka Releases.
 
 ## Utatuzi wa matatizo
 
@@ -152,6 +171,7 @@ DevSpace 3 imeandikwa kwa [Zig](https://ziglang.org) 0.15.2 na haina utegemezi m
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` huendesha kikusanyaji kilichobandikwa kutoka `tools\` (ona [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Majaribio ya GUI na ustahimilivu yako kwenye `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) na [docs/RESILIENCE.md](../docs/RESILIENCE.md) yanaeleza muundo na matokeo ya majaribio.

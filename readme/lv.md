@@ -1,8 +1,8 @@
 # DevSpace
 
-**Ļaujiet ChatGPT, Claude vai citai AI lietotnei strādāt jūsu pašu Windows datora projektos.**
+**Ļaujiet ChatGPT, Claude vai citai AI lietotnei strādāt jūsu pašu datora projektos.**
 
-DevSpace ir neliels lokāls MCP serveris Windows videi. Jūsu AI lietotne savienojas ar to caur publisku tuneli un pēc tam var lasīt, meklēt, rediģēt un palaist kodu jūsu lokālajās mapēs. Faili paliek jūsu datorā, un nekas netiek augšupielādēts papildu pakalpojumā: DevSpace tikai atver tuneli un atbild uz AI lietotnes pieprasījumiem.
+DevSpace ir neliels lokāls MCP serveris Windows videi (ar logu) un Linux un macOS videi (konsoles programma, eksperimentāli). Jūsu AI lietotne savienojas ar to caur publisku tuneli un pēc tam var lasīt, meklēt, rediģēt un palaist kodu jūsu lokālajās mapēs. Faili paliek jūsu datorā, un nekas netiek augšupielādēts papildu pakalpojumā: DevSpace tikai atver tuneli un atbild uz AI lietotnes pieprasījumiem.
 
 ![DevSpace logs, darbojas](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace ir neliels lokāls MCP serveris Windows videi. Jūsu AI lietotne savien
 ## Saturs
 
 - [Ātrais starts](#ātrais-starts)
+- [Linux un macOS (eksperimentāli)](#linux-un-macos-eksperimentāli)
 - [Jauninājums no DevSpace 2.x](#jauninājums-no-devspace-2x)
 - [Logs](#logs)
 - [Iestatījumi](#iestatījumi)
@@ -32,9 +33,27 @@ DevSpace ir neliels lokāls MCP serveris Windows videi. Jūsu AI lietotne savien
 
 Instalētājs un komandrindas nav vajadzīgi. Visi iestatījumi atrodas logā un failā `devspace.toml`; abi paliek sinhronizēti.
 
+## Linux un macOS (eksperimentāli)
+
+Kopš 3.1 katram laidienam ir arī konsoles pakotnes: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) un `devspace-macos-x64.tar.gz` (Intel). Tas ir tas pats serveris ar tiem pašiem rīkiem un tuneļiem kā `devspace.exe`, tikai bez loga: iestatījumi atrodas `devspace.toml`. Šīs pakotnes GitHub tiek automātiski veidotas un testētas, bet īstos datoros tās vēl maz izmantotas, tāpēc lūdzu ziņojiet par problēmām.
+
+1. Lejupielādējiet savai sistēmai paredzēto pakotni un `SHA256SUMS` no [Releases](https://github.com/snakex21/devspace-go/releases), pārbaudiet to (`sha256sum -c SHA256SUMS --ignore-missing`, macOS sistēmā `shasum -a 256 -c SHA256SUMS --ignore-missing`) un izpakojiet: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` un, ja izpakošanas rīks ir zaudējis failu režīmu, `chmod +x devspace`. macOS sistēmā programma nav notarizēta; ja macOS to neatver, palaidiet `xattr -d com.apple.quarantine devspace` (tikai failam, kura summu jūs pārbaudījāt).
+3. Palaidiet `./devspace`. Pirmajā palaišanas reizē tas ieraksta komentētu `devspace.toml` mapē `~/.config/devspace/` Linux sistēmā (`$XDG_CONFIG_HOME/devspace`, ja tas ir iestatīts) vai mapē `~/Library/Application Support/DevSpace/` macOS sistēmā, ar stāvokli `.devspace-state` blakus tam, un palaiž serveri un tuneli. Pārnēsājamai iestatīšanai ievietojiet `devspace.toml` blakus programmai: tad tiek izmantota šī mape. `--config FILE` izvēlas citu failu.
+4. Tuneļu programmas: instalējiet `ngrok` vai `cloudflared` (jūsu `PATH` mainīgajā) vai ievietojiet tās mapē `tools` blakus programmai vai blakus `devspace.toml`; pinggy izmanto `ssh` (OpenSSH).
+5. Rediģējiet `devspace.toml` (projektu mapes sadaļā `[workspaces]`, ngrok domēnu sadaļā `[tunnel.ngrok]`), pēc tam apturiet DevSpace ar Ctrl+C un palaidiet to vēlreiz. Nokopējiet MCP servera adresi no konsoles rāmja savā AI lietotnē (skatiet [Savienojums](#savienojums-ar-chatgpt-claude-un-gemini)).
+
+Kas atšķiras no Windows:
+
+- Rīks `bash` palaiž jūsu pieteikšanās čaulu `bash -l` (vai `sh`, ja bash nav); PowerShell 7 (`pwsh`) ar `shell = 'powershell'`.
+- Pilna piekļuve bloķē arī atslēgu saišķus un atslēgu gredzenus (`~/Library/Keychains`, `~/.local/share/keyrings`), pārlūkprogrammu profilus un DevSpace paša iestatījumu mapi. `devspace.toml` un stāvokļa faili ir lasāmi tikai jūsu lietotājam.
+- Kad komanda tiek apturēta, arī viss, ko tā palaida, tiek apturēts, izņemot programmas, kas tīšām atstāj tās sesiju (demoni, `setsid`).
+- Nav automātisku atjauninājumu: lejupielādējiet jauno pakotni un nomainiet programmu.
+- Automātiska palaišana kopā ar sistēmu nav iebūvēta. Ja to vēlaties, Linux izmantojiet systemd lietotāja pakalpojumu (`~/.config/systemd/user/devspace.service` ar `ExecStart=/path/to/devspace` un `Restart=on-failure`, pēc tam `systemctl --user enable --now devspace`) vai macOS LaunchAgent ar `KeepAlive`.
+
 ## Jauninājums no DevSpace 2.x
 
-**DevSpace 3.0.0 ir paredzēts tikai Windows.** Pakotnes Linux un macOS ir plānotas; līdz tam šajās sistēmās turpiniet lietot DevSpace 2.x.
+**DevSpace 3.0.0 bija paredzēts tikai Windows.** Sākot ar 3.1, Linux un macOS ir augstāk aprakstītās konsoles pakotnes (eksperimentāli); arī tur varat turpināt lietot DevSpace 2.x.
 
 1. Aizveriet DevSpace 2.x.
 2. Ievietojiet `devspace-gui.exe` (un `devspace.exe`, ja izmantojat konsoli) vecā DevSpace mapē vai jaunā mapē un divreiz noklikšķiniet uz `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI atver vienu no jūsu projektu mapēm kā darba vietu un pēc tam izmanto šos
 ## Drošība
 
 - **Slepenais ceļš.** Publiskā adrese beidzas ar `/mcp/<secret>`. Pieprasījumi caur tuneli bez tā saņem `404`. Tas neļauj svešiniekiem, kas atrod jūsu tuneļa adresi, piekļūt. Ar pilnu adresi rīkojieties kā ar paroli. Ja tā ir noplūdusi, sadaļā Iestatījumi noklikšķiniet uz **Ģenerēt jaunu** un ievietojiet jauno adresi AI lietotnē.
-- **Piekļuve visam diskam ir noklusējums.** Ar "Viss dators" AI var lasīt un rakstīt jebkurā jūsu disku mapē, ne tikai atvērtajā projektā. Akreditācijas datu glabātuves (SSH atslēgas, pārlūkprogrammu paroles un tamlīdzīgi) un pats DevSpace iestatījumi vienmēr ir bloķēti. Lai ierobežotu piekļuvi, izvēlieties **Norādītās mapes** vai **Tikai projekts**. Katra piekļuve ārpus projekta tiek ierakstīta failā `.devspace-state\outside-access.log`.
+- **Piekļuve visam diskam ir noklusējums.** Ar "Viss dators" AI var lasīt un rakstīt jebkurā jūsu disku mapē, ne tikai atvērtajā projektā. Akreditācijas datu glabātuves (SSH atslēgas, pārlūkprogrammu paroles un tamlīdzīgi) un pats DevSpace iestatījumi vienmēr ir bloķēti. Lai ierobežotu piekļuvi, izvēlieties **Norādītās mapes** vai **Tikai projekts**. Katra piekļuve ārpus projekta tiek ierakstīta failā `.devspace-state\outside-access.log`. Tas arī nozīmē, ka AI var mainīt programmas, ko DevSpace palaiž (piemēram, `tools\ngrok.exe`), un izpildīt komandas ar jūsu lietotāja tiesībām, tāpēc izmantojiet to tikai ar AI lietotnēm un čatiem, kuriem uzticaties.
 - **Tuneļa trafikam ir savs ports.** Tuneļi pārsūta uz atsevišķu portu `127.0.0.1` (lokālais ports + 1, noklusējums `7677`). Viss, kas tur ierodas, tiek uzskatīts par nākušu no interneta un prasa slepeno ceļu, neatkarīgi no tā, ko saka tā galvenes. Lokālais ports atbild tikai šī datora programmām; pieprasījumi no tuneļa programmām ar pārsūtīšanas galvenēm vai ar atkārtotu `Host` galveni tiek noraidīti vai uzskatīti par attāliem. Šis ports nekad pats nepārvietojas: ja tas ir aizņemts, DevSpace nesāk darbu un nosauc programmu, kas to izmanto. Logā un konsolē redzams tuneļa ports.
 - **DevSpace paša noslēpumi ir bloķēti.** `devspace.toml` un visas tā kopijas (piemēram, `devspace.toml.bak-...`), mape `.devspace-state` un `cloudflare-tunnel.json` nevar tikt lasīti vai mainīti ar failu rīkiem, jebkurā mapē un jebkurā piekļuves režīmā.
 - **Slepenā ceļa izslēgšana**, ja ir iestatīts tunelis, prasa apstiprinājumu, un logs rāda sarkanu brīdinājumu, kamēr tas ir izslēgts.
@@ -131,7 +150,7 @@ AI atver vienu no jūsu projektu mapēm kā darba vietu un pēc tam izmanto šos
 
 **Lejupielādēt un instalēt** lejupielādē `devspace-gui.exe`, `devspace.exe` un `SHA256SUMS` un pārbauda abus failus pēc kontrolsummām. Ja summa nesakrīt, nekas nemainās. Pretējā gadījumā DevSpace aizveras, nomaina savus failus, iepriekšējos saglabā kā `.old` un atkal startē. **Kas jauns** rāda laidiena piezīmes. **Atjaunot iepriekšējo versiju** atjauno `.old` failus.
 
-Atjaunināšana neskar jūsu `devspace.toml` un mapi `.devspace-state`.
+Atjaunināšana neskar jūsu `devspace.toml` un mapi `.devspace-state`. Linux un macOS sistēmās nav automātiskas atjaunināšanas: lejupielādējiet jauno pakotni no GitHub laidieniem.
 
 ## Problēmu novēršana
 
@@ -152,6 +171,7 @@ DevSpace 3 ir rakstīts ar [Zig](https://ziglang.org) 0.15.2 un nav citu atkarī
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` palaiž piesaistīto kompilatoru no `tools\` (skatiet [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI un noturības testi atrodas `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) un [docs/RESILIENCE.md](../docs/RESILIENCE.md) apraksta dizainu un testu rezultātus.

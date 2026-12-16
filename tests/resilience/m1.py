@@ -1,10 +1,11 @@
-"""M1 fault-injection tests (docs/RESILIENCE.md). Windows only.
+"""M1 fault-injection tests (docs/RESILIENCE.md). Windows, Linux, macOS.
 
 usage: python m1.py DEVSPACE_EXE WORK_DIR [--only NAME[,NAME]] [--port-base N]
 
-Each test starts its own devspace.exe copy in WORK_DIR\\<test> on a test
+Each test starts its own devspace(.exe) copy in WORK_DIR/<test> on a test
 port (default 17690+) and kills only the processes it started. Nothing
-here starts a tunnel.
+here starts a real tunnel: tunnel tests use the fake programs built by
+`zig build fakes`, copied into the test's own tools folder.
 """
 import ctypes
 import json
@@ -20,7 +21,30 @@ import urllib.request
 
 ACCEPT = "application/json, text/event-stream"
 RESULTS = []
-CREATE_NO_WINDOW = 0x08000000
+WIN = os.name == "nt"
+MAC = sys.platform == "darwin"
+EXE = ".exe" if WIN else ""
+CREATE_NO_WINDOW = 0x08000000 if WIN else 0
+
+
+def sh(win, posix):
+    """The bash tool's command: PowerShell on Windows, bash/sh elsewhere."""
+    return win if WIN else posix
+
+
+def skip(name, why):
+    print(f"SKIP  {name}  {why}", flush=True)
+
+
+def posix_procs():
+    """(pid, ppid, state, name) of every process, from ps."""
+    out = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,comm="], capture_output=True, text=True, timeout=60).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4:
+            rows.append((int(parts[0]), int(parts[1]), parts[2], os.path.basename(parts[3].strip())))
+    return rows
 
 
 def ps(cmd):
@@ -31,6 +55,20 @@ def ps(cmd):
 
 def children(pid):
     """All descendants of pid (PIDs)."""
+    if not WIN:
+        parent = {}
+        for p, pp, st, name in posix_procs():
+            # DevSpace's guardian (a fork of itself) is not a process it started.
+            if pp == pid and name.startswith("devspace"):
+                continue
+            if not st.startswith("Z"):
+                parent[p] = pp
+        found, frontier = set(), {pid}
+        while frontier:
+            nxt = {c for c, p in parent.items() if p in frontier and c not in found and c != pid}
+            found |= nxt
+            frontier = nxt
+        return found
     out = ps("Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)\" }")
     parent = {}
     for line in out.splitlines():
@@ -50,11 +88,16 @@ def children(pid):
 def alive(pids):
     if not pids:
         return set()
+    if not WIN:
+        return {p for p, _, st, _ in posix_procs() if p in pids and not st.startswith("Z")}
     out = ps("Get-Process -Id %s -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }" % ",".join(map(str, pids)))
     return {int(x) for x in out.split()}
 
 
 def rss_mb(pid):
+    if not WIN:
+        v = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return int(v) / 1e3 if v else -1
     v = ps(f"(Get-Process -Id {pid}).WorkingSet64")
     return int(v) / 1e6 if v else -1
 
@@ -65,7 +108,7 @@ class Server:
         if not keep_dir and os.path.isdir(self.dir):
             shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(os.path.join(self.dir, "root"), exist_ok=True)
-        self.exe = os.path.join(self.dir, "devspace.exe")
+        self.exe = os.path.join(self.dir, "devspace" + EXE)
         shutil.copy(exe, self.exe)
         pdb = os.path.splitext(exe)[0] + ".pdb"
         if os.path.exists(pdb):
@@ -144,7 +187,7 @@ def t_q1_disconnect(exe, work, port):
     s = Server(exe, work, "q1", port).start()
     try:
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "name": "bash", "arguments": {"workspaceId": "default", "command": "Start-Sleep 60", "timeout": 120}}}).encode()
+            "name": "bash", "arguments": {"workspaceId": "default", "command": sh("Start-Sleep 60", "sleep 60"), "timeout": 120}}}).encode()
         sock = socket.create_connection(("127.0.0.1", port))
         sock.sendall(b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAccept: " +
                      ACCEPT.encode() + b"\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
@@ -162,7 +205,7 @@ def t_q1_disconnect(exe, work, port):
 def t_q2_huge(exe, work, port):
     s = Server(exe, work, "q2", port).start()
     try:
-        text, err = s.call("bash", {"workspaceId": "default", "command": "$s='x'*1MB; 1..50 | % { [Console]::Out.Write($s) }", "timeout": 120})
+        text, err = s.call("bash", {"workspaceId": "default", "command": sh("$s='x'*1MB; 1..50 | % { [Console]::Out.Write($s) }", "head -c 52428800 /dev/zero | tr '\\0' x"), "timeout": 120})
         # Like Go: the capped output plus its marker is cut again by truncateOutput.
         check("Q2 bash 50 MB output is capped", text.endswith("[output truncated after 262144 bytes]") and len(text) < 300_000, f"len={len(text)}")
         big = os.path.join(s.root, "big.txt")
@@ -190,7 +233,7 @@ def t_q3_parallel(exe, work, port):
         done = []
 
         def run():
-            t, e = s.call("bash", {"workspaceId": "default", "command": "Start-Sleep 5; 'ok'"})
+            t, e = s.call("bash", {"workspaceId": "default", "command": sh("Start-Sleep 5; 'ok'", "sleep 5; echo ok")})
             done.append(t.strip())
         th = [threading.Thread(target=run) for _ in range(20)]
         for t in th:
@@ -209,7 +252,7 @@ def t_q4_timeout(exe, work, port):
     s = Server(exe, work, "q4", port).start()
     try:
         t0 = time.time()
-        text, err = s.call("bash", {"workspaceId": "default", "command": "Start-Sleep 30", "timeout": 1})
+        text, err = s.call("bash", {"workspaceId": "default", "command": sh("Start-Sleep 30", "sleep 30"), "timeout": 1})
         el = time.time() - t0
         check("Q4 foreground timeout kills and reports", err and "command timed out after 1s and was terminated" in text and el < 5, f"{el:.1f}s")
         left = alive(children(s.proc.pid))
@@ -222,7 +265,7 @@ def t_q5_jobs(exe, work, port):
     s = Server(exe, work, "q5", port).start()
     try:
         text, err = s.call("bash", {"workspaceId": "default", "background": True,
-                                    "command": "$l='z'*1000; while($true){ [Console]::Out.WriteLine($l) }"})
+                                    "command": sh("$l='z'*1000; while($true){ [Console]::Out.WriteLine($l) }", "yes $(head -c 1000 /dev/zero | tr '\\0' z)")})
         jid = text.split("Started background job ")[1][:6]
         check("Q5 background job starts and returns", not err and "Started background job" in text)
         time.sleep(3)
@@ -240,7 +283,7 @@ def t_q5_jobs(exe, work, port):
         mb = rss_mb(s.proc.pid)
         check("Q5 memory bounded under a flooding job", 0 < mb < 80, f"{mb:.0f} MB")
         # wait with timeout and exit code
-        text, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": "Start-Sleep 2; 'done'; exit 4"})
+        text, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": sh("Start-Sleep 2; 'done'; exit 4", "sleep 2; echo done; exit 4")})
         jid = text.split("Started background job ")[1][:6]
         w, _ = s.call("bash_jobs", {"action": "wait", "jobId": jid, "timeout": 10})
         check("Q5 wait returns output and exit code", "done" in w and "exited with code 4" in w, w[-60:])
@@ -325,23 +368,32 @@ def lock_exclusive(path):
 def t_f_files(exe, work, port):
     s = Server(exe, work, "f", port).start()
     try:
-        p = os.path.join(s.root, "locked.txt")
-        open(p, "w").write("x")
-        h = lock_exclusive(p)
-        r1 = s.call("read", {"workspaceId": "default", "path": "locked.txt"})
-        r2 = s.call("write", {"workspaceId": "default", "path": "locked.txt", "content": "y"})
-        r3 = s.call("move", {"workspaceId": "default", "sourcePath": "locked.txt", "targetPath": "l2.txt"})
-        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
-        ok = all(e and "used by another process" in t for t, e in (r1, r2, r3))
-        check("F2 locked file: clean errors", ok, " | ".join(t.rsplit(": ", 1)[-1][:60] for t, _ in (r1, r2, r3)))
+        if WIN:
+            p = os.path.join(s.root, "locked.txt")
+            open(p, "w").write("x")
+            h = lock_exclusive(p)
+            r1 = s.call("read", {"workspaceId": "default", "path": "locked.txt"})
+            r2 = s.call("write", {"workspaceId": "default", "path": "locked.txt", "content": "y"})
+            r3 = s.call("move", {"workspaceId": "default", "sourcePath": "locked.txt", "targetPath": "l2.txt"})
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
+            ok = all(e and "used by another process" in t for t, e in (r1, r2, r3))
+            check("F2 locked file: clean errors", ok, " | ".join(t.rsplit(": ", 1)[-1][:60] for t, _ in (r1, r2, r3)))
+        else:
+            skip("F2 locked file", "Linux and macOS have no mandatory file locks")
 
         p = os.path.join(s.root, "denied.txt")
         open(p, "w").write("secret")
-        user = os.environ.get("USERNAME")
-        subprocess.run(["icacls", p, "/deny", f"{user}:(R,W)"], capture_output=True)
+        if WIN:
+            user = os.environ.get("USERNAME")
+            subprocess.run(["icacls", p, "/deny", f"{user}:(R,W)"], capture_output=True)
+        else:
+            os.chmod(p, 0)
         r1 = s.call("read", {"workspaceId": "default", "path": "denied.txt"})
         r2 = s.call("write", {"workspaceId": "default", "path": "denied.txt", "content": "y"})
-        subprocess.run(["icacls", p, "/remove:d", user], capture_output=True)
+        if WIN:
+            subprocess.run(["icacls", p, "/remove:d", user], capture_output=True)
+        else:
+            os.chmod(p, 0o644)
         check("F3 permission denied: clean errors", all(e and "Access is denied" in t for t, e in (r1, r2)), " | ".join(t[:70] for t, _ in (r1, r2)))
 
         deep = "/".join(["d" * 40] * 8) + "/file.txt"   # > 300 characters
@@ -359,10 +411,14 @@ def t_f_files(exe, work, port):
             made = True
         except Exception:
             made = False
+        if MAC and not made:
+            # APFS refuses names that are not UTF-8; only the output part applies.
+            made = True
+            open(os.path.join(s.root, "bad\ufffdname.txt"), "w").write("q")
         t1, e1 = s.call("ls", {"workspaceId": "default", "path": "."})
         t2, e2 = s.call("glob", {"workspaceId": "default", "pattern": "bad*"})
         open(os.path.join(s.root, "bytes.bin.txt"), "wb").write(b"ok \xff\xfe\x80 end\n")
-        t3, e3 = s.call("bash", {"workspaceId": "default", "command": "cmd /c type bytes.bin.txt"})
+        t3, e3 = s.call("bash", {"workspaceId": "default", "command": sh("cmd /c type bytes.bin.txt", "cat bytes.bin.txt")})
         t4, e4 = s.call("read", {"workspaceId": "default", "path": "bytes.bin.txt"})
         check("F5 non-UTF-8 names and output: valid JSON, replacement chars", made and "bad�name.txt" in t1 and "bad�name.txt" in t2 and "�" in t3 and "�" in t4,
               ascii((t2, t3[:30], t4))[:160])
@@ -408,7 +464,7 @@ def t_c_config(exe, work, port):
 
 def t_x_crash(exe, work, port):
     s = Server(exe, work, "x1", port, env={"DEVSPACE_TEST_PANIC": "1"}).start()
-    text, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": "Start-Sleep 120"})
+    text, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": sh("Start-Sleep 120", "sleep 120")})
     time.sleep(1)
     kids = children(s.proc.pid)
     try:
@@ -427,9 +483,9 @@ def t_x_crash(exe, work, port):
 def t_survivor(exe, work, port):
     s = Server(exe, work, "surv", port).start()
     text, _ = s.call("bash", {"workspaceId": "default", "background": True, "survive": True,
-                              "command": "'started'; Start-Sleep 120"})
+                              "command": sh("'started'; Start-Sleep 120", "echo started; sleep 120")})
     jid = text.split("Started background job ")[1][:6]
-    normal, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": "Start-Sleep 120"})
+    normal, _ = s.call("bash", {"workspaceId": "default", "background": True, "command": sh("Start-Sleep 120", "sleep 120")})
     time.sleep(1)
     kids = children(s.proc.pid)
     s.kill()   # abrupt end: kill-on-close jobs die, the survivor stays
@@ -447,7 +503,13 @@ def t_survivor(exe, work, port):
     finally:
         s2.kill()
         for p in alive(left):
-            subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
+            if WIN:
+                subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
+            else:
+                try:
+                    os.kill(p, 9)
+                except OSError:
+                    pass
 
 
 SECRET = "resiliencesecret0123456789"
@@ -457,7 +519,7 @@ def tunnel_server(exe, work, name, port, toml="", env=None, programs=("ngrok", "
     r"""A server whose tools\ folder holds fake tunnel programs only, so the
     chain can never reach a real one (ssh.exe is on PATH in Windows)."""
     bindir = os.path.dirname(exe)
-    fakes = {"ngrok": "fake-ngrok.exe", "cloudflared": "fake-cloudflared.exe", "ssh": "fake-cloudflared.exe"}
+    fakes = {"ngrok": "fake-ngrok" + EXE, "cloudflared": "fake-cloudflared" + EXE, "ssh": "fake-cloudflared" + EXE}
     for f in set(fakes.values()):
         if not os.path.exists(os.path.join(bindir, f)):
             raise RuntimeError(f"{f} missing: zig build fakes")
@@ -468,10 +530,16 @@ def tunnel_server(exe, work, name, port, toml="", env=None, programs=("ngrok", "
     tools = os.path.join(s.dir, "tools")
     os.makedirs(tools, exist_ok=True)
     for p in programs:
-        shutil.copy(os.path.join(bindir, fakes[p]), os.path.join(tools, p + ".exe"))
+        shutil.copy(os.path.join(bindir, fakes[p]), os.path.join(tools, p + EXE))
     if "ssh" not in programs:
-        # Keep the real ssh.exe out of reach: PATH without OpenSSH.
-        s.env["PATH"] = os.environ.get("SystemRoot", r"C:\Windows")
+        # Keep the real ssh out of reach: PATH without OpenSSH (POSIX: a
+        # folder with nothing in it; DevSpace runs /bin/sh by its full path).
+        if WIN:
+            s.env["PATH"] = os.environ.get("SystemRoot", r"C:\Windows")
+        else:
+            empty = os.path.join(s.dir, "empty-path")
+            os.makedirs(empty, exist_ok=True)
+            s.env["PATH"] = empty
     path = os.path.join(s.dir, "devspace.toml")
     with open(path, encoding="utf-8") as f:
         text = f.read().replace("secret_path = ''", f"secret_path = '{SECRET}'")
@@ -484,6 +552,8 @@ def tunnel_programs(pid):
     """Tunnel programs (fake ngrok/cloudflared/ssh) under pid, without the
     console hosts Windows adds for console programs."""
     kids = children(pid)
+    if not WIN:
+        return [p for p, _, st, name in posix_procs() if p in kids and name in ("ngrok", "cloudflared", "ssh")]
     out = ps("Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }")
     return [int(l.split()[0]) for l in out.splitlines()
             if int(l.split()[0]) in kids and l.split()[1].lower() in ("ngrok.exe", "cloudflared.exe", "ssh.exe")]
@@ -593,9 +663,13 @@ def t_tunnel(exe, work, port):
         log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
         check("named tunnel first in the chain, permanent line, token never shown or logged",
               ok and "permanent" in s.output() and token not in s.output() and token not in log and "[token hidden]" in log, last_lines(s, 2))
-        cmdlines = subprocess.run(["powershell", "-NoProfile", "-Command",
-                                   f"(Get-CimInstance Win32_Process -Filter \"ParentProcessId={s.proc.pid}\").CommandLine"],
-                                  capture_output=True, text=True).stdout
+        if WIN:
+            cmdlines = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                       f"(Get-CimInstance Win32_Process -Filter \"ParentProcessId={s.proc.pid}\").CommandLine"],
+                                      capture_output=True, text=True).stdout
+        else:
+            rows = subprocess.run(["ps", "-A", "-o", "ppid=,args="], capture_output=True, text=True).stdout.splitlines()
+            cmdlines = "\n".join(l.split(None, 1)[1] for l in rows if l.split(None, 1)[0] == str(s.proc.pid) and len(l.split(None, 1)) > 1)
         check("named tunnel token not on the command line", token not in cmdlines and "tunnel --no-autoupdate run" in cmdlines)
     finally:
         s.kill()
@@ -701,7 +775,7 @@ def t_activity(exe, work, port):
         s.start()
         try:
             s.call("read", {"workspaceId": "default", "path": "secret-notes.txt"})
-            s.call("bash", {"workspaceId": "default", "command": "Write-Output CONTENT-MARKER-43\nexit 2"})
+            s.call("bash", {"workspaceId": "default", "command": sh("Write-Output", "echo") + " CONTENT-MARKER-43\nexit 2"})
             time.sleep(0.5)
             out = s.output()
             log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
@@ -709,7 +783,7 @@ def t_activity(exe, work, port):
             if mode == "short":
                 check("activity: 'read <full path> ok <ms>' and 'bash <command on one line> exit 2'",
                       any("read  " in l and "secret-notes.txt  ok  " in l for l in out.splitlines())
-                      and any("bash  Write-Output CONTENT-MARKER-43 exit 2  exit 2  " in l for l in out.splitlines()), " | ".join(acts)[-200:])
+                      and any(f"bash  {sh('Write-Output', 'echo')} CONTENT-MARKER-43 exit 2  exit 2  " in l for l in out.splitlines()), " | ".join(acts)[-200:])
                 check("activity: no file contents, no secret path in console or log",
                       "CONTENT-MARKER-42" not in out and "CONTENT-MARKER-42" not in log and "activitysecretvalue0123" not in log)
             else:
@@ -796,7 +870,7 @@ def t_m2(exe, work, port):
     # Stall watchdog: a stage past its budget is logged, and its end.
     s = Server(exe, work, "stall", port, env={"DEVSPACE_TEST_STALL_MS": "1000"}).start()
     try:
-        s.call("bash", {"workspaceId": "default", "command": "Start-Sleep -Seconds 3"})
+        s.call("bash", {"workspaceId": "default", "command": sh("Start-Sleep -Seconds 3", "sleep 3")})
         time.sleep(0.5)
         log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
         check("R0.1 watchdog: 'stall: tool bash' while it runs, 'stall over' when it ends",

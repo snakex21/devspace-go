@@ -1,8 +1,8 @@
 # DevSpace
 
-**Naj ChatGPT, Claude ali druga aplikacija AI delajo s projekti na vašem računalniku z Windows.**
+**Naj ChatGPT, Claude ali druga aplikacija AI delajo s projekti na vašem računalniku.**
 
-DevSpace je majhen lokalni strežnik MCP za Windows. Vaša aplikacija AI se nanj poveže prek javnega tunela in nato lahko bere, išče, ureja in zaganja kodo v vaših lokalnih mapah. Datoteke ostanejo na vašem računalniku, nič pa se ne naloži v dodatno storitev: DevSpace samo odpre tunel in odgovarja na zahteve aplikacije AI.
+DevSpace je majhen lokalni strežnik MCP za Windows (z oknom) in za Linux in macOS (konzolni program, eksperimentalno). Vaša aplikacija AI se nanj poveže prek javnega tunela in nato lahko bere, išče, ureja in zaganja kodo v vaših lokalnih mapah. Datoteke ostanejo na vašem računalniku, nič pa se ne naloži v dodatno storitev: DevSpace samo odpre tunel in odgovarja na zahteve aplikacije AI.
 
 ![Okno DevSpace, zagnano](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace je majhen lokalni strežnik MCP za Windows. Vaša aplikacija AI se nanj
 ## Vsebina
 
 - [Hitri začetek](#hitri-začetek)
+- [Linux in macOS (eksperimentalno)](#linux-in-macos-eksperimentalno)
 - [Nadgradnja iz DevSpace 2.x](#nadgradnja-iz-devspace-2x)
 - [Okno](#okno)
 - [Nastavitve](#nastavitve)
@@ -32,9 +33,27 @@ DevSpace je majhen lokalni strežnik MCP za Windows. Vaša aplikacija AI se nanj
 
 Namestitveni program in ukazna vrstica nista potrebna. Vse nastavitve so v oknu in v `devspace.toml`; oboje je vedno usklajeno.
 
+## Linux in macOS (eksperimentalno)
+
+Od različice 3.1 ima vsaka izdaja tudi konzolne pakete: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) in `devspace-macos-x64.tar.gz` (Intel). Gre za isti strežnik z enakimi orodji in tuneli kot `devspace.exe`, le brez okna: nastavitve so v `devspace.toml`. Ti paketi se na GitHubu samodejno gradijo in preizkušajo, vendar so bili na pravih računalnikih doslej malo uporabljeni, zato prosimo, da poročate o težavah.
+
+1. Prenesite paket za svoj sistem in `SHA256SUMS` iz [Releases](https://github.com/snakex21/devspace-go/releases), preverite ju (`sha256sum -c SHA256SUMS --ignore-missing`, na macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) in ju razpakirajte: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` in, če je orodje za razpakiranje izgubilo dovoljenja, `chmod +x devspace`. Na macOS program ni notariziran; če ga macOS noče odpreti, zaženite `xattr -d com.apple.quarantine devspace` (samo za datoteko, katere vsoto ste preverili).
+3. Zaženite `./devspace`. Ob prvem zagonu zapiše komentirano datoteko `devspace.toml` v `~/.config/devspace/` v Linuxu (ali `$XDG_CONFIG_HOME/devspace`, če je nastavljeno) oziroma v `~/Library/Application Support/DevSpace/` na macOS, stanje pa v `.devspace-state` poleg nje, in zažene strežnik ter tunel. Za prenosno namestitev dajte `devspace.toml` poleg programa: uporabi se ta mapa. `--config DATOTEKA` izbere drugo datoteko.
+4. Programi za tunel: namestite `ngrok` ali `cloudflared` (v `PATH`) ali ju shranite v mapo `tools` poleg programa ali poleg `devspace.toml`; pinggy uporablja `ssh` (OpenSSH).
+5. Uredite `devspace.toml` (mape projektov pod `[workspaces]`, domena ngrok pod `[tunnel.ngrok]`), nato DevSpace ustavite s Ctrl+C in ga znova zaženite. Naslov strežnika MCP iz okvirja v konzoli kopirajte v svojo aplikacijo AI (glejte [Povezovanje](#povezovanje-chatgpt-claude-in-gemini)).
+
+Kaj se razlikuje od Windows:
+
+- Orodje `bash` zažene vašo prijavno lupino `bash -l` (ali `sh`, če bash ni na voljo); PowerShell 7 (`pwsh`) z `shell = 'powershell'`.
+- Poln dostop blokira tudi zbirke ključev (`~/Library/Keychains`, `~/.local/share/keyrings`), profile brskalnikov in lastno mapo nastavitev DevSpace. `devspace.toml` in datoteke stanja lahko berete samo vi.
+- Ko se ukaz ustavi, se ustavi vse, kar je zagnal, razen programov, ki namerno zapustijo njegovo sejo (demoni, `setsid`).
+- Ni samodejnih posodobitev: prenesite nov paket in zamenjajte program.
+- Zagon ob zagonu sistema ni vgrajen. Če ga želite, v Linuxu uporabite uporabniško storitev systemd (`~/.config/systemd/user/devspace.service` z `ExecStart=/pot/do/devspace` in `Restart=on-failure`, nato `systemctl --user enable --now devspace`), na macOS pa LaunchAgent z `KeepAlive`.
+
 ## Nadgradnja iz DevSpace 2.x
 
-**DevSpace 3.0.0 je samo za Windows.** Paketi za Linux in macOS so načrtovani; do takrat na teh sistemih še naprej uporabljajte DevSpace 2.x.
+**DevSpace 3.0.0 je bil samo za Windows.** Od različice 3.1 imata Linux in macOS zgoraj opisane konzolne pakete (eksperimentalno); tam lahko še naprej uporabljate DevSpace 2.x.
 
 1. Zaprite DevSpace 2.x.
 2. Datoteki `devspace-gui.exe` (in `devspace.exe`, če uporabljate konzolo) premestite v mapo starega DevSpace ali v novo mapo in dvokliknite `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI odpre eno od vaših projektnih map kot delovni prostor in nato uporablja ta o
 ## Varnost
 
 - **Skrita pot.** Javni naslov se konča z `/mcp/<secret>`. Zahteve prek tunela brez nje dobijo `404`. Tako so tujci, ki najdejo naslov tunela, zunaj. Celoten naslov obravnavajte kot geslo. Če uide, kliknite **Ustvari novo** v Nastavitve in v aplikacijo AI prilepite novi naslov.
-- **Dostop do celotnega diska je privzet.** Pri »Ves računalnik« lahko AI bere in piše v katero koli mapo na vaših diskih, ne samo v odprt projekt. Shrambe poverilnic (ključi SSH, gesla brskalnika in podobno) ter lastne nastavitve DevSpace so vedno zaklenjene. Če želite dostop omejiti, izberite **Navedene mape** ali **Samo projekt**. Vsak dostop zunaj projekta se zabeleži v `.devspace-state\outside-access.log`.
+- **Dostop do celotnega diska je privzet.** Pri »Ves računalnik« lahko AI bere in piše v katero koli mapo na vaših diskih, ne samo v odprt projekt. Shrambe poverilnic (ključi SSH, gesla brskalnika in podobno) ter lastne nastavitve DevSpace so vedno zaklenjene. Če želite dostop omejiti, izberite **Navedene mape** ali **Samo projekt**. Vsak dostop zunaj projekta se zabeleži v `.devspace-state\outside-access.log`. To tudi pomeni, da lahko AI spremeni programe, ki jih DevSpace zažene (na primer `tools\ngrok.exe`), in zaganja ukaze z vašimi uporabniškimi pravicami, zato ga uporabljajte samo z aplikacijami AI in klepeti, ki jim zaupate.
 - **Promet tunela ima svoja vrata.** Tuneli preusmerjajo na ločena vrata na `127.0.0.1` (lokalna vrata + 1, privzeto `7677`). Vse, kar tja pride, se šteje kot prihod z interneta in zahteva skrito pot, ne glede na glave. Lokalna vrata odgovarjajo samo programom na tem računalniku; zahteve programov tunela z glavami za posredovanje ali s ponovljeno glavo `Host` so zavrnjene ali obravnavane kot oddaljene. Ta vrata se nikoli sama ne premaknejo: če so zasedena, se DevSpace ne zažene in navede program, ki jih uporablja. Okno in konzola prikazujeta vrata predora.
 - **Lastne skrivnosti DevSpace so zaklenjene.** `devspace.toml` in vsaka njegova kopija (na primer `devspace.toml.bak-...`), mapa `.devspace-state` in `cloudflare-tunnel.json` ni mogoče brati ali spreminjati prek datotečnih orodij, v nobeni mapi in v nobenem načinu dostopa.
 - **Izklop skrite poti** ob nastavljenem tunelu zahteva potrditev, okno pa prikazuje rdeče opozorilo, dokler je izklopljena.
@@ -131,7 +150,7 @@ AI odpre eno od vaših projektnih map kot delovni prostor in nato uporablja ta o
 
 **Prenesi in namesti** prenese `devspace-gui.exe`, `devspace.exe` in `SHA256SUMS` ter obe datoteki preveri s kontrolnimi vsotami. Če se vsota ne ujema, se nič ne spremeni. Nato se DevSpace zapre, zamenja svoje datoteke, prejšnje ohrani kot `.old` in se znova zažene. **Kaj je novega** prikaže opombe k izdaji. **Obnovi prejšnjo različico** povrne datoteke `.old`.
 
-Vaše datoteke `devspace.toml` in mapa `.devspace-state` se ob posodobitvi ne spremenijo.
+Vaše datoteke `devspace.toml` in mapa `.devspace-state` se ob posodobitvi ne spremenijo. V Linuxu in macOS ni samodejne posodobitve: prenesite novi paket iz Releases.
 
 ## Odpravljanje težav
 
@@ -152,6 +171,7 @@ DevSpace 3 je napisan v [Zig](https://ziglang.org) 0.15.2 in nima drugih odvisno
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` zažene pripet prevajalnik iz `tools\` (glejte [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Testi GUI in odpornosti so v `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) in [docs/RESILIENCE.md](../docs/RESILIENCE.md) opisujejo zasnovo in rezultate testov.

@@ -46,13 +46,14 @@ pub fn parseKind(name: []const u8) Kind {
     return .powershell; // auto, powershell, powershell.exe, unknown
 }
 
-/// POSIX: a login bash (the user's PATH from ~/.profile), else plain sh.
-fn posixBash() bool {
+/// POSIX: a login bash (the user's PATH from ~/.profile), by its full
+/// path, else plain sh.
+fn posixBash() ?[]const u8 {
     for ([_][]const u8{ "/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash" }) |p| {
         std.fs.accessAbsolute(p, .{}) catch continue;
-        return true;
+        return p;
     }
-    return false;
+    return null;
 }
 
 /// PowerShell prelude: UTF-8 output (Go garbles non-ASCII text), no progress
@@ -76,10 +77,14 @@ pub fn commandLine(a: std.mem.Allocator, kind: Kind, command: []const u8) ![]con
         },
         .cmd => try out.print(a, "cmd.exe /d /s /c \"{s}\"", .{command}),
         .bash, .sh => {
-            if (is_windows)
-                try out.appendSlice(a, if (kind == .bash) "bash -c" else "sh -c")
-            else
-                try out.appendSlice(a, if (kind == .bash and posixBash()) "bash -lc" else "sh -c");
+            const bash_path: ?[]const u8 = if (!is_windows and kind == .bash) posixBash() else null;
+            if (is_windows) {
+                try out.appendSlice(a, if (kind == .bash) "bash -c" else "sh -c");
+            } else if (bash_path) |path| {
+                try out.print(a, "{s} -lc", .{path});
+            } else {
+                try out.appendSlice(a, "/bin/sh -c");
+            }
             try proc.appendQuotedArg(a, &out, command);
         },
     }
@@ -541,7 +546,7 @@ test "command lines" {
         try std.testing.expectEqual(Kind.bash, parseKind("auto"));
         try std.testing.expectEqual(Kind.pwsh, parseKind("powershell"));
         const l = try commandLine(a, .bash, "ls -la");
-        try std.testing.expect(std.mem.eql(u8, l, "bash -lc 'ls -la'") or std.mem.eql(u8, l, "sh -c 'ls -la'"));
+        try std.testing.expect(std.mem.endsWith(u8, l, "bash -lc 'ls -la'") or std.mem.eql(u8, l, "/bin/sh -c 'ls -la'"));
         return;
     }
     try std.testing.expectEqualStrings("cmd.exe /d /s /c \"echo a & echo b\"", try commandLine(a, .cmd, "echo a & echo b"));

@@ -1,8 +1,8 @@
 # DevSpace
 
-**Lig do ChatGPT, do Claude nó d'aip AI eile oibriú i dtionscadail ar do ríomhaire féin le Windows.**
+**Lig do ChatGPT, do Claude nó d'aip AI eile oibriú i dtionscadail ar do ríomhaire féin.**
 
-Is freastalaí beag áitiúil MCP do Windows é DevSpace. Nascann d'aip AI leis trí thollán poiblí, agus ansin is féidir léi cód i bhfillteáin áitiúla a léamh, a chuardach, a chur in eagar agus a rith. Fanann na comhaid ar do ríomhaire, agus ní uaslódáiltear aon rud chuig seirbhís bhreise: ní osclaíonn DevSpace ach an tollán agus freagraíonn sé iarrataí na haipe AI.
+Is freastalaí beag áitiúil MCP do Windows é DevSpace (le fuinneog), agus do Linux agus macOS (clár consóil, turgnamhach). Nascann d'aip AI leis trí thollán poiblí, agus ansin is féidir léi cód i bhfillteáin áitiúla a léamh, a chuardach, a chur in eagar agus a rith. Fanann na comhaid ar do ríomhaire, agus ní uaslódáiltear aon rud chuig seirbhís bhreise: ní osclaíonn DevSpace ach an tollán agus freagraíonn sé iarrataí na haipe AI.
 
 ![Fuinneog DevSpace, ag rith](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ Is freastalaí beag áitiúil MCP do Windows é DevSpace. Nascann d'aip AI leis 
 ## Clár an ábhair
 
 - [Tosú tapa](#tosú-tapa)
+- [Linux agus macOS (turgnamhach)](#linux-agus-macos-turgnamhach)
 - [Uasghrádú ó DevSpace 2.x](#uasghrádú-ó-devspace-2x)
 - [An fhuinneog](#an-fhuinneog)
 - [Socruithe](#socruithe)
@@ -32,9 +33,27 @@ Is freastalaí beag áitiúil MCP do Windows é DevSpace. Nascann d'aip AI leis 
 
 Ní gá suiteálaí ná líne ordaithe. Tá na socruithe go léir sa fhuinneog agus in `devspace.toml`; fanann an dá cheann sioncronaithe.
 
+## Linux agus macOS (turgnamhach)
+
+Ó 3.1 i leith, tá pacáistí consóil ag gach eisiúint freisin: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) agus `devspace-macos-x64.tar.gz` (Intel). Is é an freastalaí céanna é, leis na huirlisí agus na tolláin chéanna is atá ag `devspace.exe`, gan fhuinneog ach: tá na socruithe in `devspace.toml`. Tógtar agus déantar tástáil ar na pacáistí seo go huathoibríoch ar GitHub, ach níor úsáideadh go forleathan ar ríomhairí fíor iad go fóill, mar sin tuairiscigh fadhbanna, le do thoil.
+
+1. Íosluchtaigh an pacáiste don chóras atá agat agus `SHA256SUMS` ó [Releases](https://github.com/snakex21/devspace-go/releases), seiceáil iad (`sha256sum -c SHA256SUMS --ignore-missing`, ar macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) agus díphacáil é: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` agus, mura bhfuil na ceadanna ag an uirlis díphacála, `chmod +x devspace`. Ar macOS níl an clár notarized; mura n-osclaíonn macOS é, rith `xattr -d com.apple.quarantine devspace` (don chomhad a bhfuil a suim seiceáilte agat amháin).
+3. Rith `./devspace`. Ar an gcéad tosú scríobhann sé `devspace.toml` tráchtaithe i `~/.config/devspace/` ar Linux (`$XDG_CONFIG_HOME/devspace` más socraithe) nó i `~/Library/Application Support/DevSpace/` ar macOS, agus a stádas i `.devspace-state` in aice leis, agus tosaíonn sé an freastalaí agus an tollán. Le suiteáil iniciailte, cuir `devspace.toml` in aice leis an gclár: ansin úsáidtear an fillteán sin. `--config FILE` roghnaíonn comhad eile.
+4. Cláir tollán: suiteáil `ngrok` nó `cloudflared` (i do `PATH`) nó cuir i bhfillteán `tools` iad in aice leis an gclár nó le `devspace.toml`; úsáideann pinggy `ssh` (OpenSSH).
+5. Cuir `devspace.toml` in eagar (fillteáin tionscadal faoi `[workspaces]`, fearann ngrok faoi `[tunnel.ngrok]`), ansin stop DevSpace le Ctrl+C agus tosaigh arís é. Cóipeáil seoladh an fhreastalaí MCP ón mbosca sa chonsól isteach in d'aip AI (féach [Nascadh](#chatgpt-claude-agus-gemini-a-nascadh)).
+
+Cad atá difriúil ó Windows:
+
+- Ritheann uirlis `bash` do shell logála isteach `bash -l` (nó `sh` mura bhfuil bash ann); PowerShell 7 (`pwsh`) le `shell = 'powershell'`.
+- Blocálann rochtain iomlán na keychains agus na keyrings (`~/Library/Keychains`, `~/.local/share/keyrings`), próifílí brabhsálaí agus fillteán socruithe DevSpace féin freisin. Is tusa amháin a bhfuil cead léite agat do `devspace.toml` agus do na comhaid stádais.
+- Nuair a stopfar ordú, stopfar gach rud a thosaigh sé freisin, ach amháin cláir a fhágann a seisiún d'aon ghnó (daemons, `setsid`).
+- Gan nuashonruithe uathoibríocha: íosluchtaigh an pacáiste nua agus cuir an clár in ionad an tseanchláir.
+- Níl tosú leis an gcóras ionsuite. Más mian leat, úsáid seirbhís úsáideora systemd ar Linux (`~/.config/systemd/user/devspace.service` le `ExecStart=/path/to/devspace` agus `Restart=on-failure`, ansin `systemctl --user enable --now devspace`) nó LaunchAgent le `KeepAlive` ar macOS.
+
 ## Uasghrádú ó DevSpace 2.x
 
-**Is do Windows amháin é DevSpace 3.0.0.** Tá pacáistí do Linux agus macOS beartaithe; go dtí sin, coinnigh ag úsáid DevSpace 2.x ar na córais sin.
+**Is do Windows amháin a bhí DevSpace 3.0.0.** Ó 3.1 i leith, tá na pacáistí consóil thuas ag Linux agus macOS (turgnamhach); is féidir leat DevSpace 2.x a úsáid ansin fós freisin.
 
 1. Dún DevSpace 2.x.
 2. Cuir `devspace-gui.exe` (agus `devspace.exe` más úsáid consóil a bhaineann leat) i bhfillteán do sheanDevSpace, nó i bhfillteán nua, agus déan cliceáil dhúbailte ar `devspace-gui.exe`.
@@ -118,7 +137,7 @@ Oscaileann an AI fillteán tionscadail amháin mar spás oibre agus ansin úsái
 ## Slándáil
 
 - **An cosán rúnda.** Críochnaíonn an seoladh poiblí le `/mcp/<secret>`. Freagraíonn iarrataí tríd an tollán gan é le `404`. Coinníonn sé sin strainséirí a aimsíonn seoladh do thollán amach. Caith leis an seoladh iomlán mar phasfhocal. Má sceitheann sé, cliceáil **Gin nua** i Socruithe agus greamaigh an seoladh nua in d'aip AI.
-- **Is é rochtain iomlán ar an diosca an réamhshocrú.** Leis an "An ríomhaire iomlán", is féidir leis an AI aon fhillteán ar do thiomántáin a léamh agus a scríobh, ní hamháin an tionscadal oscailte. Bíonn stórais dearbhán (eochracha SSH, pasfhocail brabhsálaí agus mar sin de) agus socruithe DevSpace féin bactha i gcónaí. Chun rochtain a theorannú, roghnaigh **Fillteáin liostaithe** nó **An tionscadal amháin**. Taifeadtar gach rochtain lasmuigh den tionscadal i `.devspace-state\outside-access.log`.
+- **Is é rochtain iomlán ar an diosca an réamhshocrú.** Leis an "An ríomhaire iomlán", is féidir leis an AI aon fhillteán ar do thiomántáin a léamh agus a scríobh, ní hamháin an tionscadal oscailte. Bíonn stórais dearbhán (eochracha SSH, pasfhocail brabhsálaí agus mar sin de) agus socruithe DevSpace féin bactha i gcónaí. Chun rochtain a theorannú, roghnaigh **Fillteáin liostaithe** nó **An tionscadal amháin**. Taifeadtar gach rochtain lasmuigh den tionscadal i `.devspace-state\outside-access.log`. Ciallaíonn sé freisin gur féidir leis an AI na cláir a thosaíonn DevSpace a athrú (mar shampla `tools\ngrok.exe`) agus orduithe a rith le do chearta úsáideora, mar sin úsáid é ach le haipeanna agus comhráite AI a bhfuil muinín agat astu.
 - **Tá calafort ar leith ag trácht an tollán.** Seolann tolláin chuig calafort ar leith ar `127.0.0.1` (an calafort áitiúil + 1, `7677` de réir réamhshocraithe). Meastar gach rud a shroicheann ansin a bheith ag teacht ón idirlíon agus éilíonn sé an cosán rúnda, is cuma cad iad a cheanntásca. Freagraíonn an calafort áitiúil do chláir ar an ríomhaire seo amháin; diúltaítear d'iarrataí ó chláir tollána, nó le ceanntásca seolta nó ceanntásca `Host` arís, nó meastar iad a bheith cianda. Ní bhogann an calafort seo go deo ina aonar: má tá sé faoi ghlas, ní thosaíonn DevSpace agus ainmníonn sé an clár a úsáideann é. Taispeánann an fhuinneog agus an consól calafort an tuillte.
 - **Tá rúndaíocht DevSpace féin bactha.** Ní féidir `devspace.toml` agus gach cóip de (mar shampla `devspace.toml.bak-...`), fillteán `.devspace-state` agus `cloudflare-tunnel.json` a léamh ná a athrú le huirlisí comhad, in aon fhillteán agus in aon mhód rochtana.
 - **Cas as an cosán rúnda** nuair atá tollán cumraithe iarrann sé deimhniú, agus taispeánann an fhuinneog rabhadh dearg fad is a fhanann sé as.
@@ -131,7 +150,7 @@ Oscaileann an AI fillteán tionscadail amháin mar spás oibre agus ansin úsái
 
 Íoslódálann **Íoslódáil agus suiteáil** `devspace-gui.exe`, `devspace.exe` agus `SHA256SUMS`, agus seiceálann sé an dá chomhad in aghaidh na suimeanna seiceála. Mura gcomhoiriúnaíonn suim ar bith, ní athraíonn rud ar bith. Ansin dúnann DevSpace, cuireann a chomhaid in ionad na seanchomhad, coinníonn na cinn roimhe mar `.old` agus atosaíonn sé. Taispeánann **Cad atá nua** nótaí na heisiúna. Cuireann **Athchóirigh an leagan roimhe** na comhaid `.old` ar ais.
 
-Ní théann nuashonrú i bhfeidhm ar do `devspace.toml` ná ar an bhfillteán `.devspace-state`.
+Ní théann nuashonrú i bhfeidhm ar do `devspace.toml` ná ar an bhfillteán `.devspace-state`. Ar Linux agus macOS níl nuashonrú uathoibríoch ann: íosluchtaigh an pacáiste nua ó Releases.
 
 ## Fabhtcheartú
 
@@ -152,6 +171,7 @@ Tá DevSpace 3 scríofa i [Zig](https://ziglang.org) 0.15.2 agus níl aon spleá
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 Ritheann `zig.cmd` an tiomsaitheoir pinnte ó `tools\` (féach [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Tá na tástálacha GUI agus athléimneachta in `tests\`; cuireann [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) agus [docs/RESILIENCE.md](../docs/RESILIENCE.md) síos ar an dearadh agus ar thorthaí na dtástálacha.

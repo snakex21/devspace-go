@@ -327,9 +327,9 @@ pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u
         \\secret_path = '
     );
     try o.appendSlice(a, secret);
-    try o.appendSlice(a, "'\n# Shell for the bash tool: auto (PowerShell), powershell, pwsh, cmd, bash.\nshell = ");
+    try o.appendSlice(a, "'\n# Shell for the bash tool: auto (Windows: PowerShell; Linux, macOS: bash),\n# powershell, pwsh, cmd, bash, sh.\nshell = ");
     try tomlString(&o, a, v.shell);
-    try o.appendSlice(a, "\n# Language of messages: auto (Windows language), en, pl, de, ...\nlang = 'auto'");
+    try o.appendSlice(a, "\n# Language of messages: auto (the system language), en, pl, de, ...\nlang = 'auto'");
     try o.appendSlice(a,
         \\
         \\

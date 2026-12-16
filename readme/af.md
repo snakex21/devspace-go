@@ -1,8 +1,8 @@
 # DevSpace
 
-**Laat ChatGPT, Claude of ’n ander KI-app in die projekte op jou eie Windows-rekenaar werk.**
+**Laat ChatGPT, Claude of ’n ander KI-app in die projekte op jou eie rekenaar werk.**
 
-DevSpace is ’n klein plaaslike MCP-bediener vir Windows. Jou KI-app koppel daaraan deur ’n openbare tonnel en kan dan kode in jou plaaslike vouers lees, soek, wysig en uitvoer. Die lêers bly op jou rekenaar, en niks word na ’n bykomende diens opgelaai nie: DevSpace open net die tonnel en antwoord die KI-app se versoeke.
+DevSpace is ’n klein plaaslike MCP-bediener vir Windows (met ’n venster), en vir Linux en macOS (’n konsoleprogram, eksperimenteel). Jou KI-app koppel daaraan deur ’n openbare tonnel en kan dan kode in jou plaaslike vouers lees, soek, wysig en uitvoer. Die lêers bly op jou rekenaar, en niks word na ’n bykomende diens opgelaai nie: DevSpace open net die tonnel en antwoord die KI-app se versoeke.
 
 ![DevSpace-venster, lopend](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace is ’n klein plaaslike MCP-bediener vir Windows. Jou KI-app koppel daa
 ## Inhoud
 
 - [Vinnige begin](#vinnige-begin)
+- [Linux en macOS (eksperimenteel)](#linux-en-macos-eksperimenteel)
 - [Opgradeer vanaf DevSpace 2.x](#opgradeer-vanaf-devspace-2x)
 - [Die venster](#die-venster)
 - [Instellings](#instellings)
@@ -32,9 +33,27 @@ DevSpace is ’n klein plaaslike MCP-bediener vir Windows. Jou KI-app koppel daa
 
 Geen installeerder of opdragreël is nodig nie. Alle instellings is in die venster en in `devspace.toml`; albei bly gesinkroniseer.
 
+## Linux en macOS (eksperimenteel)
+
+Vanaf 3.1 het elke vrystelling ook konsolepakkette: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) en `devspace-macos-x64.tar.gz` (Intel). Dit is dieselfde bediener met dieselfde gereedskap en tonnels as `devspace.exe`, sonder ’n venster: die instellings is in `devspace.toml`. Hierdie pakkette word outomaties op GitHub gebou en getoets, maar is nog min op werklike rekenaars gebruik, so meld asseblief probleme.
+
+1. Laai die pakket vir jou stelsel en `SHA256SUMS` af vanaf [Releases](https://github.com/snakex21/devspace-go/releases), kontroleer dit (`sha256sum -c SHA256SUMS --ignore-missing`, op macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) en pak dit uit: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` en, as jou uitpakprogram die modus verloor het, `chmod +x devspace`. Op macOS is die program nie genotariseer nie; as macOS weier om dit oop te maak, voer `xattr -d com.apple.quarantine devspace` uit (net vir ’n lêer waarvan jy die som gekontroleer het).
+3. Voer `./devspace` uit. Met die eerste begin skryf dit ’n becommentariëerde `devspace.toml` na `~/.config/devspace/` op Linux (`$XDG_CONFIG_HOME/devspace` as dit gestel is) of `~/Library/Application Support/DevSpace/` op macOS, met sy toestand in `.devspace-state` langs dit, en begin die bediener en die tonnel. Vir ’n draagbare opstelling, plaas ’n `devspace.toml` langs die program: dan word daardie vouer gebruik. `--config FILE` kies ’n ander lêer.
+4. Tonnelprogramme: installeer `ngrok` of `cloudflared` (in jou `PATH`) of plaas hulle in ’n `tools`-vouer langs die program of langs `devspace.toml`; pinggy gebruik `ssh` (OpenSSH).
+5. Wysig `devspace.toml` (projekvouers onder `[workspaces]`, die ngrok-domein onder `[tunnel.ngrok]`), stop dan DevSpace met Ctrl+C en begin dit weer. Kopieer die MCP-bedieneradres uit die blokkie in die konsole na jou KI-app (sien [Koppel](#koppel-chatgpt-claude-en-gemini)).
+
+Wat verskil van Windows:
+
+- Die `bash`-gereedskap voer jou aanmeldskul `bash -l` uit (of `sh` as daar geen bash is nie); PowerShell 7 (`pwsh`) met `shell = 'powershell'`.
+- Volledige toegang blokkeer ook die sleutelbosse en sleutelringe (`~/Library/Keychains`, `~/.local/share/keyrings`), blaaierprofiele en DevSpace se eie instellingsvouer. `devspace.toml` en die toestandlêers is net deur jou leesbaar.
+- Wanneer ’n opdrag gestop word, word alles wat dit begin het, saam daarmee gestop, behalwe programme wat met opset sy sessie verlaat (daemons, `setsid`).
+- Geen outomatiese opdaterings nie: laai die nuwe pakket af en vervang die program.
+- Begin saam met die stelsel is nie ingebou nie. As jy dit wil hê, gebruik ’n systemd-gebruikersdiens op Linux (`~/.config/systemd/user/devspace.service` met `ExecStart=/path/to/devspace` en `Restart=on-failure`, dan `systemctl --user enable --now devspace`) of ’n LaunchAgent met `KeepAlive` op macOS.
+
 ## Opgradeer vanaf DevSpace 2.x
 
-**DevSpace 3.0.0 is slegs vir Windows.** Pakkette vir Linux en macOS is beplan; tot dan moet jy DevSpace 2.x op daardie stelsels bly gebruik.
+**DevSpace 3.0.0 was slegs vir Windows.** Vanaf 3.1 het Linux en macOS die konsolepakkette hierbo (eksperimenteel); jy kan ook daar DevSpace 2.x aanhou gebruik.
 
 1. Maak DevSpace 2.x toe.
 2. Plaas `devspace-gui.exe` (en `devspace.exe` as jy die konsole gebruik) in die vouer van jou ou DevSpace, of in ’n nuwe vouer, en dubbelklik op `devspace-gui.exe`.
@@ -118,7 +137,7 @@ Die KI open een van jou projekvouers as ’n werkruimte en gebruik dan hierdie g
 ## Sekuriteit
 
 - **Die geheime pad.** Die openbare adres eindig met `/mcp/<secret>`. Versoeke deur die tonnel sonder dit kry `404`. Dit hou vreemdelinge wat jou tonneladres vind uit. Behandel die volledige adres soos ’n wagwoord. As dit uitlek, klik **Genereer nuwe** in Instellings en plak die nuwe adres in jou KI-app.
-- **Volledige skyftoegang is die standaard.** Met "Hele rekenaar" kan die KI enige vouer op jou skyfies lees en skryf, nie net die oop projek nie. Credential-stores (SSH-sleutels, blaaierwagwoorde en soortgelyke) en DevSpace se eie instellings word altyd geblokkeer. Om toegang te beperk, kies **Gelyste vouers** of **Net projek**. Elke toegang buite die projek word in `.devspace-state\outside-access.log` aangeteken.
+- **Volledige skyftoegang is die standaard.** Met "Hele rekenaar" kan die KI enige vouer op jou skyfies lees en skryf, nie net die oop projek nie. Credential-stores (SSH-sleutels, blaaierwagwoorde en soortgelyke) en DevSpace se eie instellings word altyd geblokkeer. Om toegang te beperk, kies **Gelyste vouers** of **Net projek**. Elke toegang buite die projek word in `.devspace-state\outside-access.log` aangeteken. Dit beteken ook dat die KI die programme wat DevSpace begin, kan verander (byvoorbeeld `tools\ngrok.exe`) en opdragte met jou gebruikerregte kan uitvoer, so gebruik dit net met KI-apps en klets wat jy vertrou.
 - **Tonnelverkeer het sy eie poort.** Tonnels stuur na ’n afsonderlike poort op `127.0.0.1` (die plaaslike poort + 1, standaard `7677`). Alles wat daar aankom tel as vanaf die internet en benodig die geheime pad, ongeag sy koptekste. Die plaaslike poort antwoord net aan programme op hierdie rekenaar; versoeke van tonnelprogramme, met deurstuurkoptekste of met ’n herhaalde `Host`-kopteks, word geweier of as afstand behandel. Hierdie poort skuif nooit self nie: as dit geneem is, begin DevSpace nie en noem dit die program wat dit gebruik nie. Die venster en die konsole wys die tonnelpoort.
 - **DevSpace se eie geheime is geblokkeer.** `devspace.toml` en elke kopie daarvan (byvoorbeeld `devspace.toml.bak-...`), die `.devspace-state`-vouer en `cloudflare-tunnel.json` kan nie deur die lêergereedskap gelees of verander word nie, in enige vouer en in enige toegangsmodus.
 - **Die geheime pad afskakel** met ’n tonnel wat opgestel is, vra om bevestiging, en die venster wys ’n rooi waarskuwing solank dit af bly.
@@ -131,7 +150,7 @@ Die KI open een van jou projekvouers as ’n werkruimte en gebruik dan hierdie g
 
 **Laai af en installeer** laai `devspace-gui.exe`, `devspace.exe` en `SHA256SUMS` af, en kontroleer albei lêers teen die somme. As ’n som nie pas nie, verander niks nie. Dan maak DevSpace toe, vervang sy lêers, bewaar die vorige as `.old` en begin weer. **Wat is nuut** wys die vrystellingnotas. **Herstel die vorige weergawe** bring die `.old`-lêers terug.
 
-Jou `devspace.toml` en die `.devspace-state`-vouer word nie deur ’n opdatering geraak nie.
+Jou `devspace.toml` en die `.devspace-state`-vouer word nie deur ’n opdatering geraak nie. Op Linux en macOS is daar geen outomatiese opdatering nie: laai die nuwe pakket van Releases af.
 
 ## Probleemoplossing
 
@@ -152,6 +171,7 @@ DevSpace 3 is geskryf in [Zig](https://ziglang.org) 0.15.2 en het geen ander afh
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` voer die vasgemaakte kompilator uit `tools\` uit (sien [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Die GUI- en veerkragtigheidstoetse is in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) en [docs/RESILIENCE.md](../docs/RESILIENCE.md) beskryf die ontwerp en die toetsresultate.

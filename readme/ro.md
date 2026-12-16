@@ -1,8 +1,8 @@
 # DevSpace
 
-**Lasă ChatGPT, Claude sau o altă aplicație AI să lucreze în proiectele de pe computerul tău Windows.**
+**Lasă ChatGPT, Claude sau o altă aplicație AI să lucreze în proiectele de pe computerul tău.**
 
-DevSpace este un server MCP local, mic, pentru Windows. Aplicația ta AI se conectează la el printr-un tunel public și poate apoi să citească, să caute, să editeze și să ruleze cod din folderele tale locale. Fișierele rămân pe computerul tău, iar nimic nu se încarcă într-un serviciu suplimentar: DevSpace doar deschide tunelul și răspunde cererilor aplicației AI.
+DevSpace este un server MCP local, mic, pentru Windows (cu fereastră) și pentru Linux și macOS (program de consolă, experimental). Aplicația ta AI se conectează la el printr-un tunel public și poate apoi să citească, să caute, să editeze și să ruleze cod din folderele tale locale. Fișierele rămân pe computerul tău, iar nimic nu se încarcă într-un serviciu suplimentar: DevSpace doar deschide tunelul și răspunde cererilor aplicației AI.
 
 ![Fereastra DevSpace, în funcțiune](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace este un server MCP local, mic, pentru Windows. Aplicația ta AI se cone
 ## Cuprins
 
 - [Pornire rapidă](#pornire-rapidă)
+- [Linux și macOS (experimental)](#linux-și-macos-experimental)
 - [Actualizarea de la DevSpace 2.x](#actualizarea-de-la-devspace-2x)
 - [Fereastra](#fereastra)
 - [Setări](#setări)
@@ -32,9 +33,27 @@ DevSpace este un server MCP local, mic, pentru Windows. Aplicația ta AI se cone
 
 Nu este nevoie de program de instalare și nici de linia de comandă. Toate setările se află în fereastră și în `devspace.toml`; ambele rămân sincronizate.
 
+## Linux și macOS (experimental)
+
+Din 3.1, fiecare versiune are și pachete de consolă: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) și `devspace-macos-x64.tar.gz` (Intel). Este același server, cu aceleași unelte și tunele ca `devspace.exe`, doar fără fereastră: setările sunt în `devspace.toml`. Aceste pachete sunt construite și testate automat pe GitHub, dar încă au fost puțin folosite pe calculatoare reale, așa că raportați problemele.
+
+1. Descărcați pachetul pentru sistemul dumneavoastră și `SHA256SUMS` de la [Releases](https://github.com/snakex21/devspace-go/releases), verificați-le (`sha256sum -c SHA256SUMS --ignore-missing`, pe macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) și dezarhivați: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` și, dacă unealta de dezarhivare a pierdut modul, `chmod +x devspace`. Pe macOS programul nu este notarizat; dacă macOS refuză să-l deschidă, rulați `xattr -d com.apple.quarantine devspace` (doar pentru un fișier a cărui sumă ați verificat-o).
+3. Rulați `./devspace`. La prima pornire scrie un `devspace.toml` comentat în `~/.config/devspace/` pe Linux (sau `$XDG_CONFIG_HOME/devspace`, dacă este setat) ori în `~/Library/Application Support/DevSpace/` pe macOS, cu starea în `.devspace-state` alături, și pornește serverul și tunelul. Pentru o instalare portabilă, puneți un `devspace.toml` lângă program: atunci se folosește acel folder. `--config FISIER` alege alt fișier.
+4. Programe de tunel: instalați `ngrok` sau `cloudflared` (în `PATH`) ori puneți-le într-un folder `tools` lângă program sau lângă `devspace.toml`; pinggy folosește `ssh` (OpenSSH).
+5. Editați `devspace.toml` (folderele de proiecte sub `[workspaces]`, domeniul ngrok sub `[tunnel.ngrok]`), apoi opriți DevSpace cu Ctrl+C și porniți-l din nou. Copiați adresa serverului MCP din caseta din consolă în aplicația dumneavoastră AI (vezi [Conectarea](#conectarea-chatgpt-claude-și-gemini)).
+
+Ce este diferit față de Windows:
+
+- Unealta `bash` rulează shell-ul dumneavoastră de autentificare `bash -l` (sau `sh`, dacă nu există bash); PowerShell 7 (`pwsh`) cu `shell = 'powershell'`.
+- Accesul complet blochează și lanțurile de chei (`~/Library/Keychains`, `~/.local/share/keyrings`), profilurile de browser și folderul de setări al DevSpace. `devspace.toml` și fișierele de stare pot fi citite doar de dumneavoastră.
+- Când o comandă este oprită, se oprește tot ce a pornit, cu excepția programelor care își părăsesc intenționat sesiunea (demoni, `setsid`).
+- Fără actualizări automate: descărcați pachetul nou și înlocuiți programul.
+- Pornirea odată cu sistemul nu este inclusă. Dacă o doriți, folosiți pe Linux un serviciu de utilizator systemd (`~/.config/systemd/user/devspace.service` cu `ExecStart=/cale/spre/devspace` și `Restart=on-failure`, apoi `systemctl --user enable --now devspace`) sau un LaunchAgent cu `KeepAlive` pe macOS.
+
 ## Actualizarea de la DevSpace 2.x
 
-**DevSpace 3.0.0 este doar pentru Windows.** Pachetele pentru Linux și macOS sunt planificate; până atunci, continuați să folosiți DevSpace 2.x pe aceste sisteme.
+**DevSpace 3.0.0 a fost doar pentru Windows.** Din 3.1, Linux și macOS au pachetele de consolă de mai sus (experimental); acolo puteți continua să folosiți DevSpace 2.x.
 
 1. Închide DevSpace 2.x.
 2. Pune `devspace-gui.exe` (și `devspace.exe` dacă folosești consola) în folderul vechiului DevSpace sau într-un folder nou, apoi fă dublu clic pe `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI-ul deschide unul dintre folderele tale de proiect ca spațiu de lucru și apo
 ## Securitate
 
 - **Calea secretă.** Adresa publică se termină cu `/mcp/<secret>`. Cererile prin tunel fără ea primesc `404`. Ține afară pe cei străini care găsesc adresa tunelului. Tratează adresa completă ca pe o parolă. Dacă a ajuns în altă parte, apasă **Generează una nouă** în Setări și lipește noua adresă în aplicația ta AI.
-- **Acces la tot discul este implicit.** Cu „Întregul calculator”, AI-ul poate citi și scrie în orice folder de pe discurile tale, nu doar în proiectul deschis. Depozitele de credențiale (cheile SSH, parolele din browser și altele asemenea) și setările proprii ale DevSpace sunt întotdeauna blocate. Ca să limitezi accesul, alege **Foldere listate** sau **Doar proiectul**. Fiecare acces în afara proiectului este înregistrat în `.devspace-state\outside-access.log`.
+- **Acces la tot discul este implicit.** Cu „Întregul calculator”, AI-ul poate citi și scrie în orice folder de pe discurile tale, nu doar în proiectul deschis. Depozitele de credențiale (cheile SSH, parolele din browser și altele asemenea) și setările proprii ale DevSpace sunt întotdeauna blocate. Ca să limitezi accesul, alege **Foldere listate** sau **Doar proiectul**. Fiecare acces în afara proiectului este înregistrat în `.devspace-state\outside-access.log`. Înseamnă și că AI-ul poate modifica programele pe care le pornește DevSpace (de exemplu `tools\ngrok.exe`) și poate rula comenzi cu drepturile dumneavoastră de utilizator, așa că folosiți-l doar cu aplicații și conversații AI în care aveți încredere.
 - **Traficul prin tunel are port propriu.** Tunelurile trimit către un port separat de pe `127.0.0.1` (portul local + 1, implicit `7677`). Tot ce ajunge acolo este considerat venit de pe internet și are nevoie de calea secretă, oricare ar fi antetele sale. Portul local răspunde doar programelor de pe acest computer; cererile de la programele de tunel, cu antete de redirecționare sau cu un antet `Host` repetat, sunt refuzate sau tratate ca remote. Acest port nu se mută niciodată singur: dacă este ocupat, DevSpace nu pornește și numește programul care îl folosește. Fereastra și consola afișează portul tunelului.
 - **Secretele proprii ale DevSpace sunt blocate.** `devspace.toml` și orice copie a lui (de exemplu `devspace.toml.bak-...`), folderul `.devspace-state` și `cloudflare-tunnel.json` nu pot fi citite sau modificate prin uneltele de fișiere, în niciun folder și în niciun mod de acces.
 - **Dezactivarea căii secrete** cu un tunel configurat cere confirmare, iar fereastra afișează un avertisment roșu cât timp rămâne dezactivată.
@@ -131,7 +150,7 @@ AI-ul deschide unul dintre folderele tale de proiect ca spațiu de lucru și apo
 
 **Descarcă și instalează** descarcă `devspace-gui.exe`, `devspace.exe` și `SHA256SUMS` și verifică ambele fișiere după sume. Dacă o sumă nu se potrivește, nimic nu se schimbă. Apoi DevSpace se închide, își înlocuiește fișierele, păstrează pe cele vechi ca `.old` și pornește din nou. **Noutăți** afișează notele versiunii. **Restabilește versiunea anterioară** readuce fișierele `.old`.
 
-Fișierul `devspace.toml` și folderul `.devspace-state` nu sunt atinse de o actualizare.
+Fișierul `devspace.toml` și folderul `.devspace-state` nu sunt atinse de o actualizare. Pe Linux și macOS nu există actualizare automată: descărcați pachetul nou de la Releases.
 
 ## Depanare
 
@@ -152,6 +171,7 @@ DevSpace 3 este scris în [Zig](https://ziglang.org) 0.15.2 și nu are alte depe
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` rulează compilatorul fixat din `tools\` (vezi [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Testele GUI și de reziliență sunt în `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) și [docs/RESILIENCE.md](../docs/RESILIENCE.md) descriu designul și rezultatele testelor.

@@ -1,8 +1,8 @@
 # DevSpace
 
-**Biarkan ChatGPT, Claude atau aplikasi AI lain bekerja di proyek pada komputer Windows Anda sendiri.**
+**Biarkan ChatGPT, Claude atau aplikasi AI lain bekerja di proyek pada komputer Anda sendiri.**
 
-DevSpace adalah server MCP lokal kecil untuk Windows. Aplikasi AI Anda terhubung ke server ini melalui terowongan publik, lalu dapat membaca, mencari, mengedit, dan menjalankan kode di folder lokal Anda. File tetap berada di komputer Anda dan tidak ada yang diunggah ke layanan tambahan: DevSpace hanya membuka terowongan dan menjawab permintaan dari aplikasi AI.
+DevSpace adalah server MCP lokal kecil untuk Windows (dengan jendela), dan untuk Linux serta macOS (program konsol, eksperimental). Aplikasi AI Anda terhubung ke server ini melalui terowongan publik, lalu dapat membaca, mencari, mengedit, dan menjalankan kode di folder lokal Anda. File tetap berada di komputer Anda dan tidak ada yang diunggah ke layanan tambahan: DevSpace hanya membuka terowongan dan menjawab permintaan dari aplikasi AI.
 
 ![Jendela DevSpace, sedang berjalan](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace adalah server MCP lokal kecil untuk Windows. Aplikasi AI Anda terhubung
 ## Daftar isi
 
 - [Mulai cepat](#mulai-cepat)
+- [Linux dan macOS (eksperimental)](#linux-dan-macos-eksperimental)
 - [Meningkatkan dari DevSpace 2.x](#meningkatkan-dari-devspace-2x)
 - [Jendela](#jendela)
 - [Pengaturan](#pengaturan)
@@ -32,9 +33,27 @@ DevSpace adalah server MCP lokal kecil untuk Windows. Aplikasi AI Anda terhubung
 
 Tidak perlu penginstal atau baris perintah. Semua pengaturan ada di jendela dan di `devspace.toml`; keduanya tetap sinkron.
 
+## Linux dan macOS (eksperimental)
+
+Sejak 3.1 setiap rilis juga memiliki paket konsol: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) dan `devspace-macos-x64.tar.gz` (Intel). Ini adalah server yang sama dengan alat dan terowongan yang sama seperti `devspace.exe`, tanpa jendela: pengaturannya ada di `devspace.toml`. Paket-paket ini dibangun dan diuji otomatis di GitHub, tetapi belum banyak dipakai di komputer sungguhan, jadi silakan laporkan masalah yang Anda temukan.
+
+1. Unduh paket untuk sistem Anda dan `SHA256SUMS` dari [Releases](https://github.com/snakex21/devspace-go/releases), periksa (`sha256sum -c SHA256SUMS --ignore-missing`, di macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`), lalu ekstrak: `tar -xzf devspace-linux-x64.tar.gz`.
+2. Jalankan `cd devspace-linux-x64` dan, jika alat ekstraksi Anda menghilangkan izin eksekusi, jalankan `chmod +x devspace`. Di macOS program belum dinotarisasi; jika macOS menolak membukanya, jalankan `xattr -d com.apple.quarantine devspace` (hanya untuk file yang sumnya sudah Anda periksa).
+3. Jalankan `./devspace`. Pada kali pertama dijalankan, program menulis `devspace.toml` yang berisi komentar ke `~/.config/devspace/` di Linux (atau `$XDG_CONFIG_HOME/devspace` jika diatur) atau `~/Library/Application Support/DevSpace/` di macOS, dengan statusnya di `.devspace-state` di sebelahnya, lalu menjalankan server dan terowongan. Untuk pemakaian portabel, letakkan `devspace.toml` di samping program: folder itu yang kemudian dipakai. `--config FILE` memilih file lain.
+4. Program terowongan: pasang `ngrok` atau `cloudflared` (di `PATH` Anda) atau letakkan di folder `tools` di samping program atau di samping `devspace.toml`; pinggy memakai `ssh` (OpenSSH).
+5. Ubah `devspace.toml` (folder proyek di bawah `[workspaces]`, domain ngrok di bawah `[tunnel.ngrok]`), lalu hentikan DevSpace dengan Ctrl+C dan jalankan lagi. Salin alamat server MCP dari kotak di konsol ke aplikasi AI Anda (lihat [Menghubungkan](#menghubungkan-chatgpt-claude-dan-gemini)).
+
+Yang berbeda dari Windows:
+
+- Alat `bash` menjalankan shell login Anda `bash -l` (atau `sh` jika tidak ada bash); PowerShell 7 (`pwsh`) dengan `shell = 'powershell'`.
+- Akses seluruh disk juga memblokir keychain dan keyring (`~/Library/Keychains`, `~/.local/share/keyrings`), profil peramban, dan folder pengaturan DevSpace sendiri. `devspace.toml` dan file status hanya dapat dibaca oleh Anda.
+- Ketika sebuah perintah dihentikan, semua yang dijalankannya ikut dihentikan, kecuali program yang sengaja keluar dari sesinya (daemon, `setsid`).
+- Tidak ada pembaruan otomatis: unduh paket baru dan ganti programnya.
+- Memulai bersama sistem tidak tersedia secara bawaan. Jika Anda menginginkannya, gunakan layanan pengguna systemd di Linux (`~/.config/systemd/user/devspace.service` dengan `ExecStart=/path/to/devspace` dan `Restart=on-failure`, lalu `systemctl --user enable --now devspace`) atau LaunchAgent dengan `KeepAlive` di macOS.
+
 ## Meningkatkan dari DevSpace 2.x
 
-**DevSpace 3.0.0 hanya untuk Windows.** Paket untuk Linux dan macOS sedang direncanakan; sampai saat itu, tetap gunakan DevSpace 2.x di sistem tersebut.
+**DevSpace 3.0.0 dulu hanya untuk Windows.** Mulai dari 3.1, Linux dan macOS memiliki paket konsol di atas (eksperimental); Anda juga tetap bisa memakai DevSpace 2.x di sana.
 
 1. Tutup DevSpace 2.x.
 2. Letakkan `devspace-gui.exe` (dan `devspace.exe` jika Anda memakai konsol) di folder DevSpace lama Anda, atau di folder baru, lalu klik dua kali `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI membuka salah satu folder proyek Anda sebagai ruang kerja, lalu menggunakan a
 ## Keamanan
 
 - **Jalur rahasia.** Alamat publik berakhiran `/mcp/<secret>`. Permintaan lewat terowongan tanpa itu mendapat `404`. Ini menjaga orang asing yang menemukan alamat terowongan Anda agar tidak bisa masuk. Perlakukan alamat lengkap seperti kata sandi. Jika bocor, klik **Buat baru** di Pengaturan dan tempelkan alamat baru di aplikasi AI.
-- **Akses seluruh disk adalah default.** Dalam mode "Seluruh komputer", AI dapat membaca dan menulis folder mana pun di drive Anda, tidak hanya proyek yang terbuka. Penyimpanan kredensial (kunci SSH, kata sandi peramban, dan sejenisnya) serta pengaturan DevSpace sendiri selalu diblokir. Untuk membatasi akses, pilih **Folder yang tercantum** atau **Hanya proyek**. Setiap akses di luar proyek dicatat di `.devspace-state\outside-access.log`.
+- **Akses seluruh disk adalah default.** Dalam mode "Seluruh komputer", AI dapat membaca dan menulis folder mana pun di drive Anda, tidak hanya proyek yang terbuka. Penyimpanan kredensial (kunci SSH, kata sandi peramban, dan sejenisnya) serta pengaturan DevSpace sendiri selalu diblokir. Untuk membatasi akses, pilih **Folder yang tercantum** atau **Hanya proyek**. Setiap akses di luar proyek dicatat di `.devspace-state\outside-access.log`. Ini juga berarti AI dapat mengubah program yang dijalankan DevSpace (misalnya `tools\ngrok.exe`) dan menjalankan perintah dengan hak akun Anda, jadi gunakan mode ini hanya dengan aplikasi AI dan obrolan yang Anda percayai.
 - **Lalu lintas terowongan memiliki port sendiri.** Terowongan meneruskan ke port terpisah di `127.0.0.1` (port lokal + 1, default `7677`). Apa pun yang tiba di sana dianggap berasal dari internet dan memerlukan jalur rahasia, apa pun isi header-nya. Port lokal hanya menjawab program di komputer ini; permintaan dari program terowongan, dengan header penerusan atau header `Host` yang berulang, ditolak atau diperlakukan sebagai jarak jauh. Port ini tidak pernah berpindah sendiri: jika sudah dipakai, DevSpace tidak akan berjalan dan akan menyebutkan program yang memakainya. Jendela dan konsol menampilkan port terowongan.
 - **Rahasia milik DevSpace diblokir.** `devspace.toml` dan setiap salinannya (misalnya `devspace.toml.bak-...`), folder `.devspace-state`, dan `cloudflare-tunnel.json` tidak dapat dibaca atau diubah melalui alat berkas, di folder mana pun dan dalam mode akses apa pun.
 - **Mematikan jalur rahasia** saat terowongan sudah diatur akan meminta konfirmasi, dan jendela menampilkan peringatan merah selama jalur itu tetap mati.
@@ -131,7 +150,7 @@ AI membuka salah satu folder proyek Anda sebagai ruang kerja, lalu menggunakan a
 
 **Unduh dan pasang** mengunduh `devspace-gui.exe`, `devspace.exe` dan `SHA256SUMS`, lalu memeriksa kedua file itu dengan jumlah checksum-nya. Jika jumlahnya tidak cocok, tidak ada yang berubah. Jika cocok, DevSpace menutup diri, mengganti file-filenya, menyimpan file lama sebagai `.old`, dan berjalan lagi. **Yang baru** menampilkan catatan rilis. **Pulihkan versi sebelumnya** mengembalikan file `.old`.
 
-`devspace.toml` dan folder `.devspace-state` tidak tersentuh oleh pembaruan.
+`devspace.toml` dan folder `.devspace-state` tidak tersentuh oleh pembaruan. Di Linux dan macOS tidak ada pembaruan otomatis: unduh paket baru dari Releases.
 
 ## Pemecahan masalah
 
@@ -152,6 +171,7 @@ DevSpace 3 ditulis dengan [Zig](https://ziglang.org) 0.15.2 dan tidak memiliki d
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` menjalankan kompiler yang dipatok dari `tools\` (lihat [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI dan tes ketahanan ada di `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) dan [docs/RESILIENCE.md](../docs/RESILIENCE.md) menjelaskan desain dan hasil tes.

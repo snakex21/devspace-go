@@ -1,8 +1,8 @@
 # DevSpace
 
-**La ChatGPT, Claude eller en annen AI-app jobbe i prosjektene på din egen Windows-maskin.**
+**La ChatGPT, Claude eller en annen AI-app jobbe i prosjektene på din egen maskin.**
 
-DevSpace er en liten lokal MCP-server for Windows. AI-appen din kobler seg til den via en offentlig tunnel og kan deretter lese, søke, redigere og kjøre kode i de lokale mappene dine. Filene blir på maskinen din, og ingenting lastes opp til en ekstra tjeneste: DevSpace åpner bare tunnelen og svarer på forespørslene fra AI-appen.
+DevSpace er en liten lokal MCP-server for Windows (med vindu) og for Linux og macOS (et konsollprogram, eksperimentelt). AI-appen din kobler seg til den via en offentlig tunnel og kan deretter lese, søke, redigere og kjøre kode i de lokale mappene dine. Filene blir på maskinen din, og ingenting lastes opp til en ekstra tjeneste: DevSpace åpner bare tunnelen og svarer på forespørslene fra AI-appen.
 
 ![DevSpace-vindu, kjører](../docs/img/en-overview-dark.png)
 
@@ -11,6 +11,7 @@ DevSpace er en liten lokal MCP-server for Windows. AI-appen din kobler seg til d
 ## Innhold
 
 - [Hurtigstart](#hurtigstart)
+- [Linux og macOS (eksperimentelt)](#linux-og-macos-eksperimentelt)
 - [Oppgradering fra DevSpace 2.x](#oppgradering-fra-devspace-2x)
 - [Vinduet](#vinduet)
 - [Innstillinger](#innstillinger)
@@ -32,9 +33,27 @@ DevSpace er en liten lokal MCP-server for Windows. AI-appen din kobler seg til d
 
 Ingen installasjonsprogram eller kommandolinje er nødvendig. Alle innstillinger finnes i vinduet og i `devspace.toml`; de holdes synkronisert.
 
+## Linux og macOS (eksperimentelt)
+
+Fra 3.1 har alle utgivelser også konsollpakker: `devspace-linux-x64.tar.gz`, `devspace-linux-arm64.tar.gz`, `devspace-macos-arm64.tar.gz` (Apple silicon) og `devspace-macos-x64.tar.gz` (Intel). Det er den samme serveren med samme verktøy og tunneler som `devspace.exe`, bare uten vindu: innstillingene ligger i `devspace.toml`. Disse pakkene bygges og testes automatisk på GitHub, men de er ennå lite brukt på ekte maskiner, så si gjerne fra om problemer.
+
+1. Last ned pakken for ditt system og `SHA256SUMS` fra [Releases](https://github.com/snakex21/devspace-go/releases), kontroller den (`sha256sum -c SHA256SUMS --ignore-missing`, på macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`) og pakk den ut: `tar -xzf devspace-linux-x64.tar.gz`.
+2. `cd devspace-linux-x64` og, hvis utpakkingsverktøyet mistet filrettighetene, `chmod +x devspace`. På macOS er programmet ikke notarisert; hvis macOS nekter å åpne det, kjør `xattr -d com.apple.quarantine devspace` (bare for en fil du har kontrollert sjekksummen til).
+3. Kjør `./devspace`. Ved første oppstart skriver den en kommentert `devspace.toml` til `~/.config/devspace/` på Linux (`$XDG_CONFIG_HOME/devspace` hvis satt) eller `~/Library/Application Support/DevSpace/` på macOS, med tilstanden i `.devspace-state` ved siden av, og starter serveren og tunnelen. For et bærbart oppsett legger du en `devspace.toml` ved siden av programmet: da brukes den mappen. `--config FILE` velger en annen fil.
+4. Tunnelprogrammer: installer `ngrok` eller `cloudflared` (i `PATH`) eller legg dem i en mappe `tools` ved siden av programmet eller ved siden av `devspace.toml`; pinggy bruker `ssh` (OpenSSH).
+5. Rediger `devspace.toml` (prosjektmapper under `[workspaces]`, ngrok-domenet under `[tunnel.ngrok]`), stopp DevSpace med Ctrl+C og start det på nytt. Kopier MCP-serveradressen fra boksen i konsollen over til AI-appen din (se [Koble til](#koble-til-chatgpt-claude-og-gemini)).
+
+Dette er forskjellig fra Windows:
+
+- Verktøyet `bash` kjører innloggingsskallet ditt `bash -l` (eller `sh` hvis det ikke finnes bash); PowerShell 7 (`pwsh`) med `shell = 'powershell'`.
+- Full tilgang blokkerer også nøkkelringene (`~/Library/Keychains`, `~/.local/share/keyrings`), nettleserprofiler og DevSpace sin egen innstillingsmappe. `devspace.toml` og tilstandsfilene kan bare leses av deg.
+- Når en kommando stoppes, stoppes alt den startet også, unntatt programmer som bevisst forlater sesjonen (demoner, `setsid`).
+- Ingen automatiske oppdateringer: last ned den nye pakken og erstatt programmet.
+- Start sammen med systemet er ikke innebygd. Vil du ha det, bruk en systemd-brukertjeneste på Linux (`~/.config/systemd/user/devspace.service` med `ExecStart=/sti/til/devspace` og `Restart=on-failure`, deretter `systemctl --user enable --now devspace`) eller en LaunchAgent med `KeepAlive` på macOS.
+
 ## Oppgradering fra DevSpace 2.x
 
-**DevSpace 3.0.0 er kun for Windows.** Pakker for Linux og macOS er planlagt; inntil da bør du fortsette å bruke DevSpace 2.x på disse systemene.
+**DevSpace 3.0.0 var kun for Windows.** Fra 3.1 har Linux og macOS konsollpakkene over (eksperimentelt); der kan du også fortsette å bruke DevSpace 2.x.
 
 1. Lukk DevSpace 2.x.
 2. Legg `devspace-gui.exe` (og `devspace.exe` hvis du bruker konsoll) i mappen til den gamle DevSpace, eller i en ny mappe, og dobbeltklikk på `devspace-gui.exe`.
@@ -118,7 +137,7 @@ AI-en åpner en av prosjektmappene dine som arbeidsområde og bruker deretter di
 ## Sikkerhet
 
 - **Den hemmelige stien.** Den offentlige adressen slutter på `/mcp/<secret>`. Forespørsler gjennom tunnelen uten den får `404`. Den holder fremmede som finner tunneladressen din ute. Behandle hele adressen som et passord. Hvis den lekker, klikk **Lag ny** under Innstillinger og lim inn den nye adressen i AI-appen.
-- **Full disktilgang er standard.** Med "Hele datamaskinen" kan AI-en lese og skrive i alle mapper på stasjonene dine, ikke bare i det åpne prosjektet. Lagre for påloggingsdata (SSH-nøkler, nettleserpassord og lignende) og innstillingene til DevSpace selv er alltid blokkert. For å begrense tilgangen velger du **Angitte mapper** eller **Bare prosjekt**. Hver tilgang utenfor prosjektet logges i `.devspace-state\outside-access.log`.
+- **Full disktilgang er standard.** Med "Hele datamaskinen" kan AI-en lese og skrive i alle mapper på stasjonene dine, ikke bare i det åpne prosjektet. Lagre for påloggingsdata (SSH-nøkler, nettleserpassord og lignende) og innstillingene til DevSpace selv er alltid blokkert. For å begrense tilgangen velger du **Angitte mapper** eller **Bare prosjekt**. Hver tilgang utenfor prosjektet logges i `.devspace-state\outside-access.log`. Det betyr også at AI-en kan endre programmene DevSpace starter (for eksempel `tools\ngrok.exe`) og kjøre kommandoer med dine brukerrettigheter, så bruk det bare med AI-apper og chatter du stoler på.
 - **Tunneltrafikk har sin egen port.** Tunnelene videresender til en egen port på `127.0.0.1` (lokal port + 1, standard `7677`). Alt som kommer dit regnes som kommet fra internett og krever den hemmelige stien, uansett hva headerne sier. Den lokale porten svarer bare programmer på denne maskinen; forespørsler fra tunnelprogrammer, med videresendingsheadere eller med en gjentatt `Host`-header, avvises eller behandles som eksterne. Denne porten flytter seg aldri av seg selv: er den tatt, starter ikke DevSpace, og det oppgis hvilket program som bruker den. Vinduet og konsollen viser tunnelporten.
 - **DevSpace sine egne hemmeligheter er blokkert.** `devspace.toml` og alle kopier av den (for eksempel `devspace.toml.bak-...`), mappen `.devspace-state` og `cloudflare-tunnel.json` kan ikke leses eller endres med filverktøyene, i alle mapper og i alle tilgangsmodi.
 - **Å slå av den hemmelige stien** med en tunnel satt opp krever bekreftelse, og vinduet viser en rød advarsel så lenge den er av.
@@ -131,7 +150,7 @@ AI-en åpner en av prosjektmappene dine som arbeidsområde og bruker deretter di
 
 **Last ned og installer** laster ned `devspace-gui.exe`, `devspace.exe` og `SHA256SUMS`, og sjekker begge filene mot sumene. Hvis en sum ikke stemmer, endres ingenting. Ellers avslutter DevSpace seg selv, erstatter filene sine, beholder de forrige som `.old` og starter på nytt. **Hva er nytt** viser utgivelsesnotatene. **Gjenopprett forrige versjon** henter tilbake `.old`-filene.
 
-`devspace.toml` og mappen `.devspace-state` berøres ikke av en oppdatering.
+`devspace.toml` og mappen `.devspace-state` berøres ikke av en oppdatering. På Linux og macOS finnes det ingen automatisk oppdatering: last ned den nye pakken fra Releases.
 
 ## Feilsøking
 
@@ -152,6 +171,7 @@ DevSpace 3 er skrevet i [Zig](https://ziglang.org) 0.15.2 og har ingen andre avh
 zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
 zig.cmd build test                     # unit tests
 zig.cmd build -Doptimize=ReleaseSafe   # release build
+zig build cross -Doptimize=ReleaseSafe # Linux and macOS packages (zig-out/cross/<os>-<arch>/devspace)
 ```
 
 `zig.cmd` kjører den fastlåste kompilatoren fra `tools\` (se [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI- og robusthetstestene ligger i `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) og [docs/RESILIENCE.md](../docs/RESILIENCE.md) beskriver design og testresultater.
