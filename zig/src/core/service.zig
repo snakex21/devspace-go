@@ -7,6 +7,7 @@ const config = @import("config.zig");
 const access = @import("access.zig");
 const workspaces = @import("workspaces.zig");
 const shell_tools = @import("tools_shell.zig");
+const watchdog = @import("watchdog.zig");
 const mcp = @import("mcp.zig");
 const http_server = @import("http_server.zig");
 const log = @import("log.zig");
@@ -37,6 +38,8 @@ pub const Service = struct {
     tunnel: ?*tunnel.Supervisor = null,
     /// Why there is no tunnel (when `tunnel` is null), for the front-end.
     tunnel_note: []const u8 = "",
+    /// NotifyIpInterfaceChange registration (N4).
+    net_notify: ?windows.HANDLE = null,
 
     pub const TunnelHandler = struct {
         ctx: ?*anyopaque = null,
@@ -47,7 +50,18 @@ pub const Service = struct {
     /// permanent Cloudflare address, ngrok, a quick Cloudflare tunnel,
     /// pinggy), unless provider = "off".
     pub fn startTunnel(s: *Service, handler: TunnelHandler) !void {
-        const mode: tunnel.Mode = switch (s.cfg.tunnel) {
+        var order_buf: [config.default_order.len]tunnel.Kind = undefined;
+        var order: ?[]const tunnel.Kind = null;
+        if (s.cfg.tunnel_order) |o| {
+            for (o, 0..) |n, i| order_buf[i] = switch (n) {
+                .cloudflare => .named,
+                .ngrok => .ngrok,
+                .@"cloudflare-quick" => .quick,
+                .pinggy => .pinggy,
+            };
+            order = order_buf[0..o.len];
+        }
+        const mode: tunnel.Mode = if (order != null) .auto else switch (s.cfg.tunnel) {
             .off => {
                 s.tunnel_note = i18n.get("tunnel.off");
                 return;
@@ -63,6 +77,7 @@ pub const Service = struct {
         const exe_dir = std.fs.selfExeDirPath(&exe_buf) catch s.cfg.base_dir;
         s.tunnel = try tunnel.Supervisor.start(s.gpa, .{
             .mode = mode,
+            .order = order,
             .ngrok_exe = s.cfg.ngrok_path,
             .ngrok_domain = s.cfg.ngrok_domain,
             .base_dir = s.cfg.base_dir,
@@ -72,6 +87,9 @@ pub const Service = struct {
             .on_event = handler.func,
             .ctx = handler.ctx,
         });
+        // N4: IP address changes (Wi-Fi switch, cable, VPN, wake-up).
+        var h: ?windows.HANDLE = null;
+        if (NotifyIpInterfaceChange(0, onIpChange, s, 0, &h) == 0) s.net_notify = h;
     }
 
     /// Takes ownership of `cfg` (also on failure).
@@ -80,6 +98,7 @@ pub const Service = struct {
         errdefer cfg.deinit();
         // The secret path never appears in a log line or log sink.
         if (cfg.secret_path.len > 0) log.addSecret(cfg.secret_path);
+        watchdog.start(); // stall reports (R0.1)
         std.fs.cwd().makePath(cfg.state_dir) catch |e|
             return prob.set("cannot create the state folder {s}: {s}", .{ cfg.state_dir, @errorName(e) });
 
@@ -111,8 +130,15 @@ pub const Service = struct {
         return s;
     }
 
+    /// N4: the computer woke up or the network changed; the tunnel is
+    /// checked at once (and restarted if it no longer answers).
+    pub fn networkChanged(s: *Service) void {
+        if (s.tunnel) |t| t.networkChanged();
+    }
+
     /// Stops everything; background jobs stop too unless marked to survive.
     pub fn stop(s: *Service) void {
+        if (s.net_notify) |h| _ = CancelMibChangeNotify2(h); // waits for a callback in progress (bounded: it only sets a flag)
         if (s.tunnel) |t| t.stop();
         s.server.stopAndDestroy();
         s.shell.deinit();
@@ -143,6 +169,14 @@ pub const Service = struct {
         };
     }
 };
+
+extern "iphlpapi" fn NotifyIpInterfaceChange(family: u16, cb: *const fn (?*anyopaque, ?*anyopaque, u32) callconv(.winapi) void, ctx: ?*anyopaque, initial: u8, handle: *?windows.HANDLE) callconv(.winapi) u32;
+extern "iphlpapi" fn CancelMibChangeNotify2(windows.HANDLE) callconv(.winapi) u32;
+
+fn onIpChange(ctx: ?*anyopaque, _: ?*anyopaque, _: u32) callconv(.winapi) void {
+    const s: *Service = @ptrCast(@alignCast(ctx orelse return));
+    s.networkChanged();
+}
 
 extern "kernel32" fn CreateMutexW(?*anyopaque, windows.BOOL, [*:0]const u16) callconv(.winapi) ?windows.HANDLE;
 

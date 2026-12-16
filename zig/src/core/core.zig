@@ -14,6 +14,7 @@ pub const tunnel_ngrok = @import("tunnel_ngrok.zig");
 pub const tunnel = @import("tunnel.zig");
 pub const activity = @import("activity.zig");
 pub const tunnel_probe = @import("tunnel_probe.zig");
+pub const watchdog = @import("watchdog.zig");
 
 test {
     _ = config;
@@ -31,6 +32,7 @@ test {
     _ = tunnel;
     _ = activity;
     _ = tunnel_probe;
+    _ = watchdog;
     _ = @import("paths.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");

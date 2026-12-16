@@ -15,8 +15,10 @@ pub fn build(b: *std.Build) void {
         core.linkSystemLibrary("user32", .{}); // CharLowerBuffW (path case folding)
         core.linkSystemLibrary("ws2_32", .{});
         core.linkSystemLibrary("dnsapi", .{});
+        core.linkSystemLibrary("iphlpapi", .{}); // NotifyIpInterfaceChange (N4)
     }
     core.addImport("go_locales", goLocales(b));
+    core.addImport("zig_locales", zigLocales(b));
 
     const exe = b.addExecutable(.{
         .name = "devspace",
@@ -48,6 +50,7 @@ pub fn build(b: *std.Build) void {
 
     const core_tests = b.addTest(.{ .root_module = core });
     core_tests.root_module.addImport("go_locales", goLocales(b));
+    core_tests.root_module.addImport("zig_locales", zigLocales(b));
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
 
@@ -96,11 +99,20 @@ pub fn build(b: *std.Build) void {
 /// The Go version's translations (../internal/locales/*.json), embedded
 /// without copying them into this folder. At the switch (M4) they move here.
 fn goLocales(b: *std.Build) *std.Build.Module {
-    const dir_path = "../internal/locales";
+    return localeModule(b, "../internal/locales", "go_locales.zig");
+}
+
+/// The strings only the Zig version has (src/core/locales/*.json), one file
+/// per language, embedded the same way.
+fn zigLocales(b: *std.Build) *std.Build.Module {
+    return localeModule(b, "src/core/locales", "zig_locales.zig");
+}
+
+fn localeModule(b: *std.Build, dir_path: []const u8, gen_name: []const u8) *std.Build.Module {
     const wf = b.addWriteFiles();
     var src: std.ArrayList(u8) = .empty;
     src.appendSlice(b.allocator, "pub const files = [_]struct { []const u8, []const u8 }{\n") catch @panic("OOM");
-    var dir = b.build_root.handle.openDir(dir_path, .{ .iterate = true }) catch @panic("cannot open ../internal/locales");
+    var dir = b.build_root.handle.openDir(dir_path, .{ .iterate = true }) catch @panic(b.fmt("cannot open {s}", .{dir_path}));
     defer dir.close();
     var names: std.ArrayList([]const u8) = .empty;
     var it = dir.iterate();
@@ -117,6 +129,6 @@ fn goLocales(b: *std.Build) *std.Build.Module {
         src.print(b.allocator, "    .{{ \"{s}\", @embedFile(\"{s}\") }},\n", .{ name[0 .. name.len - 5], name }) catch @panic("OOM");
     }
     src.appendSlice(b.allocator, "};\n") catch @panic("OOM");
-    const gen = wf.add("go_locales.zig", src.items);
+    const gen = wf.add(gen_name, src.items);
     return b.createModule(.{ .root_source_file = gen });
 }

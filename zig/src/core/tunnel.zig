@@ -20,6 +20,7 @@ const log = @import("log.zig");
 const i18n = @import("i18n.zig");
 const probe = @import("tunnel_probe.zig");
 const ngrok = @import("tunnel_ngrok.zig");
+const watchdog = @import("watchdog.zig");
 const builtin = @import("builtin");
 
 /// Debug builds only (tests): DEVSPACE_TEST_PROBE=ok|dns|fail|late replaces
@@ -30,6 +31,10 @@ const builtin = @import("builtin");
 const TestProbe = enum { none, ok, dns, fail, late };
 var test_probe: TestProbe = .none;
 var test_late_ms: u64 = 0;
+/// Debug builds only: while this file exists, every check fails (a tunnel
+/// that runs but no longer passes traffic).
+var test_fail_file_buf: [260]u8 = undefined;
+var test_fail_file: []const u8 = "";
 
 fn envU64(name: []const u8, into: *u64) void {
     var buf: [32]u8 = undefined;
@@ -41,7 +46,7 @@ fn envU64(name: []const u8, into: *u64) void {
 
 fn readTestHooks() void {
     if (builtin.mode != .Debug) return;
-    var buf: [32]u8 = undefined;
+    var buf: [600]u8 = undefined;
     var fba = std.heap.FixedBufferAllocator.init(&buf);
     if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_PROBE")) |v| {
         test_probe = std.meta.stringToEnum(TestProbe, v) orelse .none;
@@ -50,6 +55,13 @@ fn readTestHooks() void {
     envU64("DEVSPACE_TEST_LATE_MS", &test_late_ms);
     envU64("DEVSPACE_TEST_PENDING_MAX_MS", &pending_max_ms);
     envU64("DEVSPACE_TEST_PENDING_POLL_MS", &pending_poll_ms);
+    envU64("DEVSPACE_TEST_HEALTH_MS", &health_every_ms);
+    envU64("DEVSPACE_TEST_HEALTH_RETRY_MS", &health_retry_ms);
+    if (std.process.getEnvVarOwned(fba.allocator(), "DEVSPACE_TEST_PROBE_FAIL_FILE")) |v| {
+        const n = @min(v.len, test_fail_file_buf.len);
+        @memcpy(test_fail_file_buf[0..n], v[0..n]);
+        test_fail_file = test_fail_file_buf[0..n];
+    } else |_| {}
 }
 
 pub const Mode = enum { auto, ngrok, cloudflare, quick, pinggy };
@@ -90,6 +102,14 @@ pub const EventKind = enum {
     dns_delayed,
     /// A tunnel that waited in the background started to work.
     delayed_ready,
+    /// The user's order (`tunnel.order`) has no usable provider: no tunnel.
+    order_empty,
+    /// A provider in the user's order is not set up; the next one is tried.
+    skipped,
+    /// N5: the tunnel runs but stopped answering; it is restarted.
+    unhealthy,
+    /// N4: after a network change or wake-up the tunnel does not answer.
+    network_lost,
     stopped,
 };
 
@@ -120,6 +140,9 @@ pub const Options = struct {
     origin: []const u8,
     /// Path ChatGPT uses, e.g. /mcp/<secret> or /mcp (for the check).
     public_path: []const u8 = "/mcp",
+    /// The user's order (`tunnel.order`): exactly these, in this order.
+    /// Null: the automatic chain for `mode`.
+    order: ?[]const Kind = null,
     on_event: ?*const fn (ctx: ?*anyopaque, ev: Event) void = null,
     ctx: ?*anyopaque = null,
 };
@@ -134,6 +157,13 @@ pub var ready_timeout_ms: u64 = 90_000;
 /// first wins.
 pub var pending_max_ms: u64 = 25 * 60_000;
 pub var pending_poll_ms: u64 = 10_000;
+/// N5: end-to-end check of a working tunnel; this many failures in a row
+/// restart it. After a network change the first check runs at once.
+pub var health_every_ms: u64 = 60_000;
+pub var health_retry_ms: u64 = 5_000;
+const health_failures = 3;
+/// Network changes come in bursts (several interfaces): wait this long.
+const network_settle_ms = 3_000;
 const max_pending = 2;
 const ring_bytes = 256 * 1024;
 const tail_lines = 12;
@@ -159,6 +189,8 @@ pub const Supervisor = struct {
     /// Changed only by the supervisor thread, under `mutex` (stop reads it).
     pendings: [max_pending]?*Pending = .{null} ** max_pending,
     winner: ?*Pending = null,
+    /// Set by `networkChanged` (any thread), read by the supervisor.
+    network_changed: std.atomic.Value(bool) = .init(false),
     last_poll_ms: i64 = 0,
     delay_said: bool = false,
 
@@ -180,6 +212,7 @@ pub const Supervisor = struct {
         s.opts.exe_dir = try a.dupe(u8, opts.exe_dir);
         s.opts.origin = try a.dupe(u8, opts.origin);
         s.opts.public_path = try a.dupe(u8, opts.public_path);
+        if (opts.order) |o| s.opts.order = try a.dupe(Kind, o);
         s.thread = try std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, run, .{s});
         return s;
     }
@@ -203,6 +236,12 @@ pub const Supervisor = struct {
         windows.CloseHandle(s.done_event);
         s.arena.deinit();
         s.gpa.destroy(s);
+    }
+
+    /// N4: Windows woke up or the network changed (GUI WM_POWERBROADCAST,
+    /// NotifyIpInterfaceChange). The tunnel is checked at once.
+    pub fn networkChanged(s: *Supervisor) void {
+        s.network_changed.store(true, .release);
     }
 
     fn emit(s: *Supervisor, ev: Event) void {
@@ -239,6 +278,12 @@ pub const Supervisor = struct {
                     while (!s.stopped()) s.sleepUnlessStopping(1000);
                     break;
                 },
+                .nothing_enabled => {
+                    s.emit(.{ .kind = .order_empty });
+                    log.detail("tunnel.order has no usable provider; server is available locally only", .{});
+                    while (!s.stopped()) s.sleepUnlessStopping(1000);
+                    break;
+                },
                 .exited => |up_ms| if (up_ms >= 120_000) {
                     attempt = 0;
                 },
@@ -256,7 +301,7 @@ pub const Supervisor = struct {
         s.emit(.{ .kind = .stopped });
     }
 
-    const RoundResult = union(enum) { no_program, all_failed, exited: u64 };
+    const RoundResult = union(enum) { no_program, nothing_enabled, all_failed, exited: u64 };
 
     fn providers(s: *Supervisor, a: std.mem.Allocator) []const Provider {
         const quick: Provider = .{ .kind = .quick, .label = "cloudflared", .attempts = 2 };
@@ -274,6 +319,15 @@ pub const Supervisor = struct {
             s.emit(.{ .kind = .named_invalid, .reason = named_file });
         }
         var list: std.ArrayList(Provider) = .empty;
+        if (s.opts.order) |order| {
+            for (order) |k| switch (k) {
+                .named => if (named_p) |n| list.append(a, n) catch {} else s.emit(.{ .kind = .skipped, .provider = .named, .label = "Cloudflare", .reason = named_file }),
+                .ngrok => list.append(a, ngrok_p) catch {},
+                .quick => list.append(a, quick) catch {},
+                .pinggy => list.append(a, pinggy) catch {},
+            };
+            return list.items;
+        }
         switch (s.opts.mode) {
             .ngrok => list.append(a, ngrok_p) catch {},
             .quick => list.append(a, quick) catch {},
@@ -292,6 +346,7 @@ pub const Supervisor = struct {
     fn round(s: *Supervisor, a: std.mem.Allocator) RoundResult {
         if (s.winner != null) return s.serveWinner();
         const chain = s.providers(a);
+        if (chain.len == 0 and s.pendingCount() == 0) return .nothing_enabled;
         var installed = s.pendingCount() > 0;
         outer: for (chain, 0..) |p, i| {
             if (p.kind == .quick and s.pendingCount() >= max_pending) {
@@ -442,6 +497,11 @@ pub const Supervisor = struct {
         var left = ms;
         while (left > 0 and !s.stopped()) {
             if (s.pollPending()) return;
+            // N3: the network is back (or changed): try again now.
+            if (s.network_changed.swap(false, .acq_rel)) {
+                log.detail("network changed: retrying the tunnel now", .{});
+                return;
+            }
             const step: u64 = @min(left, 200);
             std.Thread.sleep(step * std.time.ns_per_ms);
             left -= step;
@@ -467,6 +527,12 @@ pub const Supervisor = struct {
 
     /// One end-to-end check (or the test stand-in).
     fn checkOnce(s: *Supervisor, a: std.mem.Allocator, r: *const Running, d: *probe.Diag) bool {
+        const wd = watchdog.begin("tunnel check", 45_000);
+        defer watchdog.end(wd);
+        if (test_fail_file.len > 0) if (std.fs.cwd().access(test_fail_file, .{})) |_| {
+            d.set(.other, "POST /mcp: no answer (test)", .{}) catch {};
+            return false;
+        } else |_| {};
         switch (test_probe) {
             .ok => return true,
             .dns => d.set(.not_in_dns, "lookup: no such host (test)", .{}) catch {},
@@ -729,11 +795,45 @@ pub const Supervisor = struct {
     }
 
     /// Keeps the running tunnel until its program exits or DevSpace stops.
+    /// N5: checks it end to end every `health_every_ms`; `health_failures`
+    /// failures in a row stop it (the caller restarts the chain). Not while
+    /// the provider says it is reconnecting by itself (N2). N4: after a
+    /// network change the check runs at once.
     fn watch(s: *Supervisor, a: std.mem.Allocator, r: *Running) void {
+        var next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_every_ms));
+        var failures: u32 = 0;
+        var after_change = false;
         while (!s.stopped()) {
             const exited = r.job.waitExit(500, null) != .timed_out;
             s.pump(a, r) catch {};
             if (exited) return;
+            if (s.network_changed.swap(false, .acq_rel)) {
+                log.detail("network changed or the computer woke up: checking the tunnel", .{});
+                after_change = true;
+                failures = 0;
+                next_check = std.time.milliTimestamp() + network_settle_ms;
+            }
+            const now = std.time.milliTimestamp();
+            if (now < next_check or r.down) continue;
+            var pa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer pa.deinit();
+            var d: probe.Diag = .{};
+            if (s.checkOnce(pa.allocator(), r, &d)) {
+                if (failures > 0) log.detail("tunnel check passes again", .{});
+                failures = 0;
+                after_change = false;
+                next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_every_ms));
+                continue;
+            }
+            failures += 1;
+            log.detail("tunnel check {d}/{d} failed: {s}", .{ failures, health_failures, d.message() });
+            if (failures >= health_failures) {
+                var nb: [12]u8 = undefined;
+                s.emit(.{ .kind = if (after_change) .network_lost else .unhealthy, .provider = r.kind, .reason = std.fmt.bufPrint(&nb, "{d}", .{failures}) catch "" });
+                r.job.kill();
+                return;
+            }
+            next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_retry_ms));
         }
     }
 
@@ -929,6 +1029,10 @@ pub fn describe(a: std.mem.Allocator, ev: Event) []const u8 {
         .named_invalid => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.named_invalid", &.{ev.reason})}) catch "",
         .dns_delayed => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.dns_delayed")}) catch "",
         .delayed_ready => i18n.get("tunnel.delayed_ready"),
+        .order_empty => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.order_empty")}) catch "",
+        .skipped => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.skipped", &.{ev.label})}) catch "",
+        .unhealthy => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.unhealthy", &.{ev.reason})}) catch "",
+        .network_lost => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.network_changed")}) catch "",
         .active, .stopped => "",
     };
 }

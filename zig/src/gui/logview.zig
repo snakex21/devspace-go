@@ -43,6 +43,7 @@ const State = struct {
     rows: std.ArrayList(u64) = .empty,
     top: usize = 0,
     follow: bool = true,
+    wheel_rest: isize = 0,
     sel_a: ?u64 = null,
     sel_b: ?u64 = null,
     filter: model.Filter = .all,
@@ -72,7 +73,7 @@ pub fn create(parent: w.HWND, inst: ?w.HINSTANCE, ring: *model.Ring, labels: mod
     s.ring = ring;
     s.labels = labels;
     s.texts = texts;
-    s.hwnd = w.CreateWindowExW(0, class_name, null, w.WS_CHILD | w.WS_VISIBLE | wx.w.WS_VSCROLL | w.WS_TABSTOP, 0, 0, 10, 10, parent, null, inst, null);
+    s.hwnd = w.CreateWindowExW(0, class_name, null, w.WS_CHILD | w.WS_VISIBLE | w.WS_CLIPSIBLINGS | wx.w.WS_VSCROLL | w.WS_TABSTOP, 0, 0, 10, 10, parent, null, inst, null);
     return s.hwnd;
 }
 
@@ -167,7 +168,9 @@ fn scrollTo(top: isize) void {
     s.top = @intCast(std.math.clamp(top, 0, max_top));
     s.follow = s.top == @as(usize, @intCast(max_top));
     syncScroll();
-    if (s.hwnd) |h| _ = w.InvalidateRect(h, null, 0);
+    // The whole list is painted from a back buffer: repaint all of it now
+    // (no ScrollWindow, so nothing is left from the old offset).
+    if (s.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0100 | 0x0400); // INVALIDATE | UPDATENOW | FRAME
 }
 
 /// One line selected: the strip shows all of it, wrapped (long errors are
@@ -289,8 +292,12 @@ fn proc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.
             const delta: i16 = @bitCast(@as(u16, @truncate(wp >> 16)));
             var lines: u32 = 3;
             _ = wx.SystemParametersInfoW(0x0068, 0, &lines, 0); // SPI_GETWHEELSCROLLLINES
-            const step: isize = @divTrunc(@as(isize, delta) * @as(isize, @intCast(@min(lines, 20))), 120);
-            scrollTo(@as(isize, @intCast(s.top)) - step);
+            if (lines == 0xFFFFFFFF) lines = @intCast(pageRows()); // WHEEL_PAGESCROLL
+            // High-resolution wheels send small deltas: keep the remainder.
+            s.wheel_rest += @as(isize, delta) * @as(isize, @intCast(@min(lines, 100)));
+            const step = @divTrunc(s.wheel_rest, 120);
+            s.wheel_rest -= step * 120;
+            if (step != 0) scrollTo(@as(isize, @intCast(s.top)) - step);
             return 0;
         },
         wx.WM_LBUTTONDOWN => {
@@ -380,7 +387,8 @@ fn paint(hwnd: w.HWND) void {
     const end = @min(s.rows.items.len, s.top + page + 1);
 
     // Copies of the rows on screen (the ring keeps changing).
-    var shown: [128]model.Entry = undefined;
+    var shown: [512]model.Entry = undefined;
+    var shown_seq: [512]u64 = undefined;
     var count: usize = 0;
     {
         s.ring.mutex.lock();
@@ -389,6 +397,7 @@ fn paint(hwnd: w.HWND) void {
             if (count == shown.len) break;
             const e = s.ring.get(seq) orelse continue;
             shown[count] = e.*;
+            shown_seq[count] = seq;
             count += 1;
         }
     }
@@ -399,9 +408,8 @@ fn paint(hwnd: w.HWND) void {
     tool_w = @min(tool_w, @divTrunc(width, 4));
 
     var y = rc.top + px(4);
-    for (shown[0..count], s.top..) |*e, i| {
+    for (shown[0..count], shown_seq[0..count]) |*e, seq| {
         const row: w.RECT = .{ .left = rc.left, .top = y, .right = rc.right, .bottom = y + s.row_h };
-        const seq = s.rows.items[i];
         if (isSelected(seq)) gdi.fillRect(dc, row, pal.accent_bg);
         const flags = wx.DT_SINGLELINE | wx.DT_VCENTER;
         var x = rc.left + pad;

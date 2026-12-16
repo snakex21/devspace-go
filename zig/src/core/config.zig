@@ -15,6 +15,15 @@ pub const secret_len = 32;
 pub const Activity = enum { short, off };
 pub const TunnelProvider = enum { auto, ngrok, cloudflare, quick, pinggy, off };
 
+/// Names used in `tunnel.order` (the user's own provider order).
+pub const OrderName = enum {
+    cloudflare,
+    ngrok,
+    @"cloudflare-quick",
+    pinggy,
+};
+pub const default_order = [_]OrderName{ .cloudflare, .ngrok, .@"cloudflare-quick", .pinggy };
+
 pub const Config = struct {
     arena: std.heap.ArenaAllocator,
     /// Full path of devspace.toml.
@@ -38,6 +47,9 @@ pub const Config = struct {
     audit: bool = true,
 
     tunnel: TunnelProvider = .auto,
+    /// The user's order (`tunnel.order`): only these providers, exactly in
+    /// this order; empty = no tunnel. Null = the automatic chain (`provider`).
+    tunnel_order: ?[]const OrderName = null,
     ngrok_domain: []const u8 = "",
     /// ngrok.exe location; "" = tools folder or PATH.
     ngrok_path: []const u8 = "",
@@ -187,6 +199,17 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
     if (try str(&doc, "tunnel", "provider", prob)) |p| {
         c.tunnel = std.meta.stringToEnum(TunnelProvider, std.mem.trim(u8, p, " ")) orelse
             return prob.set(lineOf(&doc, "tunnel", "provider"), "provider must be auto, ngrok, cloudflare, quick, pinggy or off", .{});
+    }
+    if (doc.get("tunnel", "order")) |v| {
+        if (v != .array) return prob.set(lineOf(&doc, "tunnel", "order"), "order must be a list, like ['ngrok', 'cloudflare-quick', 'pinggy']", .{});
+        var list: std.ArrayList(OrderName) = .empty;
+        for (v.array) |item| {
+            const name = if (item == .string) std.mem.trim(u8, item.string, " ") else "";
+            const o = std.meta.stringToEnum(OrderName, name) orelse
+                return prob.set(lineOf(&doc, "tunnel", "order"), "order may contain only 'cloudflare', 'ngrok', 'cloudflare-quick' and 'pinggy'", .{});
+            if (std.mem.indexOfScalar(OrderName, list.items, o) == null) try list.append(a, o);
+        }
+        c.tunnel_order = list.items;
     }
     if (try str(&doc, "tunnel.ngrok", "domain", prob)) |d| {
         var dom = std.mem.trim(u8, d, " /");
@@ -606,3 +629,18 @@ test "F1: a failed save keeps the old file" {
 
 extern "kernel32" fn GetFileAttributesW([*:0]const u16) callconv(.winapi) u32;
 extern "kernel32" fn SetFileAttributesW([*:0]const u16, u32) callconv(.winapi) i32;
+
+test "tunnel.order: names, duplicates, empty, bad name" {
+    const gpa = std.testing.allocator;
+    var prob: Problem = .{};
+    var c = try parse(gpa, "[tunnel]\norder = ['ngrok', 'pinggy', 'ngrok']\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
+    defer c.deinit();
+    try std.testing.expectEqualSlices(OrderName, &.{ .ngrok, .pinggy }, c.tunnel_order.?);
+    var e = try parse(gpa, "[tunnel]\norder = []\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
+    defer e.deinit();
+    try std.testing.expectEqual(@as(usize, 0), e.tunnel_order.?.len);
+    var d = try parse(gpa, "[tunnel]\nprovider = 'auto'\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
+    defer d.deinit();
+    try std.testing.expect(d.tunnel_order == null);
+    try std.testing.expectError(error.InvalidConfig, parse(gpa, "[tunnel]\norder = ['ftp']\n", "C:\\x\\devspace.toml", "C:\\x", &prob));
+}

@@ -8,10 +8,8 @@
 const std = @import("std");
 const go_locales = @import("go_locales");
 
-const overlay = [_]struct { []const u8, []const u8 }{
-    .{ "en", @embedFile("locales/en.json") },
-    .{ "pl", @embedFile("locales/pl.json") },
-};
+const zig_locales = @import("zig_locales");
+const overlay = zig_locales.files;
 
 var arena_state: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
 var mutex: std.Thread.Mutex = .{};
@@ -140,4 +138,66 @@ test "go locales and overlay" {
     try std.testing.expectEqualStrings("Starting ngrok tunnel...", t(a, "tunnel.starting", &.{"ngrok"}));
     init("xx");
     try std.testing.expectEqualStrings("en", activeLang());
+}
+
+fn verbCount(s: []const u8, v: u8) usize {
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i + 1 < s.len) : (i += 1) {
+        if (s[i] != '%') continue;
+        if (s[i + 1] == v) n += 1;
+        i += 1;
+    }
+    return n;
+}
+
+test "every language has every overlay string, with the same verbs" {
+    const a = std.testing.allocator;
+    var en_parsed: ?std.json.Parsed(std.json.Value) = null;
+    for (overlay) |f| if (std.mem.eql(u8, f[0], "en")) {
+        en_parsed = try std.json.parseFromSlice(std.json.Value, a, f[1], .{});
+    };
+    defer en_parsed.?.deinit();
+    const en = en_parsed.?.value.object;
+    var failures: usize = 0;
+    for (go_locales.files) |g| {
+        const code = g[0];
+        var found = false;
+        for (overlay) |f| if (std.mem.eql(u8, f[0], code)) {
+            found = true;
+            const p = std.json.parseFromSlice(std.json.Value, a, stripBom(f[1]), .{}) catch {
+                std.debug.print("{s}: invalid JSON\n", .{code});
+                failures += 1;
+                break;
+            };
+            defer p.deinit();
+            var it = en.iterator();
+            while (it.next()) |e| {
+                const v = p.value.object.get(e.key_ptr.*) orelse {
+                    std.debug.print("{s}: missing {s}\n", .{ code, e.key_ptr.* });
+                    failures += 1;
+                    continue;
+                };
+                if (v != .string or v.string.len == 0) {
+                    std.debug.print("{s}: empty {s}\n", .{ code, e.key_ptr.* });
+                    failures += 1;
+                    continue;
+                }
+                for ("sd") |verb| if (verbCount(v.string, verb) != verbCount(e.value_ptr.string, verb)) {
+                    std.debug.print("{s}: %{c} count differs in {s}\n", .{ code, verb, e.key_ptr.* });
+                    failures += 1;
+                };
+            }
+            var it2 = p.value.object.iterator();
+            while (it2.next()) |e| if (en.get(e.key_ptr.*) == null) {
+                std.debug.print("{s}: unknown key {s}\n", .{ code, e.key_ptr.* });
+                failures += 1;
+            };
+        };
+        if (!found) {
+            std.debug.print("{s}: no overlay file\n", .{code});
+            failures += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 0), failures);
 }

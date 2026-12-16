@@ -17,6 +17,7 @@ const log = @import("log.zig");
 const fs_tools = @import("tools_fs.zig");
 const search_tools = @import("tools_search.zig");
 const shell_tools = @import("tools_shell.zig");
+const watchdog = @import("watchdog.zig");
 
 pub const server_name = "devspace-go"; // kept for parity until the switch (M4)
 pub const server_version = "2.4.0-zig";
@@ -217,6 +218,8 @@ pub const App = struct {
         }
         const args = if (args_v == .object) args_v.object else std.json.ObjectMap.init(arena);
         var timer = std.time.Timer.start() catch null;
+        const wd = watchdog.begin(std.fmt.allocPrint(arena, "tool {s}", .{name}) catch name, toolBudgetMs(name, args));
+        defer watchdog.end(wd);
         const result = f(&c, args) catch |e| blk: {
             log.err("tool {s} failed: {s}", .{ name, @errorName(e) });
             break :blk common.Result{ .text = try std.fmt.allocPrint(arena, "internal error: {s}", .{@errorName(e)}), .is_error = true };
@@ -226,6 +229,17 @@ pub const App = struct {
         return ok(arena, id, try toolResultJson(arena, result));
     }
 };
+
+/// Stall budget of one call: shell commands may run up to their timeout.
+fn toolBudgetMs(name: []const u8, args: std.json.ObjectMap) u64 {
+    if (std.mem.eql(u8, name, "bash") or std.mem.eql(u8, name, "bash_jobs")) {
+        var t: i64 = fs_tools.int(args, "timeout");
+        if (t <= 0) t = shell_tools.default_timeout_s;
+        if (t > shell_tools.max_timeout_s) t = shell_tools.max_timeout_s;
+        return @as(u64, @intCast(t)) * 1000 + 15_000;
+    }
+    return 60_000;
+}
 
 fn toolResultJson(arena: std.mem.Allocator, r: common.Result) ![]const u8 {
     var aw: std.Io.Writer.Allocating = .init(arena);

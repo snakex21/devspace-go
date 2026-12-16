@@ -154,6 +154,7 @@ provider = 'off'
 
 S_HOST, S_PORT, S_LANG, S_DOMAIN, S_SAVE, S_RESTART = 200, 201, 212, 219, 230, 232
 TAB_SETTINGS, TAB_OVERVIEW = 113, 112
+S_ORD_CHECK0, S_ORD_UP0, S_ORD_DEFAULT = 236, 240, 248
 WM_SETTEXT, WM_GETTEXT, BM_CLICK = 0x000C, 0x000D, 0x00F5
 CB_SETCURSEL, CB_FINDSTRINGEXACT, CBN_SELCHANGE = 0x014E, 0x0158, 1
 
@@ -252,6 +253,16 @@ provider = 'off'
         with open(cfg, "a", encoding="utf-8") as f:
             f.write("[tunnel.ngrok]\ndomain = 'reczna-edycja.ngrok-free.app'\n")
         check("G16 a hand edit of the file shows up", wait_for(lambda: get_text(c[S_DOMAIN]) == "reczna-edycja.ngrok-free.app", 6))
+        # Tunnel order: tick the quick tunnel (slot 3), move it to the top.
+        click(c[S_ORD_CHECK0 + 2])
+        click(c[S_ORD_UP0 + 2])
+        click(c[S_ORD_UP0 + 1])
+        click(c[S_SAVE])
+        text = file_text()
+        check("G19 tunnel order: ticked and moved provider saved as tunnel.order", "order = ['cloudflare-quick']" in text, text.replace("\n", " | ")[-160:])
+        click(c[S_ORD_DEFAULT])
+        click(c[S_SAVE])
+        check("G20 'Przywróć domyślną' removes tunnel.order", "order =" not in file_text())
         pick_language(c[S_LANG], "English")
         check("G17 language switches at once", wait_for(lambda: get_text(c[TAB_OVERVIEW]) == "Overview", 3), get_text(c[TAB_OVERVIEW]))
         pick_language(c[S_LANG], "Polski")

@@ -718,9 +718,95 @@ def t_activity(exe, work, port):
             s.kill()
 
 
+def t_m2(exe, work, port):
+    """Tunnel order (tunnel.order), N2/N3 drop and reconnect, N5 health
+    checks, the stall watchdog."""
+    NG = "[tunnel.ngrok]\ndomain = 'unit-test.invalid'\n"
+    quick_url = "https://fake-quick-tunnel-test.trycloudflare.com/mcp/" + SECRET
+
+    # The user's order: quick tunnel before ngrok, both set up.
+    s = tunnel_server(exe, work, "ord-quick-first", port, "[tunnel]\norder = ['cloudflare-quick', 'ngrok']\n" + NG)
+    try:
+        ok = wait_for(s, quick_url, 15)
+        out = s.output()
+        check("order: the first in tunnel.order is tried first (quick before ngrok)",
+              ok and "Starting ngrok" not in out and out.index("Starting cloudflared") < out.index(quick_url), last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # Unticked providers are skipped: only pinggy; a permanent address that
+    # is not set up is reported and skipped.
+    s = tunnel_server(exe, work, "ord-pinggy", port, "[tunnel]\norder = ['cloudflare', 'pinggy']\n" + NG)
+    try:
+        ok = wait_for(s, "pinggy.link/mcp/" + SECRET, 15)
+        out = s.output()
+        check("order: unticked providers never start; an unset permanent address is skipped with a reason",
+              ok and "Starting cloudflared" not in out and "Starting ngrok" not in out and "is not set up; skipping it" in out, last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # Empty order: no tunnel, a clear line, the server works locally.
+    s = tunnel_server(exe, work, "ord-empty", port, "[tunnel]\norder = []\n" + NG)
+    try:
+        ok = wait_for(s, "No tunnel is ticked", 10)
+        time.sleep(1)
+        check("order = []: no tunnel program, a clear line, local server works",
+              ok and not tunnel_programs(s.proc.pid) and s.ping_ms() < 1000, last_lines(s, 2))
+    finally:
+        s.kill()
+
+    # N2/N3: the edge connection drops and comes back by itself; the process
+    # is not restarted and the address stays.
+    s = tunnel_server(exe, work, "n2-drop", port, "[tunnel]\nprovider = 'quick'\n",
+                      env={"FAKE_TUNNEL_MODE": "drop", "FAKE_TUNNEL_DIE_MS": "2500"}, programs=("cloudflared",))
+    try:
+        ok = wait_for(s, quick_url, 15)
+        before = tunnel_programs(s.proc.pid)
+        back = wait_for(s, "Reconnected, the address is unchanged.", 15)
+        out = s.output()
+        check("N2/N3: drop lines -> 'reconnecting' -> 'reconnected', same process, no restart",
+              ok and back and "Connection lost, reconnecting" in out and tunnel_programs(s.proc.pid) == before
+              and out.count("TUNNEL ACTIVE") == 1, last_lines(s, 3))
+    finally:
+        s.kill()
+
+    # N5: the tunnel program runs but stops passing traffic: 3 failed checks,
+    # restart, online again once traffic passes.
+    fail = os.path.join(work, "n5-fail-flag")
+    if os.path.exists(fail):
+        os.remove(fail)
+    s = tunnel_server(exe, work, "n5-hang", port, NG,
+                      env={"DEVSPACE_TEST_HEALTH_MS": "1500", "DEVSPACE_TEST_HEALTH_RETRY_MS": "500", "DEVSPACE_TEST_PROBE_FAIL_FILE": fail},
+                      programs=("ngrok",))
+    try:
+        ok = wait_for(s, "https://unit-test.invalid/mcp/" + SECRET, 15)
+        first = tunnel_programs(s.proc.pid)
+        open(fail, "w").close()
+        restarted = wait_for(s, "stopped answering (3 failed checks in a row)", 15)
+        os.remove(fail)
+        again = wait_for_count(s, "TUNNEL ACTIVE", 2, 30)
+        check("N5: 3 failed checks -> 'stopped answering' -> new tunnel process -> online again",
+              ok and restarted and again and tunnel_programs(s.proc.pid) != first, last_lines(s, 3))
+    finally:
+        s.kill()
+        if os.path.exists(fail):
+            os.remove(fail)
+
+    # Stall watchdog: a stage past its budget is logged, and its end.
+    s = Server(exe, work, "stall", port, env={"DEVSPACE_TEST_STALL_MS": "1000"}).start()
+    try:
+        s.call("bash", {"workspaceId": "default", "command": "Start-Sleep -Seconds 3"})
+        time.sleep(0.5)
+        log = open(os.path.join(s.dir, "state", "logs", "devspace.log"), encoding="utf-8", errors="replace").read()
+        check("R0.1 watchdog: 'stall: tool bash' while it runs, 'stall over' when it ends",
+              "stall: tool bash has been running" in log and "stall over: tool bash finished after" in log)
+    finally:
+        s.kill()
+
+
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
          "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
-         "tunnel": t_tunnel, "activity": t_activity}
+         "tunnel": t_tunnel, "activity": t_activity, "m2": t_m2}
 
 
 def main():

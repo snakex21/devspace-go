@@ -34,6 +34,7 @@ const WM_LOG = wx.WM_APP + 1;
 const WM_TUNNEL = wx.WM_APP + 2;
 const WM_STARTED = wx.WM_APP + 3;
 const WM_STOPPED = wx.WM_APP + 4;
+const WM_POWERBROADCAST: u32 = 0x0218;
 
 const timer_copied: usize = 1;
 const timer_shot: usize = 2;
@@ -188,14 +189,14 @@ fn onTunnel(_: ?*anyopaque, ev: core.tunnel.Event) void {
         const line = core.tunnel.describe(a, ev);
         info_mutex.lock();
         switch (ev.kind) {
-            .reconnecting, .exited, .all_failed, .local_only, .stopped => info.public_url.n = 0,
+            .reconnecting, .exited, .all_failed, .local_only, .stopped, .unhealthy, .network_lost, .order_empty => info.public_url.n = 0,
             else => {},
         }
         if (line.len > 0) {
             info.tunnel_text.set(line);
             info.tunnel_tone = switch (ev.kind) {
-                .attempt_failed, .check_failed, .reconnecting, .exited, .named_invalid, .dns_delayed => .warn,
-                .all_failed, .local_only => .bad,
+                .attempt_failed, .check_failed, .reconnecting, .exited, .named_invalid, .dns_delayed, .skipped, .unhealthy, .network_lost => .warn,
+                .all_failed, .local_only, .order_empty => .bad,
                 .reconnected, .delayed_ready, .connected => .good,
                 else => .text,
             };
@@ -903,6 +904,11 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
                 else => _ = wx.DestroyWindow(hwnd),
             }
             return 0;
+        },
+        WM_POWERBROADCAST => {
+            // N4: after sleep the network may be different: check the tunnel now.
+            if (wp == 0x7 or wp == 0x12) if (app.svc) |svc| svc.networkChanged(); // PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC
+            return 1;
         },
         wx.WM_ENDSESSION => {
             if (wp != 0) if (app.svc) |svc| {

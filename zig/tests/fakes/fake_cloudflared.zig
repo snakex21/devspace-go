@@ -7,7 +7,8 @@
 //!
 //! FAKE_TUNNEL_MODE (cloudflared): ok (default), refused (quick tunnel API
 //! error), offline, silent (no URL), die (exits after FAKE_TUNNEL_DIE_MS),
-//! noconn (URL but never connected), badtoken (named).
+//! noconn (URL but never connected), badtoken (named), drop (after
+//! FAKE_TUNNEL_DIE_MS the edge connection drops, then comes back 1.5 s later).
 //! FAKE_SSH_MODE (pinggy): ok (default), refused, silent, die.
 
 const std = @import("std");
@@ -67,6 +68,12 @@ pub fn main() !void {
 }
 
 fn finish(mode: []const u8, die_ms: u64) void {
+    if (std.mem.eql(u8, mode, "drop")) {
+        std.Thread.sleep(die_ms * std.time.ns_per_ms);
+        std.fs.File.stderr().writeAll("2026-12-15T10:01:00Z ERR Connection terminated error=\"timeout: no recent network activity\" connIndex=0\n2026-12-15T10:01:00Z INF Unregistered tunnel connection connIndex=0 event=0 ip=198.51.100.1\n") catch {};
+        std.Thread.sleep(1500 * std.time.ns_per_ms);
+        std.fs.File.stderr().writeAll("2026-12-15T10:01:02Z INF Registered tunnel connection connIndex=0 connection=fake event=0 ip=198.51.100.1 location=waw01 protocol=quic\n") catch {};
+    }
     if (std.mem.eql(u8, mode, "die")) {
         std.Thread.sleep(die_ms * std.time.ns_per_ms);
         std.process.exit(1);
