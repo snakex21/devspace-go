@@ -321,6 +321,15 @@ extern "kernel32" fn GetFileAttributesExW([*:0]const u16, c_int, *WIN32_FILE_ATT
 /// Go's Lstat as ls shows it: a junction or symlink is not a directory and
 /// has size 0; directories have size 0.
 fn lstatInfo(a: std.mem.Allocator, p: []const u8) ?struct { is_dir: bool, size: u64, mtime_ns: i128 } {
+    if (!paths.is_windows) {
+        const pz = a.dupeZ(u8, p) catch return null;
+        const st = std.posix.fstatatZ(std.posix.AT.FDCWD, pz, std.posix.AT.SYMLINK_NOFOLLOW) catch return null;
+        const kind = st.mode & std.posix.S.IFMT;
+        const is_dir = kind == std.posix.S.IFDIR;
+        const size: u64 = if (kind == std.posix.S.IFREG) @intCast(st.size) else 0;
+        const mt = st.mtime();
+        return .{ .is_dir = is_dir, .size = size, .mtime_ns = @as(i128, mt.sec) * std.time.ns_per_s + mt.nsec };
+    }
     const w = paths.toW(a, p) catch return null;
     var d: WIN32_FILE_ATTRIBUTE_DATA = undefined;
     if (GetFileAttributesExW(w.ptr, 0, &d) == 0) return null;
@@ -346,18 +355,11 @@ pub fn formatSize(a: std.mem.Allocator, size: u64) ![]const u8 {
 }
 
 const FILETIME = extern struct { lo: u32, hi: u32 };
-const SYSTEMTIME = @import("log.zig").SYSTEMTIME;
-extern "kernel32" fn FileTimeToSystemTime(*const FILETIME, *SYSTEMTIME) callconv(.winapi) i32;
-extern "kernel32" fn SystemTimeToTzSpecificLocalTime(?*anyopaque, *const SYSTEMTIME, *SYSTEMTIME) callconv(.winapi) i32;
 
 /// Go's "Jan 02 15:04" in local time.
 pub fn formatMtime(a: std.mem.Allocator, mtime_ns: i128) ![]const u8 {
-    const ticks: i128 = @divFloor(mtime_ns, 100) + 116444736000000000;
-    const t: u64 = @intCast(@max(ticks, 0));
-    const ft: FILETIME = .{ .lo = @truncate(t), .hi = @truncate(t >> 32) };
-    var utc: SYSTEMTIME = undefined;
-    var local: SYSTEMTIME = undefined;
-    if (FileTimeToSystemTime(&ft, &utc) == 0 or SystemTimeToTzSpecificLocalTime(null, &utc, &local) == 0) return "Jan 01 00:00";
+    const local = @import("os.zig").localTimeAt(@intCast(@divFloor(mtime_ns, std.time.ns_per_ms)));
+    if (local.wMonth == 0) return "Jan 01 00:00";
     const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     return std.fmt.allocPrint(a, "{s} {d:0>2} {d:0>2}:{d:0>2}", .{ months[(local.wMonth -% 1) % 12], local.wDay, local.wHour, local.wMinute });
 }

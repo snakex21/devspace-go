@@ -32,6 +32,13 @@ last Go commit is the parent of the switch commit).
     python tests/resilience/m1.py zig-out\bin\devspace.exe <work dir>
     python tests/soak.py zig-out\bin\devspace.exe <work dir> --minutes 15 --fake-ngrok zig-out\bin\fake-ngrok.exe
 
+`gui_test.py`, `m1.py` and `soak.py` need the fake tunnel programs next to
+the exe they test: run `zig build fakes` (same `--prefix` / optimize mode as
+the build under test) before them, or the tool-status (TS) and tunnel rows
+fail with "fake-ngrok.exe missing". `gui_test.py` copies `fake-ngrok.exe`
+from the exe's folder into its own `tools\` folder; it never runs a real
+ngrok, cloudflared or ssh.
+
 The tests start their own copies on their own ports and never start a real
 tunnel or reach the network: tunnels are fake programs, the updater test uses
 a mock release server on 127.0.0.1 (`DEVSPACE_TEST_UPDATE_URL`), and the

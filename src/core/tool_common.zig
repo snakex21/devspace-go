@@ -17,7 +17,7 @@ pub const Ctx = struct {
     origin: access.Origin,
     tool: []const u8,
     /// Signalled when the client disconnects (Windows event handle).
-    cancel_event: ?std.os.windows.HANDLE = null,
+    cancel_event: ?@import("os.zig").Event = null,
     /// Shell settings and background jobs.
     shell: *@import("tools_shell.zig").Shell,
 
@@ -129,6 +129,7 @@ pub fn osErrorAt(a: std.mem.Allocator, e: anyerror, path: []const u8) []const u8
 extern "kernel32" fn CreateFileW([*:0]const u16, u32, u32, ?*anyopaque, u32, u32, ?*anyopaque) callconv(.winapi) std.os.windows.HANDLE;
 
 fn isLocked(a: std.mem.Allocator, path: []const u8) bool {
+    if (!paths.is_windows) return false; // POSIX has no sharing violations
     const w = paths.toW(a, path) catch return false;
     for ([_]u32{ 0x80000000, 0x40000000 }) |desired| { // GENERIC_READ, GENERIC_WRITE
         const h = CreateFileW(w.ptr, desired, 7, null, 3, 0x02000000, null); // OPEN_EXISTING, BACKUP_SEMANTICS

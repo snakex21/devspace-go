@@ -4,33 +4,23 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    // The core (HTTP, MCP, tools, process runner) is one module shared by the
-    // CLI and, later, the GUI front-end.
-    const core = b.addModule("devspace_core", .{
-        .root_source_file = b.path("src/core/core.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-    if (target.result.os.tag == .windows) {
-        core.linkSystemLibrary("user32", .{}); // CharLowerBuffW (path case folding)
-        core.linkSystemLibrary("ws2_32", .{});
-        core.linkSystemLibrary("dnsapi", .{});
-        core.linkSystemLibrary("iphlpapi", .{}); // NotifyIpInterfaceChange (N4)
-    }
-    core.addImport("go_locales", goLocales(b));
-    core.addImport("zig_locales", zigLocales(b));
-
-    const exe = b.addExecutable(.{
-        .name = "devspace",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "devspace_core", .module = core }},
-        }),
-    });
-    if (target.result.os.tag == .windows) exe.addWin32ResourceFile(.{ .file = b.path("src/gui/res/devspace.rc") });
+    const core = coreModule(b, target, optimize);
+    const exe = consoleExe(b, core, target, optimize);
     b.installArtifact(exe);
+
+    // Every Linux and macOS package in one go (zig-out/cross/<os>-<arch>/devspace):
+    // zig build cross -Doptimize=ReleaseSafe
+    const cross = b.step("cross", "Build the console program for every released Linux and macOS CPU");
+    for (cross_targets) |ct| {
+        const t = b.resolveTargetQuery(std.Target.Query.parse(.{ .arch_os_abi = ct[1] }) catch @panic("bad target"));
+        const c = coreModule(b, t, optimize);
+        const e = consoleExe(b, c, t, optimize);
+        // Release packages carry no debug info: it holds the build folder's
+        // absolute paths (not reproducible from another folder) and is most
+        // of the size.
+        if (optimize != .Debug) e.root_module.strip = true;
+        cross.dependOn(&b.addInstallArtifact(e, .{ .dest_dir = .{ .override = .{ .custom = b.fmt("cross/{s}", .{ct[0]}) } } }).step);
+    }
 
     const run = b.addRunArtifact(exe);
     if (b.args) |args| run.addArgs(args);
@@ -96,6 +86,54 @@ pub fn build(b: *std.Build) void {
         gui_tests.linkSystemLibrary("uxtheme");
         test_step.dependOn(&b.addRunArtifact(gui_tests).step);
     }
+}
+
+/// Package name (devspace-<name>.tar.gz) and Zig target of every released
+/// Linux and macOS build. Linux uses musl: one static binary for every
+/// distribution. (Windows is the normal build: both exes, then
+/// tools/repro_pe.py.)
+const cross_targets = [_][2][]const u8{
+    .{ "linux-x64", "x86_64-linux-musl" },
+    .{ "linux-arm64", "aarch64-linux-musl" },
+    .{ "macos-x64", "x86_64-macos" },
+    .{ "macos-arm64", "aarch64-macos" },
+};
+
+/// The core (HTTP, MCP, tools, process runner): one module shared by the
+/// console program and the GUI.
+fn coreModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const core = b.createModule(.{
+        .root_source_file = b.path("src/core/core.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    if (target.result.os.tag == .windows) {
+        core.linkSystemLibrary("user32", .{}); // CharLowerBuffW (path case folding)
+        core.linkSystemLibrary("ws2_32", .{});
+        core.linkSystemLibrary("dnsapi", .{});
+        core.linkSystemLibrary("iphlpapi", .{}); // NotifyIpInterfaceChange (N4)
+    } else {
+        // Linux, macOS: libc for localtime_r, flock and process groups
+        // (musl on Linux, so the binary runs on any distribution).
+        core.link_libc = true;
+    }
+    core.addImport("go_locales", goLocales(b));
+    core.addImport("zig_locales", zigLocales(b));
+    return core;
+}
+
+fn consoleExe(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+    const exe = b.addExecutable(.{
+        .name = "devspace",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "devspace_core", .module = core }},
+        }),
+    });
+    if (target.result.os.tag == .windows) exe.addWin32ResourceFile(.{ .file = b.path("src/gui/res/devspace.rc") });
+    return exe;
 }
 
 /// The base translations (src/core/locales_base/*.json, from the Go version), embedded

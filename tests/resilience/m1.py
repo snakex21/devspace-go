@@ -9,6 +9,7 @@ here starts a tunnel.
 import ctypes
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -912,6 +913,26 @@ def t_http(exe, work, port):
                 f"Content-Length: {len(body)}\r\n\r\n").encode() + body
         got, closed = raw_exchange(port, keep + keep, wait=2)
         check("H5 two pipelined POSTs with bodies: both answered, connection kept open", got.count(b"HTTP/1.1 200") == 2 and not closed, f"closed={closed} n={got.count(b'HTTP/1.1 200')}")
+        # Should-fix 3.1: every queued request is answered, in order, also
+        # when one in the middle gets an error reply.
+        get = f"GET /healthz HTTP/1.1\r\n{host}\r\n".encode()
+        note = b'{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        postn = (f"POST /mcp HTTP/1.1\r\n{host}Content-Type: application/json\r\nAccept: {ACCEPT}\r\n"
+                 f"Content-Length: {len(note)}\r\n\r\n").encode() + note
+        nf_get = f"GET /nope HTTP/1.1\r\n{host}\r\n".encode()
+        nf_post = f"POST /nope HTTP/1.1\r\n{host}Content-Length: {len(body)}\r\n\r\n".encode() + body
+        bad_accept = (f"POST /mcp HTTP/1.1\r\n{host}Content-Type: application/json\r\nAccept: application/json\r\n"
+                      f"Content-Length: {len(body)}\r\n\r\n").encode() + body
+        for name, data, want in (("five mixed GET/POST/notification", keep + get + postn + keep + get, ["200", "200", "202", "200", "200"]),
+                                 ("a 404 GET in the middle", get + nf_get + keep + get, ["200", "404", "200", "200"]),
+                                 ("a 404 POST with a body in the middle", keep + nf_post + keep, ["200", "404", "200"]),
+                                 ("a 400 (Accept) in the middle", keep + bad_accept + get, ["200", "400", "200"])):
+            got, closed = raw_exchange(port, data, wait=2)
+            codes = [c.decode() for c in re.findall(rb"HTTP/1\.1 (\d{3})", got)]
+            check(f"H6 pipelined, {name}: all answered in order, connection kept open", codes == want and not closed, f"closed={closed} {codes}")
+        got, closed = raw_exchange(port, (f"POST /mcp HTTP/1.1\r\n{host}Host: 127.0.0.1\r\nContent-Length: 0\r\n\r\n").encode() + get, wait=2)
+        codes = [c.decode() for c in re.findall(rb"HTTP/1\.1 (\d{3})", got)]
+        check("H7 a framing error (duplicate Host) closes after its 400; nothing after it is guessed", codes == ["400"] and closed, f"closed={closed} {codes}")
     finally:
         s.kill()
 
@@ -988,6 +1009,19 @@ def t_tunnel_port(exe, work, port):
         s.start()
         check("TP3 no tunnel configured: the local port starts even with port+1 taken", True)
         s.kill()
+        # provider = off, but an order list still starts a tunnel: strict too.
+        s = tunnel_server(exe, work, "tport4", port, "[tunnel]\nprovider = 'off'\norder = ['cloudflare-quick']\n",
+                          programs=("cloudflared",), start=False)
+        s.start(wait=False)
+        try:
+            s.proc.wait(15)
+        except subprocess.TimeoutExpired:
+            pass
+        out = s.output()
+        check("TP4 provider off + order list, tunnel port taken: no start, names 127.0.0.1:<port+1>",
+              s.proc.poll() is not None and s.proc.returncode != 0 and f"127.0.0.1:{port + 1}" in out, out[-300:])
+        if s.proc.poll() is None:
+            s.kill()
     finally:
         blocker.close()
 

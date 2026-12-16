@@ -47,6 +47,7 @@ fn recentSink(_: *anyopaque, level: log.Level, line: []const u8) void {
     recent_next += 1;
 }
 const windows = std.os.windows;
+const os = @import("os.zig");
 
 pub const StartProblem = struct {
     message: []const u8 = "",
@@ -74,7 +75,7 @@ pub const Service = struct {
     shell: *shell_tools.Shell,
     app: *mcp.App,
     server: *http_server.Server,
-    instance_mutex: ?windows.HANDLE,
+    instance_lock: os.Lock,
     tunnel: ?*tunnel.Supervisor = null,
     /// Why there is no tunnel (when `tunnel` is null), for the front-end.
     tunnel_note: []const u8 = "",
@@ -90,7 +91,7 @@ pub const Service = struct {
     tunnel_tone: []const u8 = "muted",
     front_handler: TunnelHandler = .{},
     /// NotifyIpInterfaceChange registration (N4).
-    net_notify: ?windows.HANDLE = null,
+    net_notify: if (os.is_windows) ?windows.HANDLE else ?void = null,
 
     pub const TunnelHandler = struct {
         ctx: ?*anyopaque = null,
@@ -141,8 +142,12 @@ pub const Service = struct {
             .ctx = s,
         });
         // N4: IP address changes (Wi-Fi switch, cable, VPN, wake-up).
-        var h: ?windows.HANDLE = null;
-        if (NotifyIpInterfaceChange(0, onIpChange, s, 0, &h) == 0) s.net_notify = h;
+        // POSIX: no change notification; the tunnel's own health checks
+        // notice a dead connection (a little later).
+        if (os.is_windows) {
+            var h: ?windows.HANDLE = null;
+            if (NotifyIpInterfaceChange(0, onIpChange, s, 0, &h) == 0) s.net_notify = h;
+        }
     }
 
     /// Takes ownership of `cfg` (also on failure).
@@ -152,13 +157,13 @@ pub const Service = struct {
         // The secret path never appears in a log line or log sink.
         if (cfg.secret_path.len > 0) log.addSecret(cfg.secret_path);
         watchdog.start(); // stall reports (R0.1)
-        std.fs.cwd().makePath(cfg.state_dir) catch |e|
+        os.makePrivateDir(cfg.state_dir) catch |e|
             return prob.set("cannot create the state folder {s}: {s}", .{ cfg.state_dir, @errorName(e) });
 
         // C4: one DevSpace per port.
-        const mutex = try instanceMutex(gpa, cfg.port);
-        if (mutex == null) return portProblem(cfg.host, cfg.port, cfg.state_dir, prob, true);
-        errdefer if (mutex) |m| windows.CloseHandle(m);
+        var lock: os.Lock = .{};
+        if (!instanceLock(&lock, cfg.port)) return portProblem(cfg.host, cfg.port, cfg.state_dir, prob, true);
+        errdefer lock.release();
 
         const policy = try access.Policy.init(gpa, try cfg.accessSettings());
         errdefer policy.deinit(gpa);
@@ -180,7 +185,7 @@ pub const Service = struct {
             .kind = @tagName(process_kind),
             .token = token,
             .control = .{ .ctx = s, .func = control },
-            .tunnel_strict = cfg.tunnel != .off,
+            .tunnel_strict = cfg.tunnelCanStart(),
         }) catch |e| switch (e) {
             error.TunnelPortInUse => return tunnelPortProblem(cfg.port, prob),
             error.TunnelPortUnavailable => return prob.set("{s}", .{i18n.get("service.tunnel_port_max")}),
@@ -193,13 +198,13 @@ pub const Service = struct {
         try server.start();
 
         const tb = s.token_buf;
-        s.* = .{ .gpa = gpa, .cfg = cfg, .policy = policy, .reg = reg, .shell = shell, .app = app, .server = server, .instance_mutex = mutex };
+        s.* = .{ .gpa = gpa, .cfg = cfg, .policy = policy, .reg = reg, .shell = shell, .app = app, .server = server, .instance_lock = lock };
         s.token_buf = tb;
         s.token = &s.token_buf;
         {
             var ia = std.heap.ArenaAllocator.init(gpa);
             defer ia.deinit();
-            instance.write(ia.allocator(), cfg.state_dir, .{ .pid = windows.GetCurrentProcessId(), .kind = process_kind, .port = server.port(), .token = s.token }) catch |e|
+            instance.write(ia.allocator(), cfg.state_dir, .{ .pid = os.pid(), .kind = process_kind, .port = server.port(), .token = s.token }) catch |e|
                 log.detail("instance.json not written: {s}", .{@errorName(e)});
         }
         log.addSink(.{ .ctx = &recent_ctx, .func = recentSink });
@@ -215,20 +220,22 @@ pub const Service = struct {
 
     /// Stops everything; background jobs stop too unless marked to survive.
     pub fn stop(s: *Service) void {
-        if (s.net_notify) |h| _ = CancelMibChangeNotify2(h); // waits for a callback in progress (bounded: it only sets a flag)
+        if (os.is_windows) {
+            if (s.net_notify) |h| _ = CancelMibChangeNotify2(h);
+        } // waits for a callback in progress (bounded: it only sets a flag)
         if (s.tunnel) |t| t.stop();
         s.server.stopAndDestroy();
         log.removeSink(&recent_ctx);
         {
             var ia = std.heap.ArenaAllocator.init(s.gpa);
             defer ia.deinit();
-            instance.remove(ia.allocator(), s.cfg.state_dir, windows.GetCurrentProcessId());
+            instance.remove(ia.allocator(), s.cfg.state_dir, os.pid());
         }
         s.shell.deinit();
         s.app.deinit();
         s.reg.deinit();
         s.policy.deinit(s.gpa);
-        if (s.instance_mutex) |m| windows.CloseHandle(m);
+        s.instance_lock.release();
         s.cfg.deinit();
         s.gpa.destroy(s);
     }
@@ -261,20 +268,18 @@ fn onIpChange(ctx: ?*anyopaque, _: ?*anyopaque, _: u32) callconv(.winapi) void {
     s.networkChanged();
 }
 
-extern "kernel32" fn CreateMutexW(?*anyopaque, windows.BOOL, [*:0]const u16) callconv(.winapi) ?windows.HANDLE;
-
-/// Null when another DevSpace already holds the mutex for this port.
-fn instanceMutex(gpa: std.mem.Allocator, port: u16) !?windows.HANDLE {
-    const name = try std.fmt.allocPrint(gpa, "Local\\DevSpace-{d}", .{port});
-    defer gpa.free(name);
-    const w = try std.unicode.utf8ToUtf16LeAllocZ(gpa, name);
-    defer gpa.free(w);
-    const h = CreateMutexW(null, 0, w.ptr) orelse return null;
-    if (windows.GetLastError() == .ALREADY_EXISTS) {
-        windows.CloseHandle(h);
-        return null;
-    }
-    return h;
+/// False when another DevSpace already holds the lock for this port.
+/// Windows: a named mutex; POSIX: a lock file in the temp folder (if it
+/// cannot be created, the port bind still refuses a second server).
+fn instanceLock(l: *os.Lock, port: u16) bool {
+    var nb: [64]u8 = undefined;
+    const name = std.fmt.bufPrint(&nb, "Local\\DevSpace-{d}", .{port}) catch return true;
+    var fb: [64]u8 = undefined;
+    const file = std.fmt.bufPrint(&fb, "devspace-{d}-{d}.lock", .{ os.uid(), port }) catch return true;
+    var tb: [std.fs.max_path_bytes]u8 = undefined;
+    if (os.tryLock(l, name, os.tempDir(&tb), file) != .taken) return true;
+    l.release();
+    return false;
 }
 
 /// C3: says whether the port belongs to another DevSpace or another program.

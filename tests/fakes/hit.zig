@@ -5,7 +5,22 @@
 //! file. The server must treat all of them as remote.
 
 const std = @import("std");
-const ws2 = std.os.windows.ws2_32;
+const windows = @import("builtin").os.tag == .windows;
+
+/// Socket send/recv on Windows (winsock) and POSIX alike.
+pub fn send(h: std.net.Stream.Handle, data: []const u8) void {
+    if (windows) {
+        _ = std.os.windows.ws2_32.send(h, data.ptr, @intCast(data.len), 0);
+    } else _ = std.posix.send(h, data, 0) catch 0;
+}
+
+pub fn recv(h: std.net.Stream.Handle, buf: []u8) usize {
+    if (windows) {
+        const n = std.os.windows.ws2_32.recv(h, buf.ptr, @intCast(buf.len), 0);
+        return if (n > 0) @intCast(n) else 0;
+    }
+    return std.posix.recv(h, buf, 0) catch 0;
+}
 
 const ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
 
@@ -42,9 +57,9 @@ fn request(gpa: std.mem.Allocator, addr: std.net.Address, path: []const u8, head
     // Like ngrok and cloudflared: the proxy appends its own X-Forwarded-For
     // line, a second one when the client already sent one.
     const msg = try std.fmt.allocPrint(gpa, "POST {s} HTTP/1.1\r\n{s}X-Forwarded-For: 203.0.113.7\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ path, headers, ping.len, ping });
-    _ = ws2.send(s.handle, msg.ptr, @intCast(msg.len), 0);
+    send(s.handle, msg);
     var buf: [256]u8 = undefined;
-    const n = ws2.recv(s.handle, &buf, buf.len, 0);
+    const n = recv(s.handle, &buf);
     if (n < 12) return error.NoReply;
     return std.fmt.parseInt(u16, buf[9..12], 10);
 }

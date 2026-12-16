@@ -10,6 +10,7 @@ const config = core.config;
 const log = core.log;
 const i18n = core.i18n;
 const windows = std.os.windows;
+const is_windows = @import("builtin").os.tag == .windows;
 
 var public_path: []const u8 = "/mcp";
 
@@ -30,6 +31,12 @@ extern "kernel32" fn GetConsoleScreenBufferInfo(windows.HANDLE, *CONSOLE_SCREEN_
 
 /// Visible console columns (100 when not a console).
 fn consoleWidth() usize {
+    if (!is_windows) {
+        var ws: std.posix.winsize = undefined;
+        const rc = std.posix.system.ioctl(std.fs.File.stderr().handle, std.posix.T.IOCGWINSZ, @intFromPtr(&ws));
+        if (std.posix.errno(rc) != .SUCCESS or ws.col < 40) return 100;
+        return ws.col;
+    }
     const h = std.fs.File.stderr().handle;
     var info: CONSOLE_SCREEN_BUFFER_INFO = undefined;
     if (GetConsoleScreenBufferInfo(h, &info) == 0) return 100;
@@ -78,7 +85,6 @@ fn crashPanic(msg: []const u8, first_trace_addr: ?usize) noreturn {
     std.debug.defaultPanic(msg, first_trace_addr);
 }
 
-extern "kernel32" fn GetLocalTime(*log.SYSTEMTIME) callconv(.winapi) void;
 extern "kernel32" fn SetConsoleOutputCP(u32) callconv(.winapi) windows.BOOL;
 extern "kernel32" fn GetConsoleProcessList([*]u32, u32) callconv(.winapi) u32;
 extern "kernel32" fn SetConsoleCtrlHandler(?*const fn (u32) callconv(.winapi) windows.BOOL, windows.BOOL) callconv(.winapi) windows.BOOL;
@@ -89,6 +95,18 @@ extern "kernel32" fn WaitForSingleObject(windows.HANDLE, u32) callconv(.winapi) 
 // ------------------------------------------------------------------ console
 
 var stop_event: ?windows.HANDLE = null;
+/// POSIX: set by SIGINT/SIGTERM/SIGHUP and by a shutdown request.
+var stop_flag: std.atomic.Value(bool) = .init(false);
+
+fn requestStop() void {
+    if (is_windows) {
+        if (stop_event) |e| _ = SetEvent(e);
+    } else stop_flag.store(true, .release);
+}
+
+fn onSignal(_: c_int) callconv(.c) void {
+    stop_flag.store(true, .release);
+}
 
 fn ctrlHandler(_: u32) callconv(.winapi) windows.BOOL {
     if (stop_event) |e| _ = SetEvent(e);
@@ -101,6 +119,7 @@ fn ctrlHandler(_: u32) callconv(.winapi) windows.BOOL {
 /// True when this console exists only for us (started by double-click):
 /// then wait for Enter before closing, so the user can read the message.
 fn ownConsole() bool {
+    if (!is_windows) return false; // a terminal stays open after we exit
     var pids: [4]u32 = undefined;
     return GetConsoleProcessList(&pids, pids.len) <= 1;
 }
@@ -116,7 +135,7 @@ var verbose = false;
 var take_over = false;
 
 fn onShutdownRequest() void {
-    if (stop_event) |e| _ = SetEvent(e);
+    requestStop();
 }
 var print_mutex: std.Thread.Mutex = .{};
 
@@ -130,8 +149,7 @@ fn consoleSink(_: *anyopaque, level: log.Level, line: []const u8) void {
     }
     print_mutex.lock();
     defer print_mutex.unlock();
-    var st: log.SYSTEMTIME = undefined;
-    GetLocalTime(&st);
+    const st = log.localTime();
     const prefix = if (level == .err) "error: " else "";
     std.debug.print("{d:0>2}:{d:0>2}:{d:0>2}  {s}{s}\n", .{ st.wHour, st.wMinute, st.wSecond, prefix, line });
 }
@@ -139,8 +157,11 @@ fn consoleSink(_: *anyopaque, level: log.Level, line: []const u8) void {
 const usage =
     \\DevSpace - local MCP server for ChatGPT.
     \\
-    \\Double-click devspace.exe to start it with the settings in devspace.toml
-    \\(next to the exe; created with explanations on first run).
+    \\Double-click devspace.exe (Linux/macOS: run ./devspace) to start it with
+    \\the settings in devspace.toml, created with explanations on first run:
+    \\next to the program on Windows (and on Linux/macOS when one is already
+    \\there), else ~/.config/devspace (Linux) or
+    \\~/Library/Application Support/DevSpace (macOS).
     \\
     \\Optional, for one run only:
     \\  devspace [serve] [--config FILE] [--host H] [--port N] [--verbose] [--take-over]
@@ -150,13 +171,13 @@ const usage =
 
 pub fn main() !u8 {
     const gpa = std.heap.smp_allocator;
-    _ = SetConsoleOutputCP(65001);
+    if (is_windows) _ = SetConsoleOutputCP(65001);
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
     const exe_dir = try std.fs.selfExeDirPathAlloc(arena);
-    var cfg_path = try std.fs.path.join(arena, &.{ exe_dir, config.file_name });
+    var cfg_path_arg: ?[]const u8 = null;
     var host_override: ?[]const u8 = null;
     var port_override: ?u16 = null;
 
@@ -177,7 +198,7 @@ pub fn main() !u8 {
         } else if (std.mem.eql(u8, a, "--verbose") or std.mem.eql(u8, a, "-v")) {
             verbose = true;
         } else if (std.mem.eql(u8, a, "--config") and next != null) {
-            cfg_path = try std.fs.path.resolve(arena, &.{next.?});
+            cfg_path_arg = try std.fs.path.resolve(arena, &.{next.?});
             i += 1;
         } else if (std.mem.eql(u8, a, "--host") and next != null) {
             host_override = next.?;
@@ -194,6 +215,7 @@ pub fn main() !u8 {
         }
     }
 
+    const cfg_path = cfg_path_arg orelse try config.defaultPath(arena, exe_dir);
     const base_dir = std.fs.path.dirname(cfg_path) orelse exe_dir;
     i18n.init("auto");
     const created = config.ensureExists(gpa, cfg_path, base_dir) catch |e| {
@@ -224,8 +246,16 @@ pub fn main() !u8 {
     var sink_ctx: u8 = 0;
     log.addSink(.{ .ctx = &sink_ctx, .func = consoleSink });
 
-    stop_event = CreateEventW(null, 1, 0, null);
-    _ = SetConsoleCtrlHandler(ctrlHandler, 1);
+    if (is_windows) {
+        stop_event = CreateEventW(null, 1, 0, null);
+        _ = SetConsoleCtrlHandler(ctrlHandler, 1);
+    } else {
+        const act: std.posix.Sigaction = .{ .handler = .{ .handler = onSignal }, .mask = std.posix.sigemptyset(), .flags = 0 };
+        for ([_]u8{ std.posix.SIG.INT, std.posix.SIG.TERM, std.posix.SIG.HUP }) |sig| std.posix.sigaction(sig, &act, null);
+        // A closed client socket must not kill the process.
+        const ign: std.posix.Sigaction = .{ .handler = .{ .handler = std.posix.SIG.IGN }, .mask = std.posix.sigemptyset(), .flags = 0 };
+        std.posix.sigaction(std.posix.SIG.PIPE, &ign, null);
+    }
 
     core.service.on_shutdown = onShutdownRequest;
     const host = try arena.dupe(u8, cfg.host);
@@ -293,7 +323,12 @@ pub fn main() !u8 {
     if (svc.cfg.secret_path.len == 0 and svc.tunnel != null) log.err("{s}", .{i18n.get("window.no_secret_warning")});
 
     // waits-forever: the server runs until the user closes the window or presses Ctrl+C.
-    if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF);
+    if (is_windows) {
+        if (stop_event) |e| _ = WaitForSingleObject(e, 0xFFFFFFFF); // waits-forever: until Ctrl+C or the window closes
+    } else {
+        // waits-forever: until SIGINT/SIGTERM/SIGHUP or a shutdown request (checked every 200 ms).
+        while (!stop_flag.load(.acquire)) std.Thread.sleep(200 * std.time.ns_per_ms);
+    }
     log.status("{s}", .{i18n.get("console.stopping")});
     svc.stop();
     log.status("{s}", .{i18n.get("console.stopped")});

@@ -66,9 +66,8 @@ const Walker = struct {
 
 fn isCancelled(c: *const Ctx) bool {
     const ev = c.cancel_event orelse return false;
-    return WaitForSingleObject(ev, 0) == 0;
+    return @import("os.zig").eventIsSet(ev);
 }
-extern "kernel32" fn WaitForSingleObject(std.os.windows.HANDLE, u32) callconv(.winapi) u32;
 
 fn resolveScope(c: *const Ctx, args: Args, failure: *?Result) !?struct { root: []const u8, path: []const u8, outside: bool } {
     var d: paths.Diag = .{};

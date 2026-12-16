@@ -72,6 +72,13 @@ pub const Config = struct {
     }
 
     /// Access settings for access.Policy (slices live in the config arena).
+    /// True when some tunnel may start: a non-empty `tunnel.order` (it wins
+    /// over `provider`, also over provider = off) or a provider other than off.
+    pub fn tunnelCanStart(c: *const Config) bool {
+        if (c.tunnel_order) |o| return o.len > 0;
+        return c.tunnel != .off;
+    }
+
     pub fn accessSettings(c: *Config) !access.Settings {
         const a = c.arena.allocator();
         var extra: std.ArrayList(access.ExtraRoot) = .empty;
@@ -457,6 +464,32 @@ fn jsonStrings(a: std.mem.Allocator, v: ?std.json.Value) []const []const u8 {
 }
 
 /// Creates devspace.toml if it does not exist. Returns true if created.
+/// Where devspace.toml lives when no --config is given. Windows: next to
+/// the exe. Linux and macOS: next to the program if a devspace.toml is
+/// already there (a portable folder), else the per-user settings folder:
+/// `$XDG_CONFIG_HOME/devspace` (default `~/.config/devspace`) on Linux,
+/// `~/Library/Application Support/DevSpace` on macOS (made owner-only).
+pub fn defaultPath(a: std.mem.Allocator, exe_dir: []const u8) ![]const u8 {
+    const os = @import("os.zig");
+    const portable = try std.fs.path.join(a, &.{ exe_dir, file_name });
+    if (os.is_windows) return portable;
+    if (std.fs.cwd().access(portable, .{})) |_| return portable else |_| {}
+    const dir = userConfigDir(a) orelse return portable;
+    os.makePrivateDir(dir) catch return portable;
+    return std.fs.path.join(a, &.{ dir, file_name });
+}
+
+fn userConfigDir(a: std.mem.Allocator) ?[]const u8 {
+    const home = std.process.getEnvVarOwned(a, "HOME") catch return null;
+    if (home.len == 0 or !std.fs.path.isAbsolute(home)) return null;
+    if (@import("builtin").os.tag.isDarwin())
+        return std.fs.path.join(a, &.{ home, "Library", "Application Support", "DevSpace" }) catch null;
+    if (std.process.getEnvVarOwned(a, "XDG_CONFIG_HOME")) |x| {
+        if (x.len > 0 and std.fs.path.isAbsolute(x)) return std.fs.path.join(a, &.{ x, "devspace" }) catch null;
+    } else |_| {}
+    return std.fs.path.join(a, &.{ home, ".config", "devspace" }) catch null;
+}
+
 pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8) !bool {
     if (std.fs.cwd().access(path, .{})) |_| return false else |_| {}
     var arena = std.heap.ArenaAllocator.init(gpa);
@@ -466,7 +499,7 @@ pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const 
     const secret = newSecret();
     const text = try template(a, init, &secret);
     const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{path});
-    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text });
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text, .flags = @import("os.zig").private_file });
     try std.fs.cwd().rename(tmp, path);
     return true;
 }
@@ -476,8 +509,7 @@ pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const 
 /// (so the AI app's address keeps working) unless `new_secret` is set or
 /// the file cannot be read. Returns the backup path.
 pub fn resetToDefaults(gpa: std.mem.Allocator, a: std.mem.Allocator, path: []const u8, base_dir: []const u8, new_secret: bool) ![]const u8 {
-    var st: SYSTEMTIME = undefined;
-    GetLocalTime(&st);
+    const st = @import("os.zig").localTime();
     var bak = try std.fmt.allocPrint(a, "{s}.bak-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}", .{ path, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond });
     var n: u32 = 2;
     while (if (std.fs.cwd().access(bak, .{})) |_| true else |_| false) : (n += 1) {
@@ -496,13 +528,11 @@ pub fn resetToDefaults(gpa: std.mem.Allocator, a: std.mem.Allocator, path: []con
     const fresh = newSecret();
     const text = try template(a, .{}, keep orelse &fresh);
     const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{path});
-    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text });
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text, .flags = @import("os.zig").private_file });
     try std.fs.cwd().rename(tmp, path);
     return bak;
 }
 
-const SYSTEMTIME = extern struct { wYear: u16, wMonth: u16, wDayOfWeek: u16, wDay: u16, wHour: u16, wMinute: u16, wSecond: u16, wMilliseconds: u16 };
-extern "kernel32" fn GetLocalTime(*SYSTEMTIME) callconv(.winapi) void;
 
 // --------------------------------------------------------------- editing
 
@@ -510,13 +540,8 @@ extern "kernel32" fn GetLocalTime(*SYSTEMTIME) callconv(.winapi) void;
 /// file first so manual edits are never lost; refuses if the file does not
 /// parse (the user is in the middle of editing it).
 pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key: []const u8, value: toml.Value, prob: *Problem) !void {
-    {
-        // Respect a read-only file (Windows rename would replace it anyway).
-        const w = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, path);
-        defer gpa.free(w);
-        const attrs = GetFileAttributesW(w.ptr);
-        if (attrs != 0xFFFFFFFF and attrs & 1 != 0) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
-    }
+    // Respect a read-only file (a rename would replace it anyway).
+    if (isReadOnly(gpa, path)) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
     const text = try std.fs.cwd().readFileAlloc(gpa, path, 1 << 20);
     defer gpa.free(text);
     var diag: toml.Diagnostic = .{};
@@ -532,7 +557,7 @@ pub fn setValue(gpa: std.mem.Allocator, path: []const u8, table: []const u8, key
     // F1: write the new text next to the file, then swap it in; on any
     // failure (disk full, read-only) the old file stays as it was.
     errdefer std.fs.cwd().deleteFile(tmp) catch {};
-    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render() });
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render(), .flags = @import("os.zig").private_file });
     try std.fs.cwd().rename(tmp, path);
 }
 
@@ -548,12 +573,7 @@ pub const Change = struct {
 /// the result parses as a valid config before replacing the file; on a
 /// problem nothing is written and `prob` says why.
 pub fn setValues(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8, changes: []const Change, prob: *Problem) !void {
-    {
-        const w = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, path);
-        defer gpa.free(w);
-        const attrs = GetFileAttributesW(w.ptr);
-        if (attrs != 0xFFFFFFFF and attrs & 1 != 0) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
-    }
+    if (isReadOnly(gpa, path)) return prob.set(0, "the settings file is read-only; nothing was changed", .{});
     const text = std.fs.cwd().readFileAlloc(gpa, path, 1 << 20) catch |e| switch (e) {
         error.FileNotFound => try gpa.dupe(u8, ""),
         else => return e,
@@ -574,7 +594,7 @@ pub fn setValues(gpa: std.mem.Allocator, path: []const u8, base_dir: []const u8,
     defer arena.deinit();
     const tmp = try std.fmt.allocPrint(arena.allocator(), "{s}.tmp", .{path});
     errdefer std.fs.cwd().deleteFile(tmp) catch {};
-    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render() });
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = doc.render(), .flags = @import("os.zig").private_file });
     try std.fs.cwd().rename(tmp, path);
 }
 
@@ -686,16 +706,37 @@ test "F1: a failed save keeps the old file" {
     try tmp.dir.writeFile(.{ .sub_path = "devspace.toml", .data = "[server]\nport = 1\n" });
     const path = try tmp.dir.realpathAlloc(gpa, "devspace.toml");
     defer gpa.free(path);
-    const w = try std.unicode.utf8ToUtf16LeAllocZ(gpa, path);
-    defer gpa.free(w);
-    _ = SetFileAttributesW(w.ptr, 1); // read-only
-    defer _ = SetFileAttributesW(w.ptr, 0x80);
+    try setReadOnly(gpa, path, true);
+    defer setReadOnly(gpa, path, false) catch {};
     var prob: Problem = .{};
     try std.testing.expect(std.meta.isError(setValue(gpa, path, "server", "port", .{ .integer = 2 }, &prob)));
     const text = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
     defer gpa.free(text);
     try std.testing.expectEqualStrings("[server]\nport = 1\n", text);
     try std.testing.expectError(error.FileNotFound, tmp.dir.access("devspace.toml.tmp", .{}));
+}
+
+fn isReadOnly(gpa: std.mem.Allocator, path: []const u8) bool {
+    if (@import("builtin").os.tag == .windows) {
+        const w = std.unicode.wtf8ToWtf16LeAllocZ(gpa, path) catch return false;
+        defer gpa.free(w);
+        const attrs = GetFileAttributesW(w.ptr);
+        return attrs != 0xFFFFFFFF and attrs & 1 != 0;
+    }
+    const st = std.fs.cwd().statFile(path) catch return false;
+    return st.mode & 0o222 == 0;
+}
+
+fn setReadOnly(gpa: std.mem.Allocator, path: []const u8, on: bool) !void {
+    if (@import("builtin").os.tag == .windows) {
+        const w = try std.unicode.utf8ToUtf16LeAllocZ(gpa, path);
+        defer gpa.free(w);
+        _ = SetFileAttributesW(w.ptr, if (on) 1 else 0x80);
+        return;
+    }
+    const f = try std.fs.cwd().openFile(path, .{});
+    defer f.close();
+    try f.chmod(if (on) 0o444 else 0o644);
 }
 
 extern "kernel32" fn GetFileAttributesW([*:0]const u16) callconv(.winapi) u32;
@@ -713,5 +754,13 @@ test "tunnel.order: names, duplicates, empty, bad name" {
     var d = try parse(gpa, "[tunnel]\nprovider = 'auto'\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
     defer d.deinit();
     try std.testing.expect(d.tunnel_order == null);
+    try std.testing.expect(d.tunnelCanStart());
+    try std.testing.expect(!e.tunnelCanStart());
+    var off = try parse(gpa, "[tunnel]\nprovider = 'off'\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
+    defer off.deinit();
+    try std.testing.expect(!off.tunnelCanStart());
+    var off_order = try parse(gpa, "[tunnel]\nprovider = 'off'\norder = ['pinggy']\n", "C:\\x\\devspace.toml", "C:\\x", &prob);
+    defer off_order.deinit();
+    try std.testing.expect(off_order.tunnelCanStart());
     try std.testing.expectError(error.InvalidConfig, parse(gpa, "[tunnel]\norder = ['ftp']\n", "C:\\x\\devspace.toml", "C:\\x", &prob));
 }

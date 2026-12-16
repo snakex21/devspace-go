@@ -8,6 +8,7 @@
 //! L6: sinks are called after the lock is released.
 
 const std = @import("std");
+const os = @import("os.zig");
 
 pub const Level = enum { status, err, detail, raw, activity };
 
@@ -26,11 +27,10 @@ var secrets: [max_secrets][]const u8 = undefined;
 var secret_count: usize = 0;
 var secret_store: [max_secrets][256]u8 = undefined;
 
-extern "kernel32" fn CreateMutexW(?*anyopaque, std.os.windows.BOOL, [*:0]const u16) callconv(.winapi) ?std.os.windows.HANDLE;
-var folder_mutex: ?std.os.windows.HANDLE = null;
+var folder_lock: os.Lock = .{};
 
 /// True when no other process writes devspace.log in this folder (a named
-/// mutex per folder, held until the process ends).
+/// mutex, or on POSIX a locked file, per folder, held until the process ends).
 fn ownLogFolder(dir_path: []const u8) bool {
     var full_buf: [std.fs.max_path_bytes]u8 = undefined;
     const full = std.fs.cwd().realpath(dir_path, &full_buf) catch dir_path;
@@ -38,13 +38,7 @@ fn ownLogFolder(dir_path: []const u8) bool {
     const lower = std.ascii.lowerString(lower_buf[0..full.len], full);
     var nb: [64]u8 = undefined;
     const name = std.fmt.bufPrint(&nb, "Local\\DevSpaceLog-{x}", .{std.hash.Wyhash.hash(0, lower)}) catch return true;
-    var wb: [64]u16 = undefined;
-    const n = std.unicode.utf8ToUtf16Le(&wb, name) catch return true;
-    wb[n] = 0;
-    if (folder_mutex) |h| std.os.windows.CloseHandle(h);
-    const h = CreateMutexW(null, 0, wb[0..n :0].ptr) orelse return true;
-    folder_mutex = h;
-    return std.os.windows.GetLastError() != .ALREADY_EXISTS;
+    return os.tryLock(&folder_lock, name, full, ".log.lock") != .taken;
 }
 
 /// Opens the log file (the previous run is kept as devspace.log.1).
@@ -59,7 +53,7 @@ pub fn open(state_dir: []const u8) !void {
     // devspace-<pid>.log and leaves that one alone.
     var name: []const u8 = "devspace.log";
     var nb: [40]u8 = undefined;
-    if (!ownLogFolder(dir_path)) name = std.fmt.bufPrint(&nb, "devspace-{d}.log", .{std.os.windows.GetCurrentProcessId()}) catch "devspace-2.log";
+    if (!ownLogFolder(dir_path)) name = std.fmt.bufPrint(&nb, "devspace-{d}.log", .{os.pid()}) catch "devspace-2.log";
     if (std.mem.eql(u8, name, "devspace.log")) dir.rename("devspace.log", "devspace.log.1") catch {};
     const f = try dir.createFile(name, .{ .truncate = true });
     mutex.lock();
@@ -159,14 +153,13 @@ const Stamp = struct {
 
 /// Local wall-clock time "YYYY-MM-DD HH:MM:SS".
 fn timestamp() Stamp {
-    var st: SYSTEMTIME = undefined;
-    GetLocalTime(&st);
+    const st = os.localTime();
     var s: Stamp = undefined;
     _ = std.fmt.bufPrint(&s.b, "{d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}", .{ st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond }) catch {};
     return s;
 }
-pub const SYSTEMTIME = extern struct { wYear: u16, wMonth: u16, wDayOfWeek: u16, wDay: u16, wHour: u16, wMinute: u16, wSecond: u16, wMilliseconds: u16 };
-pub extern "kernel32" fn GetLocalTime(*SYSTEMTIME) callconv(.winapi) void;
+pub const SYSTEMTIME = os.LocalTime;
+pub const localTime = os.localTime;
 
 /// Masks secrets (L10): registered literals, JWT-like `eyJ...` strings and
 /// values after `token=`, `authtoken:`, `authtoken=`, `--authtoken `.

@@ -10,7 +10,7 @@
 //! `<state>\jobs.tsv`, and the next run finds them again.
 
 const std = @import("std");
-const proc = @import("proc_windows.zig");
+const proc = if (@import("builtin").os.tag == .windows) @import("proc_windows.zig") else @import("proc_posix.zig");
 const paths = @import("paths.zig");
 const common = @import("tool_common.zig");
 const fs_tools = @import("tools_fs.zig");
@@ -29,13 +29,30 @@ pub const leftover_grace_ms = 2000;
 
 pub const Kind = enum { powershell, pwsh, cmd, bash, sh };
 
+const is_windows = @import("builtin").os.tag == .windows;
+
 pub fn parseKind(name: []const u8) Kind {
     const n = std.mem.trim(u8, name, " \t");
+    if (!is_windows) {
+        // Linux/macOS: no cmd and no Windows PowerShell; PowerShell 7 is pwsh.
+        if (std.ascii.eqlIgnoreCase(n, "powershell") or std.ascii.eqlIgnoreCase(n, "pwsh")) return .pwsh;
+        if (std.ascii.eqlIgnoreCase(n, "sh")) return .sh;
+        return .bash; // auto, bash, cmd, unknown
+    }
     if (std.ascii.eqlIgnoreCase(n, "cmd") or std.ascii.eqlIgnoreCase(n, "cmd.exe")) return .cmd;
     if (std.ascii.eqlIgnoreCase(n, "pwsh")) return .pwsh;
     if (std.ascii.eqlIgnoreCase(n, "bash")) return .bash;
     if (std.ascii.eqlIgnoreCase(n, "sh")) return .sh;
     return .powershell; // auto, powershell, powershell.exe, unknown
+}
+
+/// POSIX: a login bash (the user's PATH from ~/.profile), else plain sh.
+fn posixBash() bool {
+    for ([_][]const u8{ "/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash" }) |p| {
+        std.fs.accessAbsolute(p, .{}) catch continue;
+        return true;
+    }
+    return false;
 }
 
 /// PowerShell prelude: UTF-8 output (Go garbles non-ASCII text), no progress
@@ -54,11 +71,15 @@ pub fn commandLine(a: std.mem.Allocator, kind: Kind, command: []const u8) ![]con
             const enc = std.base64.standard.Encoder;
             const b64 = try a.alloc(u8, enc.calcSize(bytes.len));
             _ = enc.encode(b64, bytes);
-            try out.print(a, "{s} -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand {s}", .{ if (kind == .pwsh) "pwsh.exe" else "powershell.exe", b64 });
+            const exe = if (!is_windows) "pwsh" else if (kind == .pwsh) "pwsh.exe" else "powershell.exe";
+            try out.print(a, "{s} -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand {s}", .{ exe, b64 });
         },
         .cmd => try out.print(a, "cmd.exe /d /s /c \"{s}\"", .{command}),
         .bash, .sh => {
-            try out.appendSlice(a, if (kind == .bash) "bash -c" else "sh -c");
+            if (is_windows)
+                try out.appendSlice(a, if (kind == .bash) "bash -c" else "sh -c")
+            else
+                try out.appendSlice(a, if (kind == .bash and posixBash()) "bash -lc" else "sh -c");
             try proc.appendQuotedArg(a, &out, command);
         },
     }
@@ -516,6 +537,13 @@ test "command lines" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
+    if (!is_windows) {
+        try std.testing.expectEqual(Kind.bash, parseKind("auto"));
+        try std.testing.expectEqual(Kind.pwsh, parseKind("powershell"));
+        const l = try commandLine(a, .bash, "ls -la");
+        try std.testing.expect(std.mem.eql(u8, l, "bash -lc 'ls -la'") or std.mem.eql(u8, l, "sh -c 'ls -la'"));
+        return;
+    }
     try std.testing.expectEqualStrings("cmd.exe /d /s /c \"echo a & echo b\"", try commandLine(a, .cmd, "echo a & echo b"));
     try std.testing.expectEqualStrings("bash -c \"ls -la\"", try commandLine(a, .bash, "ls -la"));
     try std.testing.expect(std.mem.startsWith(u8, try commandLine(a, .powershell, "Get-Date"), "powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "));

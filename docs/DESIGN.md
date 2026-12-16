@@ -215,8 +215,9 @@ ngrok_domain = ''              # e.g. 'name.ngrok-free.dev' (set once in the win
 ```
 
 **First run:** the exe writes this file with sensible defaults: the user's home
-as root, `provider = 'auto'`. If `ngrok.exe` is found (`tools\`, the exe folder
-and its parents, PATH), auto prefers ngrok and the GUI asks once for the ngrok
+as root, `provider = 'auto'`. If `ngrok.exe` is found (`<exe folder>\tools`, the
+exe folder, `<settings folder>\tools`, then PATH; parent folders are never
+searched), auto prefers ngrok and the GUI asks once for the ngrok
 domain. If `.devspace\config.json` (or legacy `.webcoder\config.json`) exists
 next to the exe, its values are imported into the new file once (**L13**).
 `cloudflare-tunnel.json` keeps its Go format and owner-only DACL (it holds a

@@ -10,7 +10,6 @@
 //! A line with a fake authtoken is printed to check that logs mask it.
 
 const std = @import("std");
-const ws2 = std.os.windows.ws2_32;
 const hit = @import("hit.zig");
 
 pub fn main() !void {
@@ -81,14 +80,14 @@ pub fn main() !void {
         defer conn.stream.close();
         var req: [2048]u8 = undefined;
         // recv/send: std.net.Stream.read uses ReadFile, which fails on sockets here.
-        _ = ws2.recv(conn.stream.handle, &req, req.len, 0);
+        _ = hit.recv(conn.stream.handle, &req);
         const body = try std.fmt.allocPrint(gpa,
             \\{{"tunnels":[{{"name":"command_line","public_url":"https://{s}","proto":"https","config":{{"addr":"http://{s}","inspect":true}}}}],"uri":"/api/tunnels"}}
         , .{ domain, origin });
         defer gpa.free(body);
         const head = try std.fmt.allocPrint(gpa, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n", .{body.len});
         defer gpa.free(head);
-        _ = ws2.send(conn.stream.handle, head.ptr, @intCast(head.len), 0);
-        _ = ws2.send(conn.stream.handle, body.ptr, @intCast(body.len), 0);
+        hit.send(conn.stream.handle, head);
+        hit.send(conn.stream.handle, body);
     }
 }

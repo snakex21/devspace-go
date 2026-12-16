@@ -77,6 +77,17 @@ pub fn activeLang() []const u8 {
 extern "kernel32" fn GetUserDefaultLocaleName([*]u16, c_int) callconv(.winapi) c_int;
 
 fn systemLang(buf: *[8]u8) []const u8 {
+    if (@import("builtin").os.tag != .windows) {
+        // LC_ALL, LC_MESSAGES, LANG: "pl_PL.UTF-8" -> "pl"; "C"/"POSIX" -> en.
+        for ([_][]const u8{ "LC_ALL", "LC_MESSAGES", "LANG" }) |name| {
+            const v = std.posix.getenv(name) orelse continue;
+            if (v.len < 2 or !std.ascii.isAlphabetic(v[0]) or !std.ascii.isAlphabetic(v[1])) continue;
+            if (std.ascii.eqlIgnoreCase(v, "C") or std.mem.startsWith(u8, v, "C.") or std.mem.eql(u8, v, "POSIX")) continue;
+            for (0..2) |i| buf[i] = std.ascii.toLower(v[i]);
+            return buf[0..2];
+        }
+        return "en";
+    }
     var w: [85]u16 = undefined;
     const n = GetUserDefaultLocaleName(&w, w.len);
     if (n < 3) return "en";

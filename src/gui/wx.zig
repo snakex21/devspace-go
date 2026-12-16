@@ -151,6 +151,7 @@ pub const BM_SETCHECK: u32 = 0x00F1;
 pub const WS_GROUP: u32 = 0x0002_0000;
 pub const WS_DISABLED: u32 = 0x0800_0000;
 pub const EN_CHANGE: u32 = 0x0300;
+pub const EN_KILLFOCUS: u32 = 0x0200;
 pub const EM_SETCUEBANNER: u32 = 0x1501;
 pub const MF_STRING: u32 = 0x0;
 pub const MF_GRAYED: u32 = 0x1;

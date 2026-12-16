@@ -22,8 +22,7 @@ const mcp = @import("mcp.zig");
 const access = @import("access.zig");
 const log = @import("log.zig");
 const peer = @import("peer.zig");
-const ws2 = std.os.windows.ws2_32;
-const windows = std.os.windows;
+const os = @import("os.zig");
 
 pub const max_body_bytes = 10 * 1024 * 1024;
 pub const max_connections = 64;
@@ -89,7 +88,7 @@ pub const Server = struct {
 
     fn claimSlot(self: *Server, sock: std.net.Stream.Handle) ?*Slot {
         for (&self.slots) |*sl| {
-            if (sl.sock.cmpxchgStrong(0, @intFromPtr(sock), .acq_rel, .acquire) == null) {
+            if (sl.sock.cmpxchgStrong(0, os.sockToUsize(sock), .acq_rel, .acquire) == null) {
                 sl.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
                 return sl;
             }
@@ -106,7 +105,7 @@ pub const Server = struct {
                 const dl = sl.deadline.load(.acquire);
                 if (sock != 0 and dl != 0 and now > dl) {
                     sl.deadline.store(0, .release);
-                    _ = ws2.shutdown(@ptrFromInt(sock), ws2.SD_BOTH);
+                    os.shutdownSocket(os.sockFromUsize(sock));
                 }
             }
         }
@@ -167,7 +166,7 @@ pub const Server = struct {
         // Unblock connections waiting for their next request.
         for (&self.slots) |*sl| {
             const sock = sl.sock.load(.acquire);
-            if (sock != 0) _ = ws2.shutdown(@ptrFromInt(sock), ws2.SD_BOTH);
+            if (sock != 0) os.shutdownSocket(os.sockFromUsize(sock));
         }
         var waited: u32 = 0;
         while (self.active.load(.acquire) > 0 and waited < 5000) : (waited += 50) std.Thread.sleep(50 * std.time.ns_per_ms);
@@ -187,14 +186,15 @@ pub const Server = struct {
         while (!self.stopping.load(.acquire)) {
             // Wait for a connection in 250 ms steps, so a stop needs no
             // socket closed under a blocked accept.
-            var fds = [_]ws2.pollfd{.{ .fd = listener.stream.handle, .events = ws2.POLL.RDNORM, .revents = 0 }};
-            const ready = ws2.WSAPoll(&fds, 1, 250);
-            if (ready == 0) continue;
-            if (ready < 0) {
-                std.Thread.sleep(50 * std.time.ns_per_ms);
-                continue;
+            switch (os.pollSocket(listener.stream.handle, 250)) {
+                .timeout => continue,
+                .closed => {
+                    std.Thread.sleep(50 * std.time.ns_per_ms);
+                    continue;
+                },
+                .readable => {},
             }
-            const conn = listener.accept() catch { // bounded: WSAPoll above said a connection is waiting
+            const conn = listener.accept() catch { // bounded: the poll above said a connection is waiting
                 if (self.stopping.load(.acquire)) return;
                 std.Thread.sleep(10 * std.time.ns_per_ms);
                 continue;
@@ -259,26 +259,33 @@ threadlocal var close_after: bool = false;
 fn waitReadable(server: *Server, sock: std.net.Stream.Handle) bool {
     var waited: u32 = 0;
     while (waited < phase_deadline_ms and !server.stopping.load(.acquire)) : (waited += 500) {
-        var fds = [_]ws2.pollfd{.{ .fd = sock, .events = ws2.POLL.RDNORM, .revents = 0 }};
-        const n = ws2.WSAPoll(&fds, 1, 500);
-        if (n < 0) return false;
-        if (n > 0) return true;
+        switch (os.pollSocket(sock, 500)) {
+            .timeout => {},
+            .readable, .closed => return true, // the read that follows sees the end
+        }
     }
     return false;
 }
 
 const text_plain = "text/plain; charset=utf-8";
+/// Largest unread request body an error reply skips to keep the connection.
+const max_skip_body = 64 * 1024;
 
 fn respondText(req: *std.http.Server.Request, status: std.http.Status, body: []const u8, extra: []const std.http.Header) !void {
     var headers: [8]std.http.Header = undefined;
     headers[0] = .{ .name = "content-type", .value = text_plain };
     headers[1] = .{ .name = "x-content-type-options", .value = "nosniff" };
     @memcpy(headers[2 .. 2 + extra.len], extra);
-    // Error replies close the connection: std.http would otherwise try to
-    // drain an unread (possibly malformed) body to keep the connection
-    // alive, and asserts on some malformed chunked bodies (found by Q7).
-    close_after = true;
-    try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len], .keep_alive = false });
+    // An error reply keeps the connection (later pipelined requests are
+    // still answered, in order) only when the request's body has a known,
+    // small length that std.http can skip. Otherwise it closes: std.http
+    // would try to drain an unread (possibly malformed) body and asserts on
+    // some malformed chunked bodies (found by Q7). Callers set `close_after`
+    // first when the request's framing itself may be wrong.
+    const skippable = req.head.transfer_encoding == .none and req.head.expect == null and (req.head.content_length orelse 0) <= max_skip_body;
+    const keep = !close_after and req.head.keep_alive and skippable and status != .payload_too_large;
+    if (!keep) close_after = true;
+    try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len], .keep_alive = keep });
 }
 
 // ------------------------------------------------------------------ origin
@@ -373,30 +380,27 @@ fn duplicateHeader(req: *std.http.Server.Request) ?[]const u8 {
 /// client closes the connection (or the connection fails).
 const Watch = struct {
     sock: std.net.Stream.Handle,
-    event: windows.HANDLE,
+    event: os.Event,
     done: std.atomic.Value(bool) = .init(false),
 
     fn run(w: *Watch) void {
         while (!w.done.load(.acquire)) {
-            var fds = [_]ws2.pollfd{.{ .fd = w.sock, .events = ws2.POLL.RDNORM, .revents = 0 }};
-            const n = ws2.WSAPoll(&fds, 1, 200);
-            if (n == 0) continue;
-            if (n < 0 or (fds[0].revents & (ws2.POLL.HUP | ws2.POLL.ERR | ws2.POLL.NVAL)) != 0) {
-                _ = SetEvent(w.event);
-                return;
+            switch (os.pollSocket(w.sock, 200)) {
+                .timeout => continue,
+                .closed => {
+                    os.eventSet(w.event);
+                    return;
+                },
+                .readable => {},
             }
-            var b: [1]u8 = undefined;
-            const r = ws2.recv(w.sock, &b, 1, ws2.MSG.PEEK);
-            if (r == 0 or r == ws2.SOCKET_ERROR) {
-                _ = SetEvent(w.event);
+            if (os.peerClosed(w.sock)) {
+                os.eventSet(w.event);
                 return;
             }
             return; // pipelined data: the client is alive; stop watching
         }
     }
 };
-extern "kernel32" fn CreateEventW(?*anyopaque, windows.BOOL, windows.BOOL, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
-extern "kernel32" fn SetEvent(windows.HANDLE) callconv(.winapi) windows.BOOL;
 
 // ----------------------------------------------------------------- request
 
@@ -411,16 +415,18 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     const target = req.head.target;
     if (badHeaderName(req)) {
         log.detail("http: refused a request with a malformed header name", .{});
+        close_after = true; // the framing may be wrong
         return respondText(req, .bad_request, "Bad Request: malformed header name\n", &.{});
     }
     if (duplicateHeader(req)) |name| {
         log.detail("http: refused a request with two {s} headers", .{name});
+        close_after = true; // two Host or token headers: do not guess
         return respondText(req, .bad_request, "Bad Request: duplicate header\n", &.{});
     }
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
     if (std.mem.eql(u8, path, "/healthz")) {
-        const body = try std.fmt.allocPrint(arena, "{{\"ok\":true,\"name\":\"devspace\",\"pid\":{d},\"kind\":\"{s}\"}}", .{ windows.GetCurrentProcessId(), server.kind });
+        const body = try std.fmt.allocPrint(arena, "{{\"ok\":true,\"name\":\"devspace\",\"pid\":{d},\"kind\":\"{s}\"}}", .{ os.pid(), server.kind });
         return req.respond(body, .{ .extra_headers = &.{
             .{ .name = "content-type", .value = "application/json" },
             .{ .name = "cache-control", .value = "no-store" },
@@ -487,12 +493,14 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     var body_buf: [8192]u8 = undefined;
     const body_reader = try req.readerExpectContinue(&body_buf);
     slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
-    const body = body_reader.allocRemaining(arena, .limited(max_body_bytes)) catch
+    const body = body_reader.allocRemaining(arena, .limited(max_body_bytes)) catch {
+        close_after = true; // the body was read only in part
         return respondText(req, .bad_request, "cannot read request body\n", &.{});
+    };
     slot.deadline.store(0, .release); // the tool may run as long as it needs
 
-    const event = CreateEventW(null, 1, 0, null) orelse return error.EventFailed;
-    defer windows.CloseHandle(event);
+    const event = try os.eventCreate();
+    defer os.eventDestroy(event);
     var watch: Watch = .{ .sock = conn.stream.handle, .event = event };
     const watcher = std.Thread.spawn(.{ .stack_size = 64 * 1024 }, Watch.run, .{&watch}) catch null;
     const reply = server.app.handle(arena, body, origin, event);

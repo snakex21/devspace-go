@@ -30,9 +30,11 @@ fn fileName(t: Tool) []const u8 {
     };
 }
 
-/// `explicit`: the path typed in the field ("" = find it). `notify`: the
-/// window that gets `msg` when a version arrives.
-pub fn describe(a: std.mem.Allocator, t: Tool, explicit: []const u8, exe_dir: []const u8, base_dir: []const u8, notify: ?wx.w.HWND, msg: u32) Line {
+/// `explicit`: the path typed in the field ("" = find it). `probe`: the
+/// path is settled, so its program may be run with --version (only .exe
+/// files are ever run; otherwise only a cached version is shown).
+/// `notify`: the window that gets `msg` when a version arrives.
+pub fn describe(a: std.mem.Allocator, t: Tool, explicit: []const u8, exe_dir: []const u8, base_dir: []const u8, probe: bool, notify: ?wx.w.HWND, msg: u32) Line {
     var path: []const u8 = "";
     var in_path = false;
     if (explicit.len > 0) {
@@ -53,7 +55,7 @@ pub fn describe(a: std.mem.Allocator, t: Tool, explicit: []const u8, exe_dir: []
     const where = i18n.t(a, if (in_path) "settings.tool_found_path" else "settings.tool_found", &.{shown});
     // ssh is never run (tests must not reach the real one; its version adds little).
     if (t == .ssh) return .{ .text = where, .tone = .good };
-    const v = version(path, notify, msg) orelse return .{ .text = where, .tone = .good };
+    const v = version(path, probe and std.ascii.endsWithIgnoreCase(path, ".exe"), notify, msg) orelse return .{ .text = where, .tone = .good };
     return .{ .text = i18n.t(a, "settings.tool_version", &.{ where, v }), .tone = .good };
 }
 
@@ -82,8 +84,9 @@ fn keyOf(buf: []u8, path: []const u8) ?[]const u8 {
     return std.fmt.bufPrint(buf, "{s}|{d}|{d}", .{ path, st.size, st.mtime }) catch null;
 }
 
-/// The cached version, or null (unknown, or being asked for now).
-fn version(path: []const u8, notify: ?wx.w.HWND, msg: u32) ?[]const u8 {
+/// The cached version, or null (unknown, or being asked for now). Asks
+/// the program only when `may_run`.
+fn version(path: []const u8, may_run: bool, notify: ?wx.w.HWND, msg: u32) ?[]const u8 {
     var kb: [600]u8 = undefined;
     const key = keyOf(&kb, path) orelse return null;
     mutex.lock();
@@ -91,6 +94,7 @@ fn version(path: []const u8, notify: ?wx.w.HWND, msg: u32) ?[]const u8 {
     for (&cache) |*e| if (e.key_len == key.len and std.mem.eql(u8, e.key[0..e.key_len], key)) {
         return if (e.done and e.ver_len > 0) e.ver[0..e.ver_len] else null;
     };
+    if (!may_run) return null;
     const e = &cache[next_slot];
     next_slot = (next_slot + 1) % cache.len;
     e.* = .{};

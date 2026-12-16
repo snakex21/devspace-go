@@ -11,7 +11,7 @@
 //! least named.
 
 const std = @import("std");
-const windows = std.os.windows;
+const netproc = @import("netproc.zig");
 const netutil = @import("netutil.zig");
 
 pub const Kind = enum { console, window };
@@ -37,7 +37,7 @@ pub fn newToken(buf: *[32]u8) []const u8 {
 pub fn write(a: std.mem.Allocator, state_dir: []const u8, info: Info) !void {
     const path = try std.fs.path.join(a, &.{ state_dir, file_name });
     const text = try std.fmt.allocPrint(a, "{{\"pid\":{d},\"kind\":\"{s}\",\"port\":{d},\"token\":\"{s}\"}}\n", .{ info.pid, @tagName(info.kind), info.port, info.token });
-    try std.fs.cwd().writeFile(.{ .sub_path = path, .data = text });
+    try std.fs.cwd().writeFile(.{ .sub_path = path, .data = text, .flags = @import("os.zig").private_file }); // holds the control token
 }
 
 /// Removes the file if it is ours (another instance may have taken over).
@@ -124,38 +124,15 @@ pub fn shutdown(a: std.mem.Allocator, host: []const u8, port: u16, token: []cons
 /// The program that listens on a TCP port (for "port used by node.exe").
 pub const Owner = struct { pid: u32, name: []const u8 };
 
-const MIB_TCPROW_OWNER_PID = extern struct { state: u32, local_addr: u32, local_port: u32, remote_addr: u32, remote_port: u32, pid: u32 };
-extern "iphlpapi" fn GetExtendedTcpTable(?*anyopaque, *u32, windows.BOOL, u32, u32, u32) callconv(.winapi) u32;
-extern "kernel32" fn OpenProcess(u32, windows.BOOL, u32) callconv(.winapi) ?windows.HANDLE;
-extern "kernel32" fn QueryFullProcessImageNameW(windows.HANDLE, u32, [*]u16, *u32) callconv(.winapi) windows.BOOL;
-
 pub fn portOwner(a: std.mem.Allocator, port: u16) ?Owner {
-    var size: u32 = 0;
-    const AF_INET = 2;
-    const TCP_TABLE_OWNER_PID_LISTENER = 3;
-    _ = GetExtendedTcpTable(null, &size, 0, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
-    if (size == 0) return null;
-    const buf = a.alignedAlloc(u8, .of(u32), size + 64) catch return null;
-    if (GetExtendedTcpTable(buf.ptr, &size, 0, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) != 0) return null;
-    const n = std.mem.bytesToValue(u32, buf[0..4]);
-    const rows: [*]const MIB_TCPROW_OWNER_PID = @ptrCast(@alignCast(buf.ptr + 4));
-    for (rows[0..n]) |row| {
-        const p: u16 = @intCast(((row.local_port & 0xFF) << 8) | ((row.local_port >> 8) & 0xFF));
-        if (p != port) continue;
-        return .{ .pid = row.pid, .name = processName(a, row.pid) orelse "?" };
-    }
-    return null;
+    const pid = netproc.tcpOwnerPid(.listener, 0, port) orelse return null;
+    return .{ .pid = pid, .name = processName(a, pid) orelse "?" };
 }
 
 pub fn processName(a: std.mem.Allocator, pid: u32) ?[]const u8 {
-    const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-    const h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) orelse return null;
-    defer windows.CloseHandle(h);
-    var w: [1024]u16 = undefined;
-    var len: u32 = w.len;
-    if (QueryFullProcessImageNameW(h, 0, &w, &len) == 0) return null;
-    const full = std.unicode.utf16LeToUtf8Alloc(a, w[0..len]) catch return null;
-    return std.fs.path.basename(full);
+    var buf: [256]u8 = undefined;
+    const n = netproc.processName(&buf, pid) orelse return null;
+    return a.dupe(u8, n) catch null;
 }
 
 test "instance file round trip and port owner of a listening socket" {
@@ -181,5 +158,5 @@ test "instance file round trip and port owner of a listening socket" {
     var srv = try addr.listen(.{});
     defer srv.deinit();
     const owner = portOwner(a, srv.listen_address.getPort()).?;
-    try std.testing.expectEqual(windows.GetCurrentProcessId(), owner.pid);
+    try std.testing.expectEqual(@import("os.zig").pid(), owner.pid);
 }

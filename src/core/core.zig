@@ -6,7 +6,7 @@ pub const mcp = @import("mcp.zig");
 pub const log = @import("log.zig");
 pub const access = @import("access.zig");
 pub const workspaces = @import("workspaces.zig");
-pub const proc = @import("proc_windows.zig");
+pub const proc = if (@import("builtin").os.tag == .windows) @import("proc_windows.zig") else @import("proc_posix.zig");
 pub const toml = @import("toml.zig");
 pub const regex = @import("regex.zig");
 pub const i18n = @import("i18n.zig");
@@ -42,6 +42,8 @@ test {
     _ = updater;
     _ = peer;
     _ = @import("paths.zig");
+    _ = @import("os.zig");
+    _ = @import("netproc.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");
     _ = @import("tools_fs.zig");

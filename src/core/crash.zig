@@ -12,15 +12,14 @@ pub var dir: []const u8 = "";
 var path_buf: [std.fs.max_path_bytes]u8 = undefined;
 
 pub fn setDir(state_dir: []const u8) void {
-    dir = std.fmt.bufPrint(&dir_buf, "{s}\\logs", .{state_dir}) catch "";
+    dir = std.fmt.bufPrint(&dir_buf, "{s}{c}logs", .{ state_dir, std.fs.path.sep }) catch "";
 }
 
 /// Writes the report; returns its path (static) or null.
 pub fn write(msg: []const u8, addr: usize) ?[]const u8 {
     if (dir.len == 0) return null;
-    var st: log.SYSTEMTIME = undefined;
-    GetLocalTime(&st);
-    const path = std.fmt.bufPrint(&path_buf, "{s}\\crash-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.txt", .{ dir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond }) catch return null;
+    const st = log.localTime();
+    const path = std.fmt.bufPrint(&path_buf, "{s}{c}crash-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.txt", .{ dir, std.fs.path.sep, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond }) catch return null;
     const f = std.fs.cwd().createFile(path, .{}) catch return null;
     defer f.close();
     var buf: [4096]u8 = undefined;
@@ -58,7 +57,7 @@ pub fn newest(a: std.mem.Allocator) ?struct { path: []const u8, mtime: i128 } {
 /// The last 200 lines of devspace.log (read without allocating).
 fn appendLogTail(out: *std.Io.Writer) void {
     var pbuf: [std.fs.max_path_bytes]u8 = undefined;
-    const p = std.fmt.bufPrint(&pbuf, "{s}\\devspace.log", .{dir}) catch return;
+    const p = std.fmt.bufPrint(&pbuf, "{s}{c}devspace.log", .{ dir, std.fs.path.sep }) catch return;
     const f = std.fs.cwd().openFile(p, .{}) catch return;
     defer f.close();
     var tail: [32 * 1024]u8 = undefined;
@@ -78,4 +77,3 @@ fn appendLogTail(out: *std.Io.Writer) void {
     out.print("\nLast log lines:\n{s}\n", .{text}) catch {};
 }
 
-extern "kernel32" fn GetLocalTime(*log.SYSTEMTIME) callconv(.winapi) void;

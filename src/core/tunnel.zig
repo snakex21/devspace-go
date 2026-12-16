@@ -15,7 +15,8 @@
 
 const std = @import("std");
 const windows = std.os.windows;
-const proc = @import("proc_windows.zig");
+const os = @import("os.zig");
+const proc = if (@import("builtin").os.tag == .windows) @import("proc_windows.zig") else @import("proc_posix.zig");
 const log = @import("log.zig");
 const i18n = @import("i18n.zig");
 const probe = @import("tunnel_probe.zig");
@@ -178,7 +179,7 @@ pub const Supervisor = struct {
     opts: Options,
     stopping: std.atomic.Value(bool) = .init(false),
     thread: ?std.Thread = null,
-    done_event: windows.HANDLE,
+    done_event: os.Event,
     mutex: std.Thread.Mutex = .{},
     job: ?*proc.Job = null,
     named: ?Named = null,
@@ -203,7 +204,7 @@ pub const Supervisor = struct {
         readTestHooks();
         const s = try gpa.create(Supervisor);
         errdefer gpa.destroy(s);
-        const ev = CreateEventW(null, 1, 0, null) orelse return error.Unexpected;
+        const ev = try os.eventCreate();
         s.* = .{ .gpa = gpa, .arena = .init(gpa), .opts = opts, .done_event = ev };
         const a = s.arena.allocator();
         s.opts.ngrok_exe = try a.dupe(u8, opts.ngrok_exe);
@@ -227,13 +228,13 @@ pub const Supervisor = struct {
         for (s.pendings) |pp| if (pp) |p| p.run.job.cancel();
         if (s.winner) |w| w.run.job.cancel();
         s.mutex.unlock();
-        if (WaitForSingleObject(s.done_event, 3000) != 0) {
+        if (!os.eventWait(s.done_event, 3000)) {
             log.detail("tunnel: supervisor still busy (a check in flight); leaving it to the process exit", .{});
             if (s.thread) |t| t.detach();
             return;
         }
         if (s.thread) |t| t.join(); // bounded: done_event is set as the thread's last step
-        windows.CloseHandle(s.done_event);
+        os.eventDestroy(s.done_event);
         s.arena.deinit();
         s.gpa.destroy(s);
     }
@@ -262,7 +263,7 @@ pub const Supervisor = struct {
     }
 
     fn run(s: *Supervisor) void {
-        defer _ = SetEvent(s.done_event);
+        defer os.eventSet(s.done_event);
         var attempt: u32 = 0;
         var prng = std.Random.DefaultPrng.init(@bitCast(std.time.milliTimestamp()));
         while (!s.stopped()) {
@@ -591,7 +592,7 @@ pub const Supervisor = struct {
         const origin_url = try std.fmt.allocPrint(a, "http://{s}", .{s.opts.origin});
         switch (kind) {
             .quick, .named => {
-                const exe = s.findProgram(a, "cloudflared.exe") orelse return why.fail(.missing, "", .{});
+                const exe = s.findProgram(a, ngrok.exeName("cloudflared")) orelse return why.fail(.missing, "", .{});
                 log.detail("cloudflared: {s}", .{exe});
                 try proc.appendQuotedArg(a, &cmd, exe);
                 if (kind == .quick) {
@@ -608,7 +609,7 @@ pub const Supervisor = struct {
             },
             .ngrok => {
                 const exe = (if (s.opts.ngrok_exe.len > 0) (if (std.fs.cwd().access(s.opts.ngrok_exe, .{})) |_| s.opts.ngrok_exe else |_| null) else null) orelse
-                    s.findProgram(a, "ngrok.exe") orelse return why.fail(.missing, "", .{});
+                    s.findProgram(a, ngrok.exeName("ngrok")) orelse return why.fail(.missing, "", .{});
                 log.detail("ngrok: {s}", .{exe});
                 try proc.appendQuotedArg(a, &cmd, exe);
                 try cmd.print(a, " http {s} --log stdout --log-format logfmt", .{origin_url});
@@ -616,7 +617,7 @@ pub const Supervisor = struct {
                 timeout_ms = ngrok_connect_ms;
             },
             .pinggy => {
-                const exe = s.findProgram(a, "ssh.exe") orelse return why.fail(.missing, "", .{});
+                const exe = s.findProgram(a, ngrok.exeName("ssh")) orelse return why.fail(.missing, "", .{});
                 log.detail("ssh: {s}", .{exe});
                 try proc.appendQuotedArg(a, &cmd, exe);
                 // -T: plain URL lines instead of a full-screen UI. BatchMode:
@@ -1070,9 +1071,6 @@ pub fn box(a: std.mem.Allocator, mcp_url: []const u8, changed: bool, permanent: 
     return out.items;
 }
 
-extern "kernel32" fn CreateEventW(?*anyopaque, i32, i32, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
-extern "kernel32" fn SetEvent(windows.HANDLE) callconv(.winapi) i32;
-extern "kernel32" fn WaitForSingleObject(windows.HANDLE, u32) callconv(.winapi) u32;
 
 test "URL patterns, reasons, backoff, describe" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

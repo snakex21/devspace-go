@@ -111,6 +111,24 @@ pub fn isInsideRoot(a: std.mem.Allocator, target: []const u8, root: []const u8) 
     return std.mem.eql(u8, t, r[0 .. r.len - 1]);
 }
 
+/// Like `isInsideRoot`, but on macOS also ignoring ASCII case: its usual
+/// file system is case-insensitive, so `~/.SSH` is `~/.ssh`. Only for deny
+/// checks, where folding too much can only block more.
+pub fn isInsideFold(a: std.mem.Allocator, target: []const u8, root: []const u8) bool {
+    if (builtin.os.tag.isDarwin()) {
+        const t = std.ascii.allocLowerString(a, target) catch return true;
+        const r = std.ascii.allocLowerString(a, root) catch return true;
+        return isInsideRoot(a, t, r);
+    }
+    return isInsideRoot(a, target, root);
+}
+
+/// `foldCase` for deny checks: also ASCII-folds on macOS (see isInsideFold).
+pub fn foldDeny(a: std.mem.Allocator, s: []const u8) ![]const u8 {
+    if (builtin.os.tag.isDarwin()) return std.ascii.allocLowerString(a, s);
+    return foldCase(a, s);
+}
+
 pub fn samePath(a: std.mem.Allocator, x: []const u8, y: []const u8) bool {
     return isInsideRoot(a, x, y) and isInsideRoot(a, y, x);
 }

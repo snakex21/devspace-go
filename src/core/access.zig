@@ -162,7 +162,7 @@ pub const Policy = struct {
 
     fn matchDeny(p: *const Policy, a: std.mem.Allocator, canonical: []const u8, lexical: []const u8) ?DenyRule {
         for (p.deny) |rule| {
-            if (paths.isInsideRoot(a, canonical, rule.path) or paths.isInsideRoot(a, lexical, rule.path)) return rule;
+            if (paths.isInsideFold(a, canonical, rule.path) or paths.isInsideFold(a, lexical, rule.path)) return rule;
         }
         return null;
     }
@@ -438,7 +438,7 @@ const Locations = struct {
             .home = paths.homeDir(a) catch "",
             .app_data = env(a, "APPDATA"),
             .local_app_data = env(a, "LOCALAPPDATA"),
-            .system_root = if (sr.len > 0) sr else "C:\\Windows",
+            .system_root = if (sr.len > 0) sr else if (paths.is_windows) "C:\\Windows" else "",
             .program_dirs = progs.items,
         };
     }
@@ -459,6 +459,17 @@ fn fullModeDenyRules(a: std.mem.Allocator, loc: Locations, list: *std.ArrayList(
     try addRule(a, list, loc.app_data, &.{ "Microsoft", "Vault" }, r, false);
     try addRule(a, list, loc.local_app_data, &.{ "Microsoft", "Credentials" }, r, false);
     try addRule(a, list, loc.local_app_data, &.{ "Microsoft", "Vault" }, r, false);
+    if (!paths.is_windows) try posixCredentialRules(a, loc, list, r);
+}
+
+/// Linux and macOS key stores and DevSpace's own settings folder (both
+/// modes; SSH, GnuPG and similar folders are blocked by name everywhere).
+fn posixCredentialRules(a: std.mem.Allocator, loc: Locations, list: *std.ArrayList(DenyRule), r: []const u8) !void {
+    try addRule(a, list, loc.home, &.{ "Library", "Keychains" }, r, false);
+    try addRule(a, list, loc.home, &.{ ".local", "share", "keyrings" }, r, false);
+    try addRule(a, list, loc.home, &.{ ".config", "devspace" }, "DevSpace settings and state", false);
+    try addRule(a, list, loc.home, &.{ "Library", "Application Support", "DevSpace" }, "DevSpace settings and state", false);
+    try addRule(a, list, loc.home, &.{ ".local", "state", "devspace" }, "DevSpace settings and state", false);
 }
 
 fn builtinDenyRules(a: std.mem.Allocator, loc: Locations, list: *std.ArrayList(DenyRule)) !void {
@@ -479,6 +490,25 @@ fn builtinDenyRules(a: std.mem.Allocator, loc: Locations, list: *std.ArrayList(D
     for (local) |sub| try addRule(a, list, loc.local_app_data, sub, c, false);
     try addRule(a, list, loc.system_root, &.{}, "Windows system folder", true);
     for (loc.program_dirs) |d| try addRule(a, list, d, &.{}, "installed programs", true);
+    if (paths.is_windows) return;
+    try posixCredentialRules(a, loc, list, c);
+    const home_subs = [_][]const []const u8{
+        // Linux browsers and key stores
+        &.{".mozilla"}, &.{".pki"}, &.{ ".config", "google-chrome" }, &.{ ".config", "chromium" },
+        &.{ ".config", "BraveSoftware" }, &.{ ".config", "microsoft-edge" }, &.{ ".config", "vivaldi" },
+        &.{ ".config", "opera" }, &.{ ".config", "GitHub CLI" },
+        // macOS
+        &.{ "Library", "Cookies" }, &.{ "Library", "Safari" },
+        &.{ "Library", "Application Support", "Google", "Chrome" }, &.{ "Library", "Application Support", "Chromium" },
+        &.{ "Library", "Application Support", "BraveSoftware" }, &.{ "Library", "Application Support", "Microsoft Edge" },
+        &.{ "Library", "Application Support", "Firefox" }, &.{ "Library", "Application Support", "Vivaldi" },
+        &.{ "Library", "Application Support", "com.operasoftware.Opera" },
+    };
+    for (home_subs) |sub| try addRule(a, list, loc.home, sub, c, false);
+    const system = [_][]const u8{ "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/System", "/Library", "/private/etc" };
+    for (system) |d| try list.append(a, .{ .path = d, .reason = "system folder", .system = true });
+    try list.append(a, .{ .path = "/Applications", .reason = "installed programs", .system = true });
+    try list.append(a, .{ .path = "/opt", .reason = "installed programs", .system = true });
 }
 
 const denied_dir_names = std.StaticStringMap([]const u8).initComptime(.{
@@ -498,7 +528,7 @@ fn deniedName(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
     var it = std.mem.tokenizeAny(u8, path, if (paths.is_windows) "\\/" else "/");
     while (it.next()) |part| parts.append(a, part) catch return null;
     for (parts.items, 0..) |part, i| {
-        const name = paths.foldCase(a, part) catch part;
+        const name = paths.foldDeny(a, part) catch part;
         if (denied_dir_names.get(name)) |r| return r;
         if (denied_file_names.get(name)) |r| return r;
         for (key_prefixes) |pre| if (std.mem.startsWith(u8, name, pre)) return "SSH private key";
@@ -535,7 +565,7 @@ fn deniedNameFull(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
     var it = std.mem.tokenizeAny(u8, path, if (paths.is_windows) "\\/" else "/");
     while (it.next()) |part| parts.append(a, part) catch return null;
     for (parts.items, 0..) |part, i| {
-        const name = paths.foldCase(a, part) catch part;
+        const name = paths.foldDeny(a, part) catch part;
         if (std.mem.eql(u8, name, ".git-credentials")) return "git credentials";
         for (browser_secret_files) |b| if (std.ascii.eqlIgnoreCase(name, b)) return "browser passwords or cookies";
         if (std.ascii.eqlIgnoreCase(name, "hosts.yml") and i > 0 and (std.ascii.eqlIgnoreCase(parts.items[i - 1], "gh") or std.ascii.eqlIgnoreCase(parts.items[i - 1], "GitHub CLI")))

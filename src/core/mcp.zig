@@ -110,7 +110,7 @@ pub const App = struct {
 
     /// Handles one POST body. All allocations go to `arena` (per request).
     /// `cancel_event` is signalled when the client disconnects.
-    pub fn handle(self: *const App, arena: std.mem.Allocator, body: []const u8, origin: access.Origin, cancel_event: ?std.os.windows.HANDLE) !Reply {
+    pub fn handle(self: *const App, arena: std.mem.Allocator, body: []const u8, origin: access.Origin, cancel_event: ?@import("os.zig").Event) !Reply {
         const parsed = std.json.parseFromSliceLeaky(std.json.Value, arena, body, .{}) catch |err| {
             return .{ .status = .bad_request, .content_type = "text/plain; charset=utf-8", .body = try std.fmt.allocPrint(arena, "malformed payload: {s}\n", .{@errorName(err)}) };
         };
@@ -197,7 +197,7 @@ pub const App = struct {
         }));
     }
 
-    fn toolsCall(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap, origin: access.Origin, cancel_event: ?std.os.windows.HANDLE) !Reply {
+    fn toolsCall(self: *const App, arena: std.mem.Allocator, id: std.json.Value, params: ?std.json.ObjectMap, origin: access.Origin, cancel_event: ?@import("os.zig").Event) !Reply {
         const p = params orelse return rpcError(arena, id, -32602, "missing params");
         const name_v = p.get("name") orelse return rpcError(arena, id, -32602, "missing tool name");
         if (name_v != .string) return rpcError(arena, id, -32602, "tool name must be a string");

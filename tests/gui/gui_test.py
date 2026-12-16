@@ -483,6 +483,30 @@ def tool_status_test():
         set_text(c[S_NGROK_PATH], os.path.join(work, "tools", "ngrok.exe"))
         check("TS4 an existing path typed in: found again, with the version",
               wait_for(lambda: has("good", "ngrok.exe", "(version 3.99.0-test)") and not has("err", "The file does not exist."), 10))
+        # 3.1: --version is asked only once the path is settled (the field
+        # was left, Browse or Save), and only for .exe files.
+        os.makedirs(os.path.join(work, "other"))
+        other = os.path.join(work, "other", "ngrok.exe")
+        shutil.copy(os.path.join(os.path.dirname(EXE), "fake-ngrok.exe"), other)
+        set_text(c[S_NGROK_PATH], other)
+        typed_ok = wait_for(lambda: has("good", "other\\ngrok.exe"), 5)
+        time.sleep(2)
+        no_version = not has("good", "other\\ngrok.exe", "(version")
+        check("TS6 a path being typed: found, but its program is not run yet (no version)", typed_ok and no_version,
+              " | ".join(t for k, t in lines() if "ngrok" in t)[:200])
+        ct0 = user32.GetParent(ctypes.c_void_p(c[S_NGROK_PATH]))
+        cid = user32.GetDlgCtrlID(ctypes.c_void_p(c[S_NGROK_PATH]))
+        user32.SendMessageW(ctypes.c_void_p(ct0), 0x111, ctypes.c_size_t((0x0200 << 16) | cid), ctypes.c_void_p(c[S_NGROK_PATH]))  # EN_KILLFOCUS
+        check("TS7 leaving the field: the version is asked and shown",
+              wait_for(lambda: has("good", "other\\ngrok.exe", "(version 3.99.0-test)"), 10))
+        script = os.path.join(work, "other", "ngrok.cmd")
+        shutil.copy(os.path.join(os.path.dirname(EXE), "fake-ngrok.exe"), script)
+        set_text(c[S_NGROK_PATH], script)
+        user32.SendMessageW(ctypes.c_void_p(ct0), 0x111, ctypes.c_size_t((0x0200 << 16) | cid), ctypes.c_void_p(c[S_NGROK_PATH]))
+        time.sleep(2)
+        check("TS8 a file that is not an .exe is never run (found, no version)",
+              has("good", "ngrok.cmd") and not has("good", "ngrok.cmd", "(version"),
+              " | ".join(t for k, t in lines() if "ngrok" in t)[:200])
         set_text(c[S_NGROK_PATH], "")
         wait_for(lambda: has("good", "Found: tools\\ngrok.exe"), 5)
         # Scroll the form so the tunnel programs are in view, then take the picture.

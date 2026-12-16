@@ -326,8 +326,7 @@ fn makeLabels() model.Labels {
 
 /// Called on any thread; the window repaints once per burst.
 fn sink(_: *anyopaque, level: log.Level, line: []const u8) void {
-    var st: log.SYSTEMTIME = undefined;
-    log.GetLocalTime(&st);
+    const st = log.localTime();
     var t: [8]u8 = undefined;
     _ = std.fmt.bufPrint(&t, "{d:0>2}:{d:0>2}:{d:0>2}", .{ st.wHour, st.wMinute, st.wSecond }) catch {};
     if (level == .activity and !app.show_activity) return;
@@ -549,8 +548,7 @@ fn otherWatcher(gen: u32) void {
                 if (viewing) {
                     for (st.lines) |l| {
                         var tb: [8]u8 = undefined;
-                        var lt: log.SYSTEMTIME = undefined;
-                        log.GetLocalTime(&lt);
+                        const lt = log.localTime();
                         _ = std.fmt.bufPrint(&tb, "{d:0>2}:{d:0>2}:{d:0>2}", .{ lt.wHour, lt.wMinute, lt.wSecond }) catch {};
                         const lvl = std.meta.stringToEnum(log.Level, l.level) orelse .status;
                         if (lvl == .activity and !app.show_activity) continue;

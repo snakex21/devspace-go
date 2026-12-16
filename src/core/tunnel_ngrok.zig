@@ -114,39 +114,49 @@ pub fn publicUrl(a: std.mem.Allocator, api: []const u8, origin: []const u8) ?[]c
     return null;
 }
 
-extern "kernel32" fn SearchPathW(?[*:0]const u16, [*:0]const u16, ?[*:0]const u16, u32, [*]u16, ?*?[*]u16) callconv(.winapi) u32;
-
-/// Go findToolExecutable: <dir>\tools and <dir> for the exe folder and its
-/// parents, then PATH.
-pub fn findTool(a: std.mem.Allocator, base_dir: []const u8, name: []const u8) ?[]const u8 {
-    return if (locateTool(a, base_dir, name, true)) |f| f.path else null;
-}
-
 pub const Found = struct { path: []const u8, in_path: bool };
 
-/// `tools\name` or `name` in `base_dir` and each folder above it, then
-/// (with `use_path`) the PATH search. The tunnel and the Settings status
-/// line use this same lookup.
-pub fn locateTool(a: std.mem.Allocator, base_dir: []const u8, name: []const u8, use_path: bool) ?Found {
-    var dir: ?[]const u8 = base_dir;
-    while (dir) |d| {
-        for ([_][]const u8{ "tools", "" }) |sub| {
-            const p = (if (sub.len > 0) std.fs.path.join(a, &.{ d, sub, name }) else std.fs.path.join(a, &.{ d, name })) catch return null;
-            if (std.fs.cwd().access(p, .{})) |_| return .{ .path = p, .in_path = false } else |_| {}
-        }
-        dir = std.fs.path.dirname(d);
-    }
-    if (!use_path) return null;
-    const wname = std.unicode.utf8ToUtf16LeAllocZ(a, name) catch return null;
-    var out: [1024]u16 = undefined;
-    const n = SearchPathW(null, wname.ptr, null, out.len, &out, null);
-    if (n == 0 or n >= out.len) return null;
-    return .{ .path = std.unicode.utf16LeToUtf8Alloc(a, out[0..n]) catch return null, .in_path = true };
+/// The program file name on this system: "ngrok" -> "ngrok.exe" on Windows.
+pub fn exeName(comptime base: []const u8) []const u8 {
+    return if (@import("builtin").os.tag == .windows) base ++ ".exe" else base;
 }
 
-/// The tunnel's lookup: next to the exe first, then next to the settings.
+/// The tunnel's lookup, also used by the Settings status line, in this
+/// order: `<exe dir>/tools`, `<exe dir>`, `<settings dir>/tools`, then the
+/// PATH folders. Parent folders are never searched: a program dropped one
+/// level up (a Downloads folder, a shared drive) must not be picked up.
 pub fn locateProgram(a: std.mem.Allocator, exe_dir: []const u8, base_dir: []const u8, name: []const u8) ?Found {
-    return locateTool(a, exe_dir, name, false) orelse locateTool(a, base_dir, name, false) orelse locateTool(a, exe_dir, name, true);
+    const local = [_][2][]const u8{ .{ exe_dir, "tools" }, .{ exe_dir, "" }, .{ base_dir, "tools" } };
+    for (local) |l| {
+        if (l[0].len == 0) continue;
+        const p = (if (l[1].len > 0) std.fs.path.join(a, &.{ l[0], l[1], name }) else std.fs.path.join(a, &.{ l[0], name })) catch return null;
+        if (isProgramFile(p)) return .{ .path = p, .in_path = false };
+    }
+    return .{ .path = searchPath(a, name) orelse return null, .in_path = true };
+}
+
+/// PATH only (no current folder, no system folders first: unlike
+/// SearchPathW, a program in the folder DevSpace was started from is not
+/// picked up).
+fn searchPath(a: std.mem.Allocator, name: []const u8) ?[]const u8 {
+    const windows = @import("builtin").os.tag == .windows;
+    const path_env = std.process.getEnvVarOwned(a, "PATH") catch return null;
+    var it = std.mem.tokenizeScalar(u8, path_env, if (windows) ';' else ':');
+    while (it.next()) |d0| {
+        const d = std.mem.trim(u8, d0, if (windows) " \"" else "");
+        if (d.len == 0 or !std.fs.path.isAbsolute(d)) continue; // a relative entry means the current folder
+        const p = std.fs.path.join(a, &.{ d, name }) catch return null;
+        if (isProgramFile(p)) return p;
+    }
+    return null;
+}
+
+/// An existing regular file (POSIX: also executable).
+fn isProgramFile(p: []const u8) bool {
+    const st = std.fs.cwd().statFile(p) catch return false;
+    if (st.kind != .file) return false;
+    if (@import("builtin").os.tag == .windows) return true;
+    return st.mode & 0o111 != 0;
 }
 
 test "web address, classification, loopback" {

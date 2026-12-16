@@ -168,6 +168,9 @@ var snap_arena = std.heap.ArenaAllocator.init(gpa);
 var snapshot: [n_keys]toml.Value = undefined;
 var dirty = false;
 var loading = false;
+/// The ngrok path field is settled (loaded, left, browsed or saved): its
+/// program may be asked for --version. False while it is being typed.
+var ngrok_probe = true;
 
 const Status = enum { none, unsaved, saved, file_changed, reloaded, failed, reset_done };
 /// "Restore default settings" asks first (inline, under the button).
@@ -1063,6 +1066,7 @@ fn portProblem(host: []const u8, port: u16) ?[]const u8 {
 }
 
 fn save() void {
+    ngrok_probe = true;
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
@@ -1250,9 +1254,16 @@ fn command(id: u16, code: u32) void {
     switch (c) {
         .host, .port => if (code == wx.EN_CHANGE) changed(),
         // The status line under the field follows what is typed.
+        // The status line under the field follows what is typed (where the
+        // file is); its --version is asked only once the path is settled:
+        // leaving the field, Browse or Save (never a half-typed path).
         .ngrok_path => if (code == wx.EN_CHANGE) {
+            if (!loading) ngrok_probe = false;
             changed();
             if (!loading) layout();
+        } else if (code == wx.EN_KILLFOCUS and !ngrok_probe) {
+            ngrok_probe = true;
+            layout();
         },
         // These decide which providers are set up (the order list's notes).
         .ngrok_domain, .cf_host, .cf_token => if (code == wx.EN_CHANGE) {
@@ -1324,7 +1335,11 @@ fn command(id: u16, code: u32) void {
             if (sel < providers.len) form.provider = providers[sel][0];
             changed();
         },
-        .ngrok_browse => if (pickExe(a)) |p| setEdit(.ngrok_path, p),
+        .ngrok_browse => if (pickExe(a)) |p| {
+            setEdit(.ngrok_path, p);
+            ngrok_probe = true;
+            layout();
+        },
         .cf_copy => _ = wx.copyText(main.app.hwnd, tokenOf(editText(a, .cf_token))),
         .cf_remove => {
             setEdit(.cf_host, "");
@@ -1899,7 +1914,8 @@ fn toolLine(d: wx.HDC, yy: *i32, x: i32, width: i32, t: toolstatus.Tool, prefix:
     const a = arena.allocator();
     if (exe_dir == null) exe_dir = std.fs.selfExeDirPath(&exe_dir_buf) catch main.app.base_dir;
     const explicit = if (t == .ngrok) std.mem.trim(u8, editText(a, .ngrok_path), " \"") else "";
-    const line = toolstatus.describe(a, t, explicit, exe_dir.?, main.app.base_dir, content, WM_TOOLS);
+    const probe = t != .ngrok or explicit.len == 0 or ngrok_probe;
+    const line = toolstatus.describe(a, t, explicit, exe_dir.?, main.app.base_dir, probe, content, WM_TOOLS);
     const buf = &tool_bufs[@intFromEnum(t)];
     const text = std.fmt.bufPrint(buf, "{s}{s}", .{ prefix, line.text }) catch line.text;
     if (text.len > 0) {

@@ -11,6 +11,7 @@
 const std = @import("std");
 const windows = std.os.windows;
 const ws2 = windows.ws2_32;
+const os = @import("os.zig");
 const tls = std.crypto.tls;
 
 pub const quick_zone = "trycloudflare.com";
@@ -95,6 +96,7 @@ extern "dnsapi" fn DnsRecordListFree(?*DNS_RECORD, c_int) callconv(.winapi) void
 /// The zone's name servers, through the system resolver (the zone always
 /// exists, so nothing negative gets cached).
 fn zoneServers(a: std.mem.Allocator) ![]const std.net.Address {
+    if (!os.is_windows) return zoneServersPosix(a);
     const zone_w = std.unicode.utf8ToUtf16LeStringLiteral(quick_zone);
     var rec: ?*DNS_RECORD = null;
     if (DnsQuery_W(zone_w, 2, 0, null, &rec, null) != 0) return error.NoNameServers;
@@ -115,6 +117,107 @@ fn zoneServers(a: std.mem.Allocator) ![]const std.net.Address {
     return out.items;
 }
 
+/// POSIX: an NS query (recursion desired) to the first IPv4 name server in
+/// /etc/resolv.conf.
+fn zoneServersPosix(a: std.mem.Allocator) ![]const std.net.Address {
+    const conf = std.fs.cwd().readFileAlloc(a, "/etc/resolv.conf", 64 * 1024) catch return error.NoNameServers;
+    var resolver: ?std.net.Address = null;
+    var lines = std.mem.splitScalar(u8, conf, '\n');
+    while (lines.next()) |line| {
+        var it = std.mem.tokenizeAny(u8, line, " \t\r");
+        const key = it.next() orelse continue;
+        if (!std.mem.eql(u8, key, "nameserver")) continue;
+        const ip = it.next() orelse continue;
+        resolver = std.net.Address.parseIp4(ip, 53) catch continue;
+        break;
+    }
+    const server = resolver orelse return error.NoNameServers;
+    var qbuf: [512]u8 = undefined;
+    const id: u16 = std.crypto.random.int(u16);
+    const q = try buildQueryType(&qbuf, id, quick_zone, 2, true);
+    var rbuf: [1500]u8 = undefined;
+    const msg = rbuf[0..try udpExchange(server, q, &rbuf)];
+    var out: std.ArrayList(std.net.Address) = .empty;
+    for (try parseNs(a, msg, id)) |name| {
+        const list = std.net.getAddressList(a, name, 53) catch continue;
+        for (list.addrs) |ad| if (ad.any.family == std.posix.AF.INET) {
+            try out.append(a, ad);
+            break;
+        };
+    }
+    if (out.items.len == 0) return error.NoNameServers;
+    return out.items;
+}
+
+/// Reads a (possibly compressed) name at `pos` into `out` (dotted).
+fn readName(msg: []const u8, pos0: usize, out: *std.ArrayList(u8), a: std.mem.Allocator) !void {
+    var pos = pos0;
+    var jumps: usize = 0;
+    while (true) {
+        if (pos >= msg.len) return error.Truncated;
+        const len = msg[pos];
+        if (len == 0) return;
+        if (len & 0xC0 == 0xC0) {
+            if (pos + 1 >= msg.len) return error.Truncated;
+            jumps += 1;
+            if (jumps > 16) return error.BadName;
+            pos = (@as(usize, len & 0x3F) << 8) | msg[pos + 1];
+            continue;
+        }
+        if (pos + 1 + len > msg.len) return error.Truncated;
+        if (out.items.len > 0) try out.append(a, '.');
+        try out.appendSlice(a, msg[pos + 1 .. pos + 1 + len]);
+        pos += 1 + len;
+    }
+}
+
+/// The NS names in an answer.
+pub fn parseNs(a: std.mem.Allocator, msg: []const u8, id: u16) ![]const []const u8 {
+    if (msg.len < 12) return error.Truncated;
+    if (std.mem.readInt(u16, msg[0..2], .big) != id) return error.WrongId;
+    if (std.mem.readInt(u16, msg[2..4], .big) & 0xF != 0) return error.ServerFailure;
+    const qd = std.mem.readInt(u16, msg[4..6], .big);
+    const an = std.mem.readInt(u16, msg[6..8], .big);
+    var pos: usize = 12;
+    for (0..qd) |_| pos = try skipName(msg, pos) + 4;
+    var out: std.ArrayList([]const u8) = .empty;
+    for (0..an) |_| {
+        pos = try skipName(msg, pos);
+        if (pos + 10 > msg.len) return error.Truncated;
+        const typ = std.mem.readInt(u16, msg[pos..][0..2], .big);
+        const rdlen = std.mem.readInt(u16, msg[pos + 8 ..][0..2], .big);
+        pos += 10;
+        if (pos + rdlen > msg.len) return error.Truncated;
+        if (typ == 2) {
+            var name: std.ArrayList(u8) = .empty;
+            try readName(msg, pos, &name, a);
+            if (name.items.len > 0) try out.append(a, name.items);
+        }
+        pos += rdlen;
+    }
+    return out.items;
+}
+
+/// One UDP query and its answer (3 s timeout).
+fn udpExchange(server: std.net.Address, q: []const u8, rbuf: []u8) !usize {
+    if (os.is_windows) {
+        const sock = try windows.WSASocketW(std.posix.AF.INET, std.posix.SOCK.DGRAM, std.posix.IPPROTO.UDP, null, 0, 0);
+        defer _ = ws2.closesocket(sock);
+        os.setSocketTimeouts(sock, 3000);
+        if (ws2.sendto(sock, q.ptr, @intCast(q.len), 0, &server.any, @intCast(server.getOsSockLen())) == ws2.SOCKET_ERROR) return error.SendFailed;
+        const n = ws2.recvfrom(sock, rbuf.ptr, @intCast(rbuf.len), 0, null, null);
+        if (n <= 0) return error.NoAnswer;
+        return @intCast(n);
+    }
+    const sock = try std.posix.socket(std.posix.AF.INET, std.posix.SOCK.DGRAM | std.posix.SOCK.CLOEXEC, std.posix.IPPROTO.UDP);
+    defer std.posix.close(sock);
+    os.setSocketTimeouts(sock, 3000);
+    _ = std.posix.sendto(sock, q, 0, &server.any, server.getOsSockLen()) catch return error.SendFailed;
+    const n = std.posix.recvfrom(sock, rbuf, 0, null, null) catch return error.NoAnswer;
+    if (n == 0) return error.NoAnswer;
+    return n;
+}
+
 pub fn lookupAuthoritative(a: std.mem.Allocator, host: []const u8, d: *Diag) ![]const std.net.Address {
     const servers = zoneServers(a) catch |e| return d.set(.other, "name servers of {s}: {s}", .{ quick_zone, @errorName(e) });
     var said_missing = false;
@@ -132,9 +235,14 @@ pub fn lookupAuthoritative(a: std.mem.Allocator, host: []const u8, d: *Diag) ![]
 const AResult = union(enum) { addrs: []const std.net.Address, not_found };
 
 pub fn buildQuery(buf: []u8, id: u16, host: []const u8) ![]u8 {
+    // No recursion: authoritative servers answer directly.
+    return buildQueryType(buf, id, host, 1, false);
+}
+
+fn buildQueryType(buf: []u8, id: u16, host: []const u8, qtype: u16, recursion: bool) ![]u8 {
     var w: std.Io.Writer = .fixed(buf);
     try w.writeInt(u16, id, .big);
-    try w.writeInt(u16, 0x0000, .big); // standard query, no recursion: authoritative servers answer directly
+    try w.writeInt(u16, if (recursion) 0x0100 else 0x0000, .big);
     try w.writeInt(u16, 1, .big);
     try w.writeInt(u16, 0, .big);
     try w.writeInt(u16, 0, .big);
@@ -146,7 +254,7 @@ pub fn buildQuery(buf: []u8, id: u16, host: []const u8) ![]u8 {
         try w.writeAll(label);
     }
     try w.writeByte(0);
-    try w.writeInt(u16, 1, .big); // A
+    try w.writeInt(u16, qtype, .big); // A or NS
     try w.writeInt(u16, 1, .big); // IN
     return w.buffered();
 }
@@ -193,14 +301,8 @@ fn queryA(a: std.mem.Allocator, server: std.net.Address, host: []const u8) !ARes
     var qbuf: [512]u8 = undefined;
     const id: u16 = std.crypto.random.int(u16);
     const q = try buildQuery(&qbuf, id, host);
-    const sock = try windows.WSASocketW(std.posix.AF.INET, std.posix.SOCK.DGRAM, std.posix.IPPROTO.UDP, null, 0, 0);
-    defer _ = ws2.closesocket(sock);
-    const timeout: u32 = 3000;
-    _ = ws2.setsockopt(sock, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&timeout), 4);
-    if (ws2.sendto(sock, q.ptr, @intCast(q.len), 0, &server.any, @intCast(server.getOsSockLen())) == ws2.SOCKET_ERROR) return error.SendFailed;
     var rbuf: [1500]u8 = undefined;
-    const n = ws2.recvfrom(sock, &rbuf, rbuf.len, 0, null, null);
-    if (n <= 0) return error.NoAnswer;
+    const n = try udpExchange(server, q, &rbuf);
     return parseA(a, rbuf[0..@intCast(n)], id);
 }
 
@@ -211,9 +313,7 @@ fn post(a: std.mem.Allocator, bundle: std.crypto.Certificate.Bundle, host: []con
     addr.setPort(443);
     const stream = try std.net.tcpConnectToAddress(addr);
     defer stream.close();
-    const timeout: u32 = 15_000;
-    _ = ws2.setsockopt(stream.handle, ws2.SOL.SOCKET, ws2.SO.RCVTIMEO, std.mem.asBytes(&timeout), 4);
-    _ = ws2.setsockopt(stream.handle, ws2.SOL.SOCKET, ws2.SO.SNDTIMEO, std.mem.asBytes(&timeout), 4);
+    os.setSocketTimeouts(stream.handle, 15_000);
 
     const bufs = try a.alloc(u8, tls.Client.min_buffer_len * 4 + 4096);
     const sock_read = bufs[0..tls.Client.min_buffer_len];
