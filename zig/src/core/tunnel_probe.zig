@@ -292,7 +292,8 @@ pub fn checkReply(resp: []const u8, d: *Diag) !void {
         const n = si.object.get("name") orelse break :blk "";
         break :blk if (n == .string) n.string else "";
     };
-    if (!std.mem.eql(u8, name, "devspace-go")) return d.set(.other, "POST /mcp: answered by \"{s}\", not devspace-go", .{name});
+    // "devspace-go" is the name before 3.0 (an older DevSpace still counts).
+    if (!std.mem.eql(u8, name, "devspace") and !std.mem.eql(u8, name, "devspace-go")) return d.set(.other, "POST /mcp: answered by \"{s}\", not DevSpace", .{name});
 }
 
 test "DNS query and answer parsing" {

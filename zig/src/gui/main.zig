@@ -586,17 +586,17 @@ fn onShutdownRequest() void {
 
 fn demo() void {
     log.activity("open_default_workspace  L:\\Projekty  ok  2 ms");
-    log.activity("read  L:\\Projekty\\02_AI_i_LLM\\Agenci_i_Automatyzacja_Kodu\\devspace-go\\zig\\src\\gui\\main.zig  ok  3 ms");
-    log.activity("grep  \"fn report\"  L:\\Projekty\\02_AI_i_LLM\\Agenci_i_Automatyzacja_Kodu\\devspace-go\\zig\\src\\core  ok  14 ms");
+    log.activity("read  D:\\Projects\\my-app\\src\\gui\\main.zig  ok  3 ms");
+    log.activity("grep  \"fn report\"  D:\\Projects\\my-app\\src\\core  ok  14 ms");
     log.status("{s}", .{tr("tunnel.dns_delayed")});
     log.activity("bash  cd zig && zig build test --summary all  kod 1  3.2 s");
-    log.activity("edit  L:\\Projekty\\02_AI_i_LLM\\Agenci_i_Automatyzacja_Kodu\\devspace-go\\zig\\src\\core\\tunnel.zig  błąd: edit 1: oldText not found in file  1 ms");
+    log.activity("edit  D:\\Projects\\my-app\\src\\core\\tunnel.zig  błąd: edit 1: oldText not found in file  1 ms");
     log.err("Nie udało się uruchomić tunelu ngrok: konto nie ma zapisanego tokenu uwierzytelniającego (wpisz go poleceniem ngrok config add-authtoken), więc próbuję następnego dostawcy z listy.", .{});
     log.activity("bash  python -m pytest tests\\resilience\\m1.py -k \"tunnel and not slow\" --maxfail=1 -q (w tle)  ok  41 ms");
     log.activity("bash  Start-Sleep 400  przekroczony czas  5 min 0 s");
     log.activity("move  L:\\Projekty\\stare\\notatki-z-wdrożenia-źródła.md -> L:\\Projekty\\archiwum\\notatki-z-wdrożenia-źródła.md  ok  4 ms");
     log.detail("server listening on 127.0.0.1:17793", .{});
-    log.activity("write  L:\\Projekty\\02_AI_i_LLM\\Agenci_i_Automatyzacja_Kodu\\devspace-go\\docs\\Zażółć-gęślą-jaźń.md  ok  6 ms");
+    log.activity("write  D:\\Projects\\my-app\\docs\\Zażółć-gęślą-jaźń.md  ok  6 ms");
     onTunnel(null, .{ .kind = .active, .provider = .quick, .label = "Cloudflare", .url = "https://przykladowa-nazwa-tunelu.trycloudflare.com" });
 }
 
@@ -1652,6 +1652,10 @@ fn run(inst: w.HINSTANCE) !i32 {
             app.after_crash = true;
         } else if (std.mem.eql(u8, a, "--no-supervise")) {
             no_supervise = true;
+        } else if (argValue(a, "--apply-update")) |v| {
+            return updateHelper(arena, args, v);
+        } else if (std.mem.eql(u8, a, "--rollback-update")) {
+            return updateHelper(arena, args, null);
         } else if (argValue(a, "--size")) |v| {
             var it = std.mem.splitScalar(u8, v, 'x');
             const sw = std.fmt.parseInt(i32, it.next() orelse "", 10) catch 0;
@@ -1668,6 +1672,7 @@ fn run(inst: w.HINSTANCE) !i32 {
     // Language and log folder from the settings, if they can be read now.
     var lang: []const u8 = "auto";
     var open_start = true;
+    var update_auto = false;
     var state_dir = try std.fs.path.join(arena, &.{ app.base_dir, ".devspace-state" });
     {
         var prob: config.Problem = .{};
@@ -1678,6 +1683,7 @@ fn run(inst: w.HINSTANCE) !i32 {
             state_dir = try arena.dupe(u8, cfg.state_dir);
             open_start = if (app.startup) cfg.gui_startup_run else cfg.gui_start_server;
             app.tray_on = cfg.gui_tray;
+            update_auto = cfg.gui_update_check;
             app.port = cfg.port;
             app.host.set(cfg.host);
             app.state_dir.set(cfg.state_dir);
@@ -1746,6 +1752,10 @@ fn run(inst: w.HINSTANCE) !i32 {
     } else if (app.port != 0) {
         if (std.Thread.spawn(.{}, detectOther, .{})) |t| t.detach() else |_| {}
     }
+    // Updates: at most once a day, only in a real start (the supervised
+    // window) or when a test points the updater at its mock server.
+    if (update_auto and app.shot == null and (child or std.process.hasEnvVarConstant("DEVSPACE_TEST_UPDATE_URL")) and core.updater.dueToday(state_dir))
+        settings.startUpdateCheck(true);
     _ = w.SetTimer(hwnd, timer_poll, 1500, null);
     if (app.shot != null) _ = w.SetTimer(hwnd, timer_shot, app.shot_after_ms, null);
 
@@ -1792,6 +1802,62 @@ fn noteCrash(a: std.mem.Allocator) void {
 
 /// Debug builds only (tests): DEVSPACE_TEST_SUPERVISE_MIN_MS shortens the
 /// minute a window must have run before a crash restarts it.
+// ------------------------------------------------------------------ updates
+
+/// Closes the window for an update (no tray hiding; the service stops first).
+pub fn quitForUpdate() void {
+    app.exiting = true;
+    if (app.hwnd) |h| _ = wx.PostMessageW(h, wx.WM_CLOSE, 0, 0);
+}
+
+extern "kernel32" fn OpenProcess(u32, w.BOOL, u32) callconv(.winapi) ?std.os.windows.HANDLE;
+extern "kernel32" fn WaitForSingleObject(std.os.windows.HANDLE, u32) callconv(.winapi) u32;
+
+/// The update helper (`--apply-update=<stage>` or `--rollback-update`, with
+/// `--wait-pid`, `--target`, `--config`): waits for the old window to exit,
+/// swaps the exes (core.updater) and starts the window again from `--target`.
+fn updateHelper(a: std.mem.Allocator, args: []const [:0]u8, stage: ?[]const u8) !i32 {
+    var target: []const u8 = "";
+    var cfg: []const u8 = "";
+    var pid: u32 = 0;
+    for (args[1..]) |x| {
+        if (argValue(x, "--target")) |v| target = v;
+        if (argValue(x, "--config")) |v| cfg = v;
+        if (argValue(x, "--wait-pid")) |v| pid = std.fmt.parseInt(u32, v, 10) catch 0;
+    }
+    if (target.len == 0) return 2;
+    if (pid != 0) if (OpenProcess(0x00100000, 0, pid)) |h| { // SYNCHRONIZE
+        _ = WaitForSingleObject(h, 60_000); // bounded: the window closes in seconds
+        std.os.windows.CloseHandle(h);
+    };
+    var failed: ?anyerror = null;
+    var tries: u32 = 0;
+    while (tries < 20) : (tries += 1) { // the supervisor may hold the file a moment longer
+        failed = null;
+        if (stage) |st| core.updater.install(st, target) catch |e| {
+            failed = e;
+        } else core.updater.rollback(target) catch |e| {
+            failed = e;
+        };
+        if (failed == null) break;
+        std.Thread.sleep(250 * std.time.ns_per_ms);
+    }
+    if (failed) |e| {
+        var tb: [256]u16 = undefined;
+        var mb: [200]u8 = undefined;
+        const m = std.fmt.bufPrint(&mb, "DevSpace: {s}", .{@errorName(e)}) catch "DevSpace";
+        if (std.process.hasEnvVarConstant("DEVSPACE_TEST_UPDATE_URL") == false)
+            _ = w.MessageBoxW(null, wx.utf16z(&tb, m).ptr, L("DevSpace"), 0x10);
+    }
+    const exe = try std.fs.path.join(a, &.{ target, "devspace-gui.exe" });
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.append(a, exe);
+    if (cfg.len > 0) try argv.append(a, try std.fmt.allocPrint(a, "--config={s}", .{cfg}));
+    var child = std.process.Child.init(argv.items, a);
+    child.spawn() catch return 1;
+    return if (failed == null) 0 else 1;
+}
+
 fn superviseMinMs() u64 {
     if (@import("builtin").mode == .Debug) {
         var b: [32]u8 = undefined;

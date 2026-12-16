@@ -317,7 +317,7 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
     if (std.mem.eql(u8, path, "/healthz")) {
-        const body = try std.fmt.allocPrint(arena, "{{\"ok\":true,\"name\":\"devspace-go\",\"pid\":{d},\"kind\":\"{s}\"}}", .{ windows.GetCurrentProcessId(), server.kind });
+        const body = try std.fmt.allocPrint(arena, "{{\"ok\":true,\"name\":\"devspace\",\"pid\":{d},\"kind\":\"{s}\"}}", .{ windows.GetCurrentProcessId(), server.kind });
         return req.respond(body, .{ .extra_headers = &.{
             .{ .name = "content-type", .value = "application/json" },
             .{ .name = "cache-control", .value = "no-store" },

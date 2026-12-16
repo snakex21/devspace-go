@@ -159,6 +159,8 @@ provider = 'off'
         other_test()
     if os.environ.get("GUI_TEST_STARTUP", "1") == "1":
         startup_tray_test()
+    if os.environ.get("GUI_TEST_RESET", "1") == "1":
+        reset_test()
     if os.environ.get("GUI_TEST_X2") == "1":
         x2_test()
     failed = [n for n, ok in RESULTS if not ok]
@@ -314,6 +316,65 @@ def gui_windows():
 
 S_START_SERVER, S_WITH_WINDOWS, S_STARTUP_RUN, S_TRAY, S_SHORTCUT_FIX = 249, 250, 251, 252, 253
 TRAY_SHOW, TRAY_EXIT = 140, 143
+
+
+S_RESET_ALL, S_RESET_NEW_SECRET, S_RESET_DO, S_RESET_CANCEL, S_RESET_SERVER, S_RESET_LOOK, S_RESET_START = 254, 255, 256, 257, 258, 259, 260
+
+
+def reset_test():
+    """Restore default settings: asks first, keeps a .bak copy, keeps the
+    secret path unless asked for a new one; per-section links."""
+    work = os.path.join(WORK, "reset")
+    ws = os.path.join(work, "ws")
+    os.makedirs(ws, exist_ok=True)
+    for n in os.listdir(work):
+        if ".bak-" in n:
+            os.remove(os.path.join(work, n))
+    cfg = os.path.join(work, "devspace.toml")
+    secret = "resettestsecret00000000000000abc"
+    original = (f"[server]\nport = {PORT + 12}\nlang = 'pl'\nstate_dir = 'state'\nsecret_path = '{secret}'\n[workspaces]\nroots = ['{ws}']\n"
+                "[tunnel]\nprovider = 'off'\n[gui]\ntheme = 'dark'\nstart_server = false\n")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(original)
+    p = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-supervise", "--view=settings"])
+    try:
+        h = wait_for(lambda: window_of(p.pid), 15) and window_of(p.pid)
+        time.sleep(0.8)
+        c = descendants(h)
+        vis = lambda i: user32.IsWindowVisible(ctypes.c_void_p(c[i])) != 0
+        click(c[S_RESET_ALL])
+        asked = wait_for(lambda: vis(S_RESET_DO) and vis(S_RESET_CANCEL) and vis(S_RESET_NEW_SECRET), 3)
+        click(c[S_RESET_CANCEL])
+        time.sleep(0.3)
+        check("R1 restore asks first; Cancel changes nothing", asked and not vis(S_RESET_DO) and open(cfg, encoding="utf-8").read() == original)
+        click(c[S_RESET_ALL])
+        click(c[S_RESET_DO])
+        baks = lambda: sorted(n for n in os.listdir(work) if n.startswith("devspace.toml.bak-"))
+        ok = wait_for(lambda: len(baks()) == 1, 5)
+        text = open(cfg, encoding="utf-8").read()
+        check("R2 restore: backup with the old settings, defaults written, secret path kept",
+              ok and open(os.path.join(work, baks()[0]), encoding="utf-8").read() == original
+              and "port = 7676" in text and secret in text and "# DevSpace settings" in text, str(baks()))
+        time.sleep(1.1)
+        click(c[S_RESET_ALL])
+        click(c[S_RESET_NEW_SECRET])
+        click(c[S_RESET_DO])
+        ok = wait_for(lambda: len(baks()) == 2, 5)
+        check("R3 with a new secret address: the secret changes", ok and secret not in open(cfg, encoding="utf-8").read())
+        # Per section: Appearance back to defaults, then Save.
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write(original)
+        time.sleep(2.5)  # the settings view notices the outside change
+        click(c[S_RESET_LOOK])
+        click(c[S_SAVE])
+        check("R4 per-section restore (appearance): theme back to system after Save",
+              wait_for(lambda: "theme = 'system'" in open(cfg, encoding="utf-8").read() or 'theme = "system"' in open(cfg, encoding="utf-8").read(), 5)
+              and f"port = {PORT + 12}" in open(cfg, encoding="utf-8").read())
+        user32.PostMessageW(ctypes.c_void_p(h), WM_CLOSE, 0, 0)
+        p.wait(20)
+    finally:
+        if p.poll() is None:
+            p.kill()
 
 
 def startup_tray_test():

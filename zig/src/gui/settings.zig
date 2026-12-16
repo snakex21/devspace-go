@@ -31,6 +31,7 @@ const Provider = config.TunnelProvider;
 const L = wx.L;
 const pal = theme.pal;
 const gpa = std.heap.page_allocator;
+const log = core.log;
 
 pub const page_class = L("DevSpaceSettingsPage");
 const content_class = L("DevSpaceSettingsContent");
@@ -91,6 +92,18 @@ const C = enum(u16) {
     startup_run,
     tray,
     shortcut_fix,
+    reset_all,
+    reset_new_secret,
+    reset_do,
+    reset_cancel,
+    reset_server,
+    reset_look,
+    reset_start,
+    update_auto,
+    update_check,
+    update_install,
+    update_changes,
+    update_rollback,
 };
 const n_order = config.default_order.len;
 
@@ -142,6 +155,7 @@ const Form = struct {
     start_with_windows: bool = false,
     startup_run: bool = true,
     tray: bool = false,
+    update_auto: bool = true,
     /// The Startup shortcut points to another exe (shown with "Fix shortcut").
     shortcut_stale: bool = false,
     lang: Buf = .{},
@@ -154,7 +168,9 @@ var snapshot: [n_keys]toml.Value = undefined;
 var dirty = false;
 var loading = false;
 
-const Status = enum { none, unsaved, saved, file_changed, reloaded, failed };
+const Status = enum { none, unsaved, saved, file_changed, reloaded, failed, reset_done };
+/// "Restore default settings" asks first (inline, under the button).
+var confirm_reset = false;
 var status: Status = .none;
 var status_text: Buf = .{};
 
@@ -187,6 +203,7 @@ const keys = [_]Key{
     .{ .table = "gui", .key = "start_with_windows" },
     .{ .table = "gui", .key = "startup_run" },
     .{ .table = "gui", .key = "tray" },
+    .{ .table = "gui", .key = "update_check" },
 };
 const n_keys = keys.len;
 
@@ -231,6 +248,7 @@ fn current(a: std.mem.Allocator) [n_keys]toml.Value {
         .{ .boolean = form.start_with_windows },
         .{ .boolean = form.startup_run },
         .{ .boolean = form.tray },
+        .{ .boolean = form.update_auto },
     };
 }
 
@@ -280,6 +298,151 @@ const LB_SETCURSEL: u32 = 0x186;
 const LB_GETCURSEL: u32 = 0x188;
 const LB_GETITEMHEIGHT: u32 = 0x1A1;
 const CB_SETITEMHEIGHT: u32 = 0x153;
+const CB_SETMINVISIBLE: u32 = 0x1701;
+const CB_GETCOMBOBOXINFO: u32 = 0x164;
+const CB_GETDROPPEDSTATE: u32 = 0x157;
+const CBN_CLOSEUP: u32 = 8;
+const CBS_OWNERDRAWFIXED: u32 = 0x10;
+const CBS_HASSTRINGS: u32 = 0x200;
+const WM_DRAWITEM: u32 = 0x2B;
+const LB_GETTOPINDEX: u32 = 0x18E;
+const LB_SETTOPINDEX: u32 = 0x197;
+
+// ------------------------------------------------------- language list
+
+const DRAWITEMSTRUCT = extern struct { CtlType: u32, CtlID: u32, itemID: u32, itemAction: u32, itemState: u32, hwndItem: ?w.HWND, hDC: wx.HDC, rcItem: w.RECT, itemData: usize };
+const COMBOBOXINFO = extern struct { cbSize: u32 = @sizeOf(COMBOBOXINFO), rcItem: w.RECT = undefined, rcButton: w.RECT = undefined, stateButton: u32 = 0, hwndCombo: ?w.HWND = null, hwndItem: ?w.HWND = null, hwndList: ?w.HWND = null };
+const SubclassProc = fn (w.HWND, u32, w.WPARAM, w.LPARAM, usize, usize) callconv(.winapi) w.LRESULT;
+extern "comctl32" fn SetWindowSubclass(w.HWND, *const SubclassProc, usize, usize) callconv(.winapi) w.BOOL;
+extern "comctl32" fn DefSubclassProc(w.HWND, u32, w.WPARAM, w.LPARAM) callconv(.winapi) w.LRESULT;
+extern "user32" fn SystemParametersInfoW(u32, u32, ?*anyopaque, u32) callconv(.winapi) w.BOOL;
+extern "kernel32" fn GetTickCount() callconv(.winapi) u32;
+extern "user32" fn DrawTextW(wx.HDC, [*]const u16, i32, *w.RECT, u32) callconv(.winapi) i32;
+
+/// Row height: the tallest name (DT_CALCRECT with the fallback fonts GDI
+/// picks for each script) plus room, so no script is clipped.
+extern "gdi32" fn GetDeviceCaps(?*anyopaque, i32) callconv(.winapi) i32;
+fn sysDpi() u32 {
+    const dc = wx.GetDC(null);
+    defer _ = wx.ReleaseDC(null, dc);
+    const v = GetDeviceCaps(dc, 90); // LOGPIXELSY: the system DPI
+    return if (v > 0) @intCast(v) else 96;
+}
+
+fn langRowHeight() i32 {
+    const ct = content orelse return px(28);
+    const dc = wx.GetDC(ct);
+    defer _ = wx.ReleaseDC(ct, dc);
+    const old = wx.SelectObject(dc, main.app.font);
+    defer _ = wx.SelectObject(dc, old);
+    var hmax: i32 = wx.textHeight(dc);
+    var b: [128]u16 = undefined;
+    for (native) |n| {
+        const z = wx.utf16z(&b, n[1]);
+        var r: w.RECT = .{ .left = 0, .top = 0, .right = 1000, .bottom = 0 };
+        _ = DrawTextW(dc, z.ptr, @intCast(z.len), &r, 0x400 | 0x20 | 0x800); // DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX
+        hmax = @max(hmax, r.bottom - r.top);
+    }
+    return hmax + px(10);
+}
+
+/// Every row on one baseline: the text box is the base font's height,
+/// centred in the row, whatever script the name uses.
+fn drawLangItem(d: *const DRAWITEMSTRUCT) void {
+    if (d.itemID == 0xFFFFFFFF) return;
+    const selected = d.itemState & 0x1 != 0; // ODS_SELECTED
+    const field = d.itemState & 0x1000 != 0; // ODS_COMBOBOXEDIT
+    gdi.fillRect(d.hDC, d.rcItem, if (selected and !field) pal.hover_bg else pal.value_bg);
+    var b: [256]u16 = undefined;
+    const n = w.SendMessageW(d.hwndItem.?, 0x148, d.itemID, @bitCast(@intFromPtr(&b)));
+    if (n <= 0) return;
+    const old = wx.SelectObject(d.hDC, main.app.font);
+    defer _ = wx.SelectObject(d.hDC, old);
+    const th = wx.textHeight(d.hDC);
+    const top = d.rcItem.top + @divTrunc(d.rcItem.bottom - d.rcItem.top - th, 2);
+    var r: w.RECT = .{ .left = d.rcItem.left + px(8), .top = top, .right = d.rcItem.right - px(4), .bottom = top + th };
+    _ = wx.SetBkMode(d.hDC, 1);
+    _ = w.SetTextColor(d.hDC, if (selected and !field) pal.text else pal.text);
+    _ = DrawTextW(d.hDC, &b, @intCast(n), &r, 0x20 | 0x800 | 0x8000 | 0x100); // SINGLELINE | NOPREFIX | END_ELLIPSIS | NOCLIP (top-aligned: same baseline)
+}
+
+const lang_sub_id: usize = 0x4C414E47;
+var wheel_acc: i32 = 0;
+var search_buf: [32]u8 = undefined;
+var search_len: usize = 0;
+var search_tick: u32 = 0;
+
+fn langComboHooks() void {
+    const h = hc(.lang) orelse return;
+    _ = SetWindowSubclass(h, langComboProc, lang_sub_id, 0);
+    var info: COMBOBOXINFO = .{};
+    if (w.SendMessageW(h, CB_GETCOMBOBOXINFO, 0, @bitCast(@intFromPtr(&info))) != 0) if (info.hwndList) |l| {
+        _ = SetWindowSubclass(l, langListProc, lang_sub_id, 0);
+    };
+}
+
+/// The wheel moves the system's "lines per notch" rows (usually 3); high-
+/// resolution wheels add up until a row is due.
+fn langListProc(h: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM, _: usize, _: usize) callconv(.winapi) w.LRESULT {
+    if (msg == wx.WM_MOUSEWHEEL) {
+        var lines: u32 = 3;
+        _ = SystemParametersInfoW(0x68, 0, &lines, 0); // SPI_GETWHEELSCROLLLINES
+        if (lines == 0) return 0;
+        if (lines == 0xFFFFFFFF) lines = 14; // "one screen"
+        const delta: i16 = @bitCast(@as(u16, @truncate(wp >> 16)));
+        wheel_acc += delta;
+        const per_row = @max(1, @divTrunc(120, @as(i32, @intCast(lines))));
+        const rows = @divTrunc(wheel_acc, per_row);
+        if (rows != 0) {
+            wheel_acc -= rows * per_row;
+            const topi: i32 = @intCast(w.SendMessageW(h, LB_GETTOPINDEX, 0, 0));
+            _ = w.SendMessageW(h, LB_SETTOPINDEX, @intCast(@max(0, topi - rows)), 0);
+        }
+        return 0;
+    }
+    if (msg == 0x0102) if (hc(.lang)) |c| {
+        typeSearch(c, @truncate(wp));
+        return 0;
+    };
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+fn langComboProc(h: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM, _: usize, _: usize) callconv(.winapi) w.LRESULT {
+    if (msg == 0x0102 and wp >= 0x20) {
+        typeSearch(h, @truncate(wp));
+        return 0;
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+/// "pol" jumps to Polski: letters typed within a second form a prefix,
+/// matched against the native name and the language code.
+fn typeSearch(combo: w.HWND, ch: u16) void {
+    if (ch < 0x20) return;
+    const now = GetTickCount();
+    if (now -% search_tick > 1000) search_len = 0;
+    search_tick = now;
+    var cb: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(ch, &cb) catch return;
+    if (search_len + n > search_buf.len) return;
+    @memcpy(search_buf[search_len..][0..n], cb[0..n]);
+    search_len += n;
+    const q = search_buf[0..search_len];
+    var found: ?usize = null;
+    for (lang_codes[0..lang_count], 1..) |code, i| {
+        const name = nativeName(code);
+        if ((name.len >= q.len and std.ascii.eqlIgnoreCase(name[0..q.len], q)) or (code.len >= q.len and std.ascii.eqlIgnoreCase(code[0..q.len], q))) {
+            found = i;
+            break;
+        }
+    }
+    const idx = found orelse return;
+    _ = w.SendMessageW(combo, w.CB_SETCURSEL, idx, 0);
+    // Closed: apply now, like choosing with the mouse; open: on close.
+    if (w.SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0) == 0) {
+        if (content) |ct| _ = w.SendMessageW(ct, w.WM_COMMAND, (@as(usize, w.CBN_SELCHANGE) << 16) | @intFromEnum(C.lang), @bitCast(@intFromPtr(combo)));
+    }
+}
 const WM_CTLCOLORLISTBOX: u32 = 0x134;
 
 const texts = [_]struct { C, []const u8 }{
@@ -297,6 +460,18 @@ const texts = [_]struct { C, []const u8 }{
     .{ .startup_run, "settings.startup_run" },
     .{ .tray, "settings.tray" },
     .{ .shortcut_fix, "settings.shortcut_fix" },
+    .{ .reset_all, "settings.reset_all" },
+    .{ .reset_new_secret, "settings.reset_new_secret" },
+    .{ .reset_do, "settings.reset_do" },
+    .{ .reset_cancel, "settings.reset_cancel" },
+    .{ .reset_server, "settings.reset_section" },
+    .{ .reset_look, "settings.reset_section" },
+    .{ .reset_start, "settings.reset_section" },
+    .{ .update_auto, "settings.update_auto" },
+    .{ .update_check, "settings.update_check" },
+    .{ .update_install, "settings.update_install" },
+    .{ .update_changes, "settings.update_changes" },
+    .{ .update_rollback, "settings.update_rollback" },
 };
 
 const providers = [_]struct { Provider, []const u8 }{
@@ -396,6 +571,7 @@ fn syncChecks() void {
     check(.start_with_windows, form.start_with_windows);
     check(.startup_run, form.startup_run);
     check(.tray, form.tray);
+    check(.update_auto, form.update_auto);
 }
 
 pub fn create(parent: w.HWND) ?w.HWND {
@@ -425,7 +601,10 @@ pub fn create(parent: w.HWND) ?w.HWND {
     make(ct, .ro, L("LISTBOX"), 0, w.WS_TABSTOP | w.WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT);
     button(ct, .ro_add, w.BS_PUSHBUTTON);
     button(ct, .ro_remove, w.BS_PUSHBUTTON);
-    make(ct, .lang, L("COMBOBOX"), 0, w.WS_TABSTOP | w.CBS_DROPDOWNLIST | w.WS_VSCROLL);
+    // Owner-drawn (one baseline for every script), 14 rows visible, own
+    // wheel steps and type-to-search (langCombo*).
+    make(ct, .lang, L("COMBOBOX"), 0, w.WS_TABSTOP | w.CBS_DROPDOWNLIST | w.WS_VSCROLL | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
+    langComboHooks();
     button(ct, .theme_system, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
     button(ct, .theme_light, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
     button(ct, .theme_dark, wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
@@ -447,6 +626,13 @@ pub fn create(parent: w.HWND) ?w.HWND {
     button(ct, .startup_run, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
     button(ct, .tray, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
     button(ct, .shortcut_fix, w.BS_PUSHBUTTON);
+    button(ct, .reset_all, w.BS_PUSHBUTTON);
+    button(ct, .reset_new_secret, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    button(ct, .reset_do, w.BS_PUSHBUTTON);
+    button(ct, .reset_cancel, w.BS_PUSHBUTTON);
+    for ([_]C{ .reset_server, .reset_look, .reset_start }) |c| button(ct, c, w.BS_PUSHBUTTON);
+    button(ct, .update_auto, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
+    for ([_]C{ .update_check, .update_install, .update_changes, .update_rollback }) |c| button(ct, c, w.BS_PUSHBUTTON);
     edit(ct, .ngrok_domain, 0);
     edit(ct, .ngrok_path, 0);
     button(ct, .ngrok_browse, w.BS_PUSHBUTTON);
@@ -474,6 +660,17 @@ pub fn create(parent: w.HWND) ?w.HWND {
     for (ctls[@intFromEnum(C.ro) - 200 ..]) |h| skin.setOnCard(h);
     skin.setRole(hc(.ord_default), .link);
     skin.setRole(hc(.shortcut_fix), .secondary);
+    skin.setRole(hc(.reset_all), .secondary);
+    skin.setRole(hc(.reset_do), .primary);
+    skin.setRole(hc(.reset_cancel), .secondary);
+    for ([_]C{ .reset_server, .reset_look, .reset_start }) |c| skin.setRole(hc(c), .link);
+    // Header links sit on the page, not on a card.
+    for ([_]C{ .reset_server, .reset_look, .reset_start }) |c| skin.setOnPage(hc(c));
+    skin.setRole(hc(.update_check), .secondary);
+    skin.setRole(hc(.update_install), .primary);
+    skin.setRole(hc(.update_changes), .link);
+    skin.setRole(hc(.update_rollback), .secondary);
+    for ([_]C{ .start_server, .start_with_windows, .startup_run, .tray, .shortcut_fix, .reset_all, .reset_new_secret, .reset_do, .reset_cancel, .update_auto, .update_check, .update_install, .update_changes, .update_rollback }) |c| skin.setOnCard(hc(c));
     if (hc(.restart)) |h| _ = w.ShowWindow(h, w.SW_HIDE);
     retext();
     return page;
@@ -492,6 +689,12 @@ pub fn setFonts() void {
     for ([_]C{ .lang, .provider }) |c| if (hc(c)) |h| {
         _ = w.SendMessageW(h, CB_SETITEMHEIGHT, @bitCast(@as(isize, -1)), ch - px(6));
     };
+    if (hc(.lang)) |h| {
+        _ = w.SendMessageW(h, CB_SETITEMHEIGHT, 0, langRowHeight());
+        // The control divides this count by the system DPI scale (measured at
+        // 100 % and 150 %): scale it up to get about 14 rows.
+        _ = w.SendMessageW(h, CB_SETMINVISIBLE, @intCast(@divTrunc(14 * @as(i32, @intCast(sysDpi())) + 48, 96)), 0);
+    }
     layout();
 }
 
@@ -573,6 +776,7 @@ pub fn load() void {
     form.start_with_windows = doc.getBool("gui", "start_with_windows") orelse false;
     form.startup_run = doc.getBool("gui", "startup_run") orelse true;
     form.tray = doc.getBool("gui", "tray") orelse false;
+    form.update_auto = doc.getBool("gui", "update_check") orelse true;
     checkShortcut(a);
     const named = readNamed(a);
     setEdit(.cf_host, named.hostname);
@@ -890,7 +1094,7 @@ fn save() void {
     };
     // The Startup shortcut follows the checkbox (only when it changed, so a
     // stale one is fixed by the button, not silently).
-    if (cur[n_keys - 3].boolean != snapshot[n_keys - 3].boolean) applyShortcut(a, form.start_with_windows);
+    if (cur[n_keys - 4].boolean != snapshot[n_keys - 4].boolean) applyShortcut(a, form.start_with_windows);
     load();
     applyLive();
     setStatus(.saved);
@@ -1103,7 +1307,7 @@ fn command(id: u16, code: u32) void {
             main.setActivity(form.activity_on);
             changed();
         },
-        .lang => if (code == w.CBN_SELCHANGE and !loading) {
+        .lang => if ((code == w.CBN_SELCHANGE or code == CBN_CLOSEUP) and !loading) {
             const sel: usize = @intCast(@max(0, w.SendMessageW(hc(.lang).?, w.CB_GETCURSEL, 0, 0)));
             form.lang.set(if (sel == 0 or sel > lang_count) "auto" else lang_codes[sel - 1]);
             changed();
@@ -1142,6 +1346,14 @@ fn command(id: u16, code: u32) void {
             main.updateRestartNeeded();
         },
         .restart => main.restartService(),
+        .update_auto => if (!loading) {
+            form.update_auto = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
+            changed();
+        },
+        .update_check => startUpdateCheck(false),
+        .update_install => startUpdateDownload(),
+        .update_changes => showChanges(),
+        .update_rollback => runUpdateHelper(true),
         .start_server, .start_with_windows, .startup_run, .tray => if (!loading) {
             const on = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
             switch (c) {
@@ -1150,6 +1362,63 @@ fn command(id: u16, code: u32) void {
                 .startup_run => form.startup_run = on,
                 else => form.tray = on,
             }
+            changed();
+            layout();
+        },
+        .reset_all => {
+            confirm_reset = true;
+            check(.reset_new_secret, false);
+            layout();
+            if (hc(.reset_cancel)) |h| _ = w.SetFocus(h);
+        },
+        .reset_new_secret => {},
+        .reset_cancel => {
+            confirm_reset = false;
+            layout();
+        },
+        .reset_do => {
+            confirm_reset = false;
+            const fresh = w.SendMessageW(hc(.reset_new_secret).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
+            if (config.resetToDefaults(gpa, a, main.app.cfg_path, main.app.base_dir, fresh)) |bak| {
+                load();
+                applyLive();
+                status_text.set(i18n.t(a, "settings.reset_done", &.{std.fs.path.basename(bak)}));
+                setStatus(.reset_done);
+                main.updateRestartNeeded();
+            } else |e| {
+                status_text.set(i18n.t(a, "settings.not_saved", &.{@errorName(e)}));
+                setStatus(.failed);
+            }
+            layout();
+        },
+        .reset_server => {
+            // Defaults of this section in the form; "Save" writes them.
+            setEdit(.host, "127.0.0.1");
+            var pb: [8]u8 = undefined;
+            setEdit(.port, std.fmt.bufPrint(&pb, "{d}", .{config.default_port}) catch "7676");
+            changed();
+        },
+        .reset_look => {
+            form.lang.set("auto");
+            form.theme = .system;
+            form.activity_on = true;
+            const was = loading;
+            loading = true;
+            fillCombos();
+            syncChecks();
+            loading = was;
+            changed();
+        },
+        .reset_start => {
+            form.start_server = true;
+            form.start_with_windows = false;
+            form.startup_run = true;
+            form.tray = false;
+            const was = loading;
+            loading = true;
+            fillCombos();
+            syncChecks();
+            loading = was;
             changed();
             layout();
         },
@@ -1339,6 +1608,10 @@ fn layoutInner(ct: w.HWND) void {
     }
 
     // Local address.
+    {
+        const lw = wx.textWidth8(dc, i18n.get("settings.reset_section")) + px(20);
+        place(.reset_server, W - lw, y + @divTrunc(hdr_h - ch, 2), lw, ch);
+    }
     S.section(&y, &card_top, "settings.sec_server", hdr_h, pad);
     S.label(y, "settings.host", xl, label_w, ch);
     place(.host, xv, y + @divTrunc(ch - eh, 2), @min(vw, px(260)), eh);
@@ -1398,9 +1671,13 @@ fn layoutInner(ct: w.HWND) void {
     S.end(&y, card_top, W, pad);
 
     // Appearance and language.
+    {
+        const lw = wx.textWidth8(dc, i18n.get("settings.reset_section")) + px(20);
+        place(.reset_look, W - lw, y + @divTrunc(hdr_h - ch, 2), lw, ch);
+    }
     S.section(&y, &card_top, "settings.sec_look", hdr_h, pad);
     S.label(y, "settings.lang", xl, label_w, ch);
-    place(.lang, xv, y, @min(vw, px(280)), px(360));
+    place(.lang, xv, y, @min(vw, px(280)), ch + 15 * langRowHeight() + px(4));
     y += ch + px(16);
     S.label(y, "settings.theme", xl, label_w, ch);
     x = xv;
@@ -1422,6 +1699,10 @@ fn layoutInner(ct: w.HWND) void {
     S.end(&y, card_top, W, pad);
 
     // Start.
+    {
+        const lw = wx.textWidth8(dc, i18n.get("settings.reset_section")) + px(20);
+        place(.reset_start, W - lw, y + @divTrunc(hdr_h - ch, 2), lw, ch);
+    }
     S.section(&y, &card_top, "settings.sec_start", hdr_h, pad);
     place(.start_server, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.start_server")))), ch);
     y += ch + px(6);
@@ -1502,6 +1783,60 @@ fn layoutInner(ct: w.HWND) void {
     place(.secret_off, xv + sec_w + gap + copy_w + gap + new_w + gap, y, off_w, ch);
     y += ch + px(4);
     afterRow(dc, &y, xv, vw, "settings.secret_hint", null);
+    S.end(&y, card_top, W, pad);
+
+    // Updates.
+    S.section(&y, &card_top, "settings.sec_updates", hdr_h, pad);
+    {
+        place(.update_auto, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.update_auto")))), ch);
+        y += ch + px(8);
+        var x2 = xv;
+        const cw = wx.textWidth8(dc, i18n.get("settings.update_check")) + px(28);
+        place(.update_check, x2, y, cw, ch);
+        x2 += cw + gap;
+        if (upd.state == .available) {
+            const iw = wx.textWidth8(dc, i18n.get("settings.update_install")) + px(28);
+            place(.update_install, x2, y, iw, ch);
+            x2 += iw + gap;
+            const nw = wx.textWidth8(dc, i18n.get("settings.update_changes")) + px(20);
+            place(.update_changes, x2, y, nw, ch);
+        } else for ([_]C{ .update_install, .update_changes }) |c| hide(c);
+        y += ch + px(6);
+        if (upd.text.n > 0) addText(dc, &y, xv, vw, upd.text.get(), if (upd.state == .failed) .err else .hint);
+        if (core.updater.hasPrevious(exeDir())) {
+            const rw2 = wx.textWidth8(dc, i18n.get("settings.update_rollback")) + px(28);
+            place(.update_rollback, xv, y, rw2, ch);
+            y += ch + px(6);
+        } else hide(.update_rollback);
+        {
+            var hb: [512]u8 = undefined;
+            var fba = std.heap.FixedBufferAllocator.init(&hb);
+            upd.hint.set(i18n.t(fba.allocator(), "settings.update_hint", &.{core.updater.repo}));
+        }
+        addText(dc, &y, xv, vw, upd.hint.get(), .hint);
+        y += px(12);
+    }
+    S.end(&y, card_top, W, pad);
+
+    // Restore all defaults (asks first, inline).
+    S.section(&y, &card_top, "settings.sec_reset", hdr_h, pad);
+    {
+        const rw = wx.textWidth8(dc, i18n.get("settings.reset_all")) + px(28);
+        place(.reset_all, xv, y, rw, ch);
+        y += ch + px(6);
+        if (confirm_reset) {
+            addText(dc, &y, xv, vw, i18n.get("settings.reset_confirm"), .hint);
+            y += px(6);
+            place(.reset_new_secret, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.reset_new_secret")))), ch);
+            y += ch + px(8);
+            const dw = wx.textWidth8(dc, i18n.get("settings.reset_do")) + px(28);
+            const cw = wx.textWidth8(dc, i18n.get("settings.reset_cancel")) + px(28);
+            place(.reset_do, xv, y, dw, ch);
+            place(.reset_cancel, xv + dw + gap, y, cw, ch);
+            y += ch + px(6);
+        } else for ([_]C{ .reset_new_secret, .reset_do, .reset_cancel }) |c| hide(c);
+        afterRow(dc, &y, xv, vw, "settings.reset_hint", null);
+    }
     S.end(&y, card_top, W, pad);
 
     content_h = y + scroll;
@@ -1586,6 +1921,7 @@ fn paintPage(hwnd: w.HWND) void {
         .file_changed => .{ i18n.get("settings.file_changed"), pal.warn },
         .reloaded => .{ i18n.get("settings.reloaded"), pal.muted },
         .failed => .{ status_text.get(), pal.bad },
+        .reset_done => .{ if (main.app.restart_needed and main.app.svc != null) i18n.get("settings.restart_needed") else status_text.get(), if (main.app.restart_needed and main.app.svc != null) pal.warn else pal.good },
     };
     var x: i32 = 0;
     for ([_]C{ .save, .revert }) |c| if (hc(c)) |h| {
@@ -1626,6 +1962,14 @@ fn contentProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.win
             return 0;
         },
         w.WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, w.WM_CTLCOLORSTATIC => return colors(wp, pal.value_bg),
+        WM_UPDATE => {
+            updateDone(wp);
+            return 0;
+        },
+        WM_DRAWITEM => {
+            drawLangItem(@ptrFromInt(@as(usize, @bitCast(lp))));
+            return 1;
+        },
         wx.WM_CTLCOLORBTN => return colors(wp, pal.card_bg),
         wx.WM_LBUTTONDOWN => {
             _ = w.SetFocus(hwnd); // Page Up/Down, Home/End scroll the page
@@ -1714,4 +2058,169 @@ pub fn scrollBy(v: i32) void {
 
 pub fn isDirty() bool {
     return dirty;
+}
+
+// ------------------------------------------------------------------ updates
+
+const WM_UPDATE = wx.WM_APP + 20;
+const UpdState = enum { idle, checking, none, available, downloading, failed };
+var upd: struct {
+    state: UpdState = .idle,
+    text: Buf = .{},
+    hint: Buf = .{},
+    tag: Buf = .{},
+    notes: std.ArrayList(u8) = .empty,
+    arena: std.heap.ArenaAllocator = std.heap.ArenaAllocator.init(std.heap.page_allocator),
+    rel: ?core.updater.Release = null,
+    auto: bool = false,
+    stage: Buf = .{},
+} = .{};
+var upd_mutex: std.Thread.Mutex = .{};
+
+fn exeDir() []const u8 {
+    const S = struct {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        var len: usize = 0;
+    };
+    if (S.len == 0) {
+        const p = std.fs.selfExeDirPath(&S.buf) catch return ".";
+        S.len = p.len;
+    }
+    return S.buf[0..S.len];
+}
+
+fn setUpd(st: UpdState, text: []const u8) void {
+    upd_mutex.lock();
+    defer upd_mutex.unlock();
+    upd.state = st;
+    upd.text.set(text);
+}
+
+/// Checks in a thread; `auto` = the once-a-day check when the window opens
+/// (it only logs a line when something new is there).
+pub fn startUpdateCheck(auto: bool) void {
+    if (upd.state == .checking or upd.state == .downloading) return;
+    upd.auto = auto;
+    setUpd(.checking, i18n.get("settings.update_checking"));
+    if (!auto) layout();
+    const t = std.Thread.spawn(.{}, checkWorker, .{}) catch return;
+    t.detach();
+}
+
+fn checkWorker() void {
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rel = core.updater.latest(a) catch |e| {
+        setUpd(.failed, i18n.t(a, "settings.update_offline", &.{@errorName(e)}));
+        postUpdate(0);
+        return;
+    };
+    const cur = core.mcp.server_version;
+    if (!core.updater.newer(rel.tag, cur)) {
+        setUpd(.none, i18n.t(a, "settings.update_none", &.{core.updater.versionOf(cur)}));
+        postUpdate(0);
+        return;
+    }
+    upd_mutex.lock();
+    _ = upd.arena.reset(.free_all);
+    const ua = upd.arena.allocator();
+    var keep = rel;
+    keep.tag = ua.dupe(u8, rel.tag) catch "";
+    keep.notes = ua.dupe(u8, rel.notes) catch "";
+    keep.sums_url = ua.dupe(u8, rel.sums_url) catch "";
+    for (&keep.urls, rel.urls) |*d, u| d.* = ua.dupe(u8, u) catch "";
+    upd.rel = keep;
+    upd.tag.set(rel.tag);
+    upd_mutex.unlock();
+    setUpd(.available, i18n.t(a, "settings.update_available", &.{ core.updater.versionOf(rel.tag), core.updater.versionOf(cur) }));
+    postUpdate(1);
+}
+
+fn postUpdate(code: usize) void {
+    if (content) |ct| _ = wx.PostMessageW(ct, WM_UPDATE, code, 0);
+}
+
+fn updateDone(code: usize) void {
+    if (code == 1 and upd.auto) {
+        var b: [256]u8 = undefined;
+        var fba = std.heap.FixedBufferAllocator.init(&b);
+        log.status("{s}", .{i18n.t(fba.allocator(), "window.update_notice", &.{core.updater.versionOf(upd.tag.get())})});
+    }
+    if (code == 2) return runUpdateHelper(false); // downloaded and checked
+    layout();
+}
+
+fn startUpdateDownload() void {
+    if (upd.state != .available) return;
+    setUpd(.downloading, i18n.get("settings.update_downloading"));
+    layout();
+    const t = std.Thread.spawn(.{}, downloadWorker, .{}) catch return;
+    t.detach();
+}
+
+fn downloadWorker() void {
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rel = upd.rel orelse return;
+    const stage = core.updater.stageDir(a, main.app.state_dir_main, rel.tag) catch return;
+    core.updater.download(a, rel, stage) catch |e| {
+        setUpd(.failed, if (e == error.BadHash) i18n.get("settings.update_bad_hash") else i18n.t(a, "settings.update_failed", &.{@errorName(e)}));
+        postUpdate(0);
+        return;
+    };
+    upd.stage.set(stage);
+    setUpd(.downloading, i18n.get("settings.update_restarting"));
+    postUpdate(2);
+}
+
+fn showChanges() void {
+    const rel = upd.rel orelse return;
+    var tb: [8192]u16 = undefined;
+    var hb: [128]u16 = undefined;
+    const notes = if (rel.notes.len > 6000) rel.notes[0..6000] else rel.notes;
+    var title_b: [128]u8 = undefined;
+    const title = std.fmt.bufPrint(&title_b, "DevSpace {s}", .{rel.tag}) catch "DevSpace";
+    _ = w.MessageBoxW(main.app.hwnd, wx.utf16z(&tb, notes).ptr, wx.utf16z(&hb, title).ptr, 0x40);
+}
+
+/// Starts the helper (the new devspace-gui.exe from the stage folder, or a
+/// copy of this one for a rollback) and closes this window; the helper waits
+/// for it to exit, swaps the files and starts the window again.
+fn runUpdateHelper(rollback: bool) void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = exeDir();
+    const helper = blk: {
+        if (!rollback) break :blk std.fs.path.join(a, &.{ upd.stage.get(), "devspace-gui.exe" }) catch return;
+        // A copy of the running exe, outside the folder being swapped.
+        const d = std.fs.path.join(a, &.{ main.app.state_dir_main, "update", "rollback" }) catch return;
+        std.fs.cwd().makePath(d) catch {};
+        const h = std.fs.path.join(a, &.{ d, "devspace-gui.exe" }) catch return;
+        const self = std.fs.selfExePathAlloc(a) catch return;
+        std.fs.cwd().copyFile(self, std.fs.cwd(), h, .{}) catch |e| {
+            setUpd(.failed, i18n.t(a, "settings.update_failed", &.{@errorName(e)}));
+            layout();
+            return;
+        };
+        break :blk h;
+    };
+    var pid_b: [16]u8 = undefined;
+    const pid = std.fmt.bufPrint(&pid_b, "{d}", .{std.os.windows.GetCurrentProcessId()}) catch return;
+    const argv = [_][]const u8{
+        helper,
+        if (rollback) "--rollback-update" else std.fmt.allocPrint(a, "--apply-update={s}", .{upd.stage.get()}) catch return,
+        std.fmt.allocPrint(a, "--wait-pid={s}", .{pid}) catch return,
+        std.fmt.allocPrint(a, "--target={s}", .{dir}) catch return,
+        std.fmt.allocPrint(a, "--config={s}", .{main.app.cfg_path}) catch return,
+    };
+    var child = std.process.Child.init(&argv, a);
+    child.spawn() catch |e| {
+        setUpd(.failed, i18n.t(a, "settings.update_failed", &.{@errorName(e)}));
+        layout();
+        return;
+    };
+    main.quitForUpdate();
 }

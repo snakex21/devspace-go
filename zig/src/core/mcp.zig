@@ -19,8 +19,8 @@ const search_tools = @import("tools_search.zig");
 const shell_tools = @import("tools_shell.zig");
 const watchdog = @import("watchdog.zig");
 
-pub const server_name = "devspace-go"; // kept for parity until the switch (M4)
-pub const server_version = "2.4.0-zig";
+pub const server_name = "devspace";
+pub const server_version = "3.0.0";
 pub const latest_protocol = "2025-11-25";
 pub const supported_protocols = [_][]const u8{ "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 

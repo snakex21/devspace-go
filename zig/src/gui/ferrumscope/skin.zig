@@ -241,6 +241,13 @@ pub fn setOnCard(h: ?w.HWND) void {
     _ = SetPropW(hh, prop_card, @ptrFromInt(1));
 }
 
+/// Kontrolka leży na tle strony (np. link w nagłówku sekcji).
+pub fn setOnPage(h: ?w.HWND) void {
+    const hh = h orelse return;
+    _ = RemovePropW(hh, prop_card);
+}
+extern "user32" fn RemovePropW(w.HWND, [*:0]const u16) callconv(.winapi) ?*anyopaque;
+
 /// Czcionka półgruba dla zaznaczonej pozycji nawigacji / segmentu.
 pub fn setBoldFont(h: ?w.HWND, font: ?*anyopaque) void {
     const hh = h orelse return;

@@ -172,10 +172,10 @@ test "activity lines" {
     try b.put("command", .{ .string = "cd x\r\n  zig build test\t--summary all" });
     try std.testing.expectEqualStrings("bash  cd x zig build test --summary all  kod 1  3.2 s", line(a, .{ .tool = "bash", .args = b, .is_error = false, .exit_code = 1, .ms = 3250 }));
 
-    const long = "L:\\Projekty\\02_AI_i_LLM\\Agenci_i_Automatyzacja_Kodu\\devspace-go\\zig\\src\\core\\very\\deep\\folder\\file_with_a_long_name.zig";
+    const long = "D:\\Projects\\my-app\\src\\core\\very\\deep\\folder\\with\\more\\levels\\file_with_a_long_name.zig";
     const s = shorten(a, long, 50);
     try std.testing.expectEqual(@as(usize, 50), s.len);
-    try std.testing.expect(std.mem.startsWith(u8, s, "L:\\Projekty") and std.mem.endsWith(u8, s, "long_name.zig"));
+    try std.testing.expect(std.mem.startsWith(u8, s, "D:\\Projects") and std.mem.endsWith(u8, s, "long_name.zig"));
 
     var e = std.json.ObjectMap.init(a);
     try e.put("path", .{ .string = "C:\\a.txt" });

@@ -64,6 +64,8 @@ pub const Config = struct {
     gui_start_with_windows: bool = false,
     gui_startup_run: bool = true,
     gui_tray: bool = false,
+    /// [gui] update_check: look for a new release when the window opens (once a day).
+    gui_update_check: bool = true,
 
     pub fn deinit(c: *Config) void {
         c.arena.deinit();
@@ -228,6 +230,7 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
     if (try boolean(&doc, "gui", "start_with_windows", prob)) |b| c.gui_start_with_windows = b;
     if (try boolean(&doc, "gui", "startup_run", prob)) |b| c.gui_startup_run = b;
     if (try boolean(&doc, "gui", "tray", prob)) |b| c.gui_tray = b;
+    if (try boolean(&doc, "gui", "update_check", prob)) |b| c.gui_update_check = b;
     if (try str(&doc, "logging", "activity", prob)) |v| {
         c.activity = std.meta.stringToEnum(Activity, std.mem.trim(u8, v, " ")) orelse
             return prob.set(lineOf(&doc, "logging", "activity"), "activity must be short or off", .{});
@@ -468,6 +471,39 @@ pub fn ensureExists(gpa: std.mem.Allocator, path: []const u8, base_dir: []const 
     return true;
 }
 
+/// "Restore default settings": copies the file to <name>.bak-<date-time>
+/// next to it, then writes the default template. The secret path is kept
+/// (so the AI app's address keeps working) unless `new_secret` is set or
+/// the file cannot be read. Returns the backup path.
+pub fn resetToDefaults(gpa: std.mem.Allocator, a: std.mem.Allocator, path: []const u8, base_dir: []const u8, new_secret: bool) ![]const u8 {
+    var st: SYSTEMTIME = undefined;
+    GetLocalTime(&st);
+    var bak = try std.fmt.allocPrint(a, "{s}.bak-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}", .{ path, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond });
+    var n: u32 = 2;
+    while (if (std.fs.cwd().access(bak, .{})) |_| true else |_| false) : (n += 1) {
+        bak = try std.fmt.allocPrint(a, "{s}.bak-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}-{d}", .{ path, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, n });
+    }
+    var keep: ?[]const u8 = null;
+    if (!new_secret) {
+        var prob: Problem = .{};
+        if (load(gpa, path, base_dir, &prob)) |cfg0| {
+            var cfg = cfg0;
+            defer cfg.deinit();
+            if (cfg.secret_path.len > 0) keep = try a.dupe(u8, cfg.secret_path);
+        } else |_| {}
+    }
+    try std.fs.cwd().copyFile(path, std.fs.cwd(), bak, .{});
+    const fresh = newSecret();
+    const text = try template(a, .{}, keep orelse &fresh);
+    const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{path});
+    try std.fs.cwd().writeFile(.{ .sub_path = tmp, .data = text });
+    try std.fs.cwd().rename(tmp, path);
+    return bak;
+}
+
+const SYSTEMTIME = extern struct { wYear: u16, wMonth: u16, wDayOfWeek: u16, wDay: u16, wHour: u16, wMinute: u16, wSecond: u16, wMilliseconds: u16 };
+extern "kernel32" fn GetLocalTime(*SYSTEMTIME) callconv(.winapi) void;
+
 // --------------------------------------------------------------- editing
 
 /// Changes one value in the file, keeping comments and layout. Re-reads the
@@ -566,6 +602,31 @@ test "setValues writes several keys at once and refuses invalid ones" {
     const after = try tmp.dir.readFileAlloc(gpa, "devspace.toml", 4096);
     defer gpa.free(after);
     try std.testing.expectEqualStrings(text, after);
+}
+
+test "resetToDefaults keeps a backup and the secret path" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = try tmp.dir.realpathAlloc(a, ".");
+    const path = try std.fs.path.join(a, &.{ dir, file_name });
+    const secret = "abcdefghijklmnopqrstuvwxyz234567";
+    const before = try template(a, .{ .port = 1234, .tunnel = "ngrok" }, secret);
+    try std.fs.cwd().writeFile(.{ .sub_path = path, .data = before });
+    const bak = try resetToDefaults(std.testing.allocator, a, path, dir, false);
+    try std.testing.expectEqualStrings(before, try std.fs.cwd().readFileAlloc(a, bak, 1 << 20));
+    var prob: Problem = .{};
+    var cfg = try load(std.testing.allocator, path, dir, &prob);
+    defer cfg.deinit();
+    try std.testing.expectEqual(default_port, cfg.port);
+    try std.testing.expectEqualStrings(secret, cfg.secret_path);
+    const bak2 = try resetToDefaults(std.testing.allocator, a, path, dir, true);
+    try std.testing.expect(!std.mem.eql(u8, bak, bak2));
+    var cfg2 = try load(std.testing.allocator, path, dir, &prob);
+    defer cfg2.deinit();
+    try std.testing.expect(!std.mem.eql(u8, secret, cfg2.secret_path));
 }
 
 test "template parses back to the defaults" {
