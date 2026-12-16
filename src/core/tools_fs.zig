@@ -293,7 +293,7 @@ pub fn ls(c: *const Ctx, args: Args) !Result {
     }.lt);
     var out: std.ArrayList(u8) = .empty;
     for (names.items) |e| {
-        if (hide and c.guard().hidden(c.a, try std.fs.path.join(c.a, &.{ r.path, e.name }))) continue;
+        if (c.guard().skipWhileWalking(c.a, try std.fs.path.join(c.a, &.{ r.path, e.name }), hide)) continue;
         if (out.items.len > 0) try out.append(c.a, '\n');
         const st = lstatInfo(c.a, try std.fs.path.join(c.a, &.{ r.path, e.name })) orelse {
             try out.appendSlice(c.a, e.name);

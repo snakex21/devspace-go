@@ -246,5 +246,10 @@
  "window.update_notice": "DevSpacen uusi versio on saatavilla: %s. Katso Asetukset → Päivitykset.",
  "settings.secret_off_title": "Poistetaanko salainen osoite käytöstä?",
  "settings.secret_off_confirm": "Ilman salaista polkua kuka tahansa, joka tuntee tunnelin osoitteen, saa täyden pääsyn tämän tietokoneen levylle ja komentotulkkiin.\n\nPoistetaanko salainen polku silti käytöstä?",
- "window.no_secret_warning": "Salainen polku on pois käytöstä: kuka tahansa, joka tuntee tunnelin osoitteen, pääsee täysin käsiksi tähän tietokoneeseen. Asetukset → Tunneli → Luo uusi."
+ "window.no_secret_warning": "Salainen polku on pois käytöstä: kuka tahansa, joka tuntee tunnelin osoitteen, pääsee täysin käsiksi tähän tietokoneeseen. Asetukset → Tunneli → Luo uusi.",
+ "service.tunnel_port_busy": "Tunnelin portti %s (paikallinen portti + 1) on toisen ohjelman käytössä: %s. Tunnelit yhdistyvät tähän porttiin, ja pysyvän Cloudflare-tunnelin on osoitettava osoitteeseen 127.0.0.1:%s. Sulje tuo ohjelma tai valitse toinen portti kohdassa Asetukset.",
+ "service.tunnel_port_max": "Portti 65535 ei jätä tilaa tunnelin portille (paikallinen portti + 1). Valitse matalampi portti kohdassa Asetukset.",
+ "window.tunnel_port": "tunnelin portti: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnelin portti",
+ "console.tunnel_port_value": "127.0.0.1:%s  (pysyvän Cloudflare-tunnelin on osoitettava tänne)"
 }

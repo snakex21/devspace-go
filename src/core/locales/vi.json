@@ -246,5 +246,10 @@
  "window.update_notice": "Có phiên bản DevSpace mới: %s. Xem Cài đặt → Cập nhật.",
  "settings.secret_off_title": "Tắt địa chỉ bí mật?",
  "settings.secret_off_confirm": "Nếu không có đường dẫn bí mật, bất kỳ ai biết địa chỉ đường hầm đều có toàn quyền truy cập vào ổ đĩa và shell của máy tính này.\n\nVẫn tắt đường dẫn bí mật?",
- "window.no_secret_warning": "Đường dẫn bí mật đã tắt: bất kỳ ai biết địa chỉ đường hầm đều có toàn quyền truy cập vào máy tính này. Cài đặt → Đường hầm → Tạo mới."
+ "window.no_secret_warning": "Đường dẫn bí mật đã tắt: bất kỳ ai biết địa chỉ đường hầm đều có toàn quyền truy cập vào máy tính này. Cài đặt → Đường hầm → Tạo mới.",
+ "service.tunnel_port_busy": "Cổng đường hầm %s (cổng cục bộ + 1) đang được chương trình khác sử dụng: %s. Đường hầm kết nối tới cổng này, và đường hầm Cloudflare cố định phải trỏ tới 127.0.0.1:%s. Hãy đóng chương trình đó hoặc chọn cổng khác trong Cài đặt.",
+ "service.tunnel_port_max": "Cổng 65535 không chừa chỗ cho cổng đường hầm (cổng cục bộ + 1). Hãy chọn cổng thấp hơn trong Cài đặt.",
+ "window.tunnel_port": "cổng đường hầm: 127.0.0.1:%s",
+ "console.tunnel_port": "Cổng đường hầm",
+ "console.tunnel_port_value": "127.0.0.1:%s  (đường hầm Cloudflare cố định phải trỏ tới đây)"
 }

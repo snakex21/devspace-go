@@ -246,5 +246,10 @@
  "window.update_notice": "DevSpace'i uus versioon on saadaval: %s. Vaata Seaded → Värskendused.",
  "settings.secret_off_title": "Kas lülitada salajane aadress välja?",
  "settings.secret_off_confirm": "Ilma salajase teeta saab igaüks, kes teab tunneli aadressi, täieliku juurdepääsu selle arvuti kettale ja käsurealt.\n\nKas lülitada salajane tee sellegipoolest välja?",
- "window.no_secret_warning": "Salajane tee on välja lülitatud: igaüks, kes teab tunneli aadressi, pääseb sellele arvutile täielikult ligi. Seaded → Tunnel → Genereeri uus."
+ "window.no_secret_warning": "Salajane tee on välja lülitatud: igaüks, kes teab tunneli aadressi, pääseb sellele arvutile täielikult ligi. Seaded → Tunnel → Genereeri uus.",
+ "service.tunnel_port_busy": "Tunneli port %s (kohalik port + 1) on kasutusel teises programmis: %s. Tunnelid ühenduvad selle pordiga ning püsiv Cloudflare'i tunnel peab osutama aadressile 127.0.0.1:%s. Sulgege see programm või valige jaotises Seaded teine port.",
+ "service.tunnel_port_max": "Port 65535 ei jäta ruumi tunneli pordile (kohalik port + 1). Valige jaotises Seaded madalam port.",
+ "window.tunnel_port": "tunneli port: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunneli port",
+ "console.tunnel_port_value": "127.0.0.1:%s  (püsiv Cloudflare'i tunnel peab osutama siia)"
 }

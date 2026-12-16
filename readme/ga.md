@@ -34,6 +34,8 @@ Ní gá suiteálaí ná líne ordaithe. Tá na socruithe go léir sa fhuinneog a
 
 ## Uasghrádú ó DevSpace 2.x
 
+**Is do Windows amháin é DevSpace 3.0.0.** Tá pacáistí do Linux agus macOS beartaithe; go dtí sin, coinnigh ag úsáid DevSpace 2.x ar na córais sin.
+
 1. Dún DevSpace 2.x.
 2. Cuir `devspace-gui.exe` (agus `devspace.exe` más úsáid consóil a bhaineann leat) i bhfillteán do sheanDevSpace, nó i bhfillteán nua, agus déan cliceáil dhúbailte ar `devspace-gui.exe`.
 3. **Greamaigh an seoladh nua in d'aip AI.** Ní raibh cosán rúnda ag DevSpace 2.x, mar sin críochnaíonn an seoladh in d'aip AI le `/mcp` agus ní oibreoidh sé tríd an tollán a thuilleadh. Cóipeáil an **Seoladh freastalaí MCP** nua ón bhfuinneog (críochnaíonn sé le `/mcp/<secret>`) agus cuir in ionad an tseoladh shean in d'aip AI é: bain an seans nascaire sean agus cuir ceann nua leis an seoladh seo.
@@ -117,7 +119,7 @@ Oscaileann an AI fillteán tionscadail amháin mar spás oibre agus ansin úsái
 
 - **An cosán rúnda.** Críochnaíonn an seoladh poiblí le `/mcp/<secret>`. Freagraíonn iarrataí tríd an tollán gan é le `404`. Coinníonn sé sin strainséirí a aimsíonn seoladh do thollán amach. Caith leis an seoladh iomlán mar phasfhocal. Má sceitheann sé, cliceáil **Gin nua** i Socruithe agus greamaigh an seoladh nua in d'aip AI.
 - **Is é rochtain iomlán ar an diosca an réamhshocrú.** Leis an "An ríomhaire iomlán", is féidir leis an AI aon fhillteán ar do thiomántáin a léamh agus a scríobh, ní hamháin an tionscadal oscailte. Bíonn stórais dearbhán (eochracha SSH, pasfhocail brabhsálaí agus mar sin de) agus socruithe DevSpace féin bactha i gcónaí. Chun rochtain a theorannú, roghnaigh **Fillteáin liostaithe** nó **An tionscadal amháin**. Taifeadtar gach rochtain lasmuigh den tionscadal i `.devspace-state\outside-access.log`.
-- **Tá calafort ar leith ag trácht an tollán.** Seolann tolláin chuig calafort ar leith ar `127.0.0.1` (an calafort áitiúil + 1, `7677` de réir réamhshocraithe). Meastar gach rud a shroicheann ansin a bheith ag teacht ón idirlíon agus éilíonn sé an cosán rúnda, is cuma cad iad a cheanntásca. Freagraíonn an calafort áitiúil do chláir ar an ríomhaire seo amháin; diúltaítear d'iarrataí ó chláir tollána, nó le ceanntásca seolta nó ceanntásca `Host` arís, nó meastar iad a bheith cianda.
+- **Tá calafort ar leith ag trácht an tollán.** Seolann tolláin chuig calafort ar leith ar `127.0.0.1` (an calafort áitiúil + 1, `7677` de réir réamhshocraithe). Meastar gach rud a shroicheann ansin a bheith ag teacht ón idirlíon agus éilíonn sé an cosán rúnda, is cuma cad iad a cheanntásca. Freagraíonn an calafort áitiúil do chláir ar an ríomhaire seo amháin; diúltaítear d'iarrataí ó chláir tollána, nó le ceanntásca seolta nó ceanntásca `Host` arís, nó meastar iad a bheith cianda. Ní bhogann an calafort seo go deo ina aonar: má tá sé faoi ghlas, ní thosaíonn DevSpace agus ainmníonn sé an clár a úsáideann é. Taispeánann an fhuinneog agus an consól calafort an tuillte.
 - **Tá rúndaíocht DevSpace féin bactha.** Ní féidir `devspace.toml` agus gach cóip de (mar shampla `devspace.toml.bak-...`), fillteán `.devspace-state` agus `cloudflare-tunnel.json` a léamh ná a athrú le huirlisí comhad, in aon fhillteán agus in aon mhód rochtana.
 - **Cas as an cosán rúnda** nuair atá tollán cumraithe iarrann sé deimhniú, agus taispeánann an fhuinneog rabhadh dearg fad is a fhanann sé as.
 - **Ritheann orduithe mar tú féin.** Ritheann an uirlis `bash` orduithe le cearta do chuntais Windows. Nasc aipeanna AI a bhfuil muinín agat astu amháin, agus déan faire ar an log.

@@ -246,5 +246,10 @@
  "window.update_notice": "Ir pieejama jauna DevSpace versija: %s. Skatiet Iestatījumi → Atjauninājumi.",
  "settings.secret_off_title": "Izslēgt slepeno adresi?",
  "settings.secret_off_confirm": "Bez slēptā ceļa ikviens, kas zina tuneļa adresi, iegūst pilnu piekļuvi šī datora diskam un čaulai.\n\nVai tomēr izslēgt slēpto ceļu?",
- "window.no_secret_warning": "Slēptais ceļš ir izslēgts: ikviens, kas zina tuneļa adresi, var pilnībā piekļūt šim datoram. Iestatījumi → Tunelis → Ģenerēt jaunu."
+ "window.no_secret_warning": "Slēptais ceļš ir izslēgts: ikviens, kas zina tuneļa adresi, var pilnībā piekļūt šim datoram. Iestatījumi → Tunelis → Ģenerēt jaunu.",
+ "service.tunnel_port_busy": "Tuneļa ports %s (lokālais ports + 1) tiek izmantots citā programmā: %s. Tuneļi savienojas ar šo portu, un pastāvīgajam Cloudflare tunelim jānorāda uz 127.0.0.1:%s. Aizveriet šo programmu vai izvēlieties citu portu sadaļā Iestatījumi.",
+ "service.tunnel_port_max": "Ports 65535 neatstāj vietu tuneļa portam (lokālais ports + 1). Izvēlieties zemāku portu sadaļā Iestatījumi.",
+ "window.tunnel_port": "tuneļa ports: 127.0.0.1:%s",
+ "console.tunnel_port": "Tuneļa ports",
+ "console.tunnel_port_value": "127.0.0.1:%s  (pastāvīgajam Cloudflare tunelim jānorāda uz šejieni)"
 }

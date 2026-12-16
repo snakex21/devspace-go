@@ -34,6 +34,8 @@ Não é necessário instalador nem linha de comandos. Todas as definições est�
 
 ## Atualizar a partir do DevSpace 2.x
 
+**DevSpace 3.0.0 é apenas para Windows.** Os pacotes para Linux e macOS estão planeados; até lá, continue a usar o DevSpace 2.x nesses sistemas.
+
 1. Feche o DevSpace 2.x.
 2. Coloque o `devspace-gui.exe` (e o `devspace.exe`, se usar a consola) na pasta do seu DevSpace antigo, ou numa pasta nova, e clique duas vezes no `devspace-gui.exe`.
 3. **Cole o novo endereço na sua app de IA.** O DevSpace 2.x não tinha caminho secreto, por isso o endereço na sua app de IA termina em `/mcp` e deixa de funcionar através do túnel. Copie o novo **Endereço do servidor MCP** da janela (termina em `/mcp/<secret>`) e substitua o endereço antigo na app de IA: remova o conector antigo e adicione um novo com este endereço.
@@ -117,7 +119,7 @@ A IA abre uma das suas pastas de projetos como área de trabalho e depois usa es
 
 - **O caminho secreto.** O endereço público termina em `/mcp/<secret>`. Os pedidos através do túnel sem ele recebem `404`. Impede que estranhos que encontrem o endereço do túnel entrem. Trate o endereço completo como uma palavra-passe. Se vazar, clique em **Gerar novo** em Definições e cole o novo endereço na app de IA.
 - **O acesso a todo o disco é o predefinido.** Com "Computador inteiro", a IA pode ler e escrever em qualquer pasta das suas unidades, não só no projeto aberto. Os repositórios de credenciais (chaves SSH, palavras-passe do navegador e semelhantes) e as próprias definições do DevSpace ficam sempre bloqueados. Para limitar o acesso, escolha **Pastas indicadas** ou **Apenas projeto**. Cada acesso fora do projeto é registado em `.devspace-state\outside-access.log`.
-- **O tráfego do túnel tem porta própria.** Os túneis encaminham para uma porta separada em `127.0.0.1` (porta local + 1, predefinida `7677`). Tudo o que chega lá é considerado proveniente da internet e exige o caminho secreto, quaisquer que sejam os respetivos cabeçalhos. A porta local responde apenas a programas deste computador; os pedidos de programas de túnel, com cabeçalhos de encaminhamento ou com um cabeçalho `Host` repetido, são recusados ou tratados como remotos.
+- **O tráfego do túnel tem porta própria.** Os túneis encaminham para uma porta separada em `127.0.0.1` (porta local + 1, predefinida `7677`). Tudo o que chega lá é considerado proveniente da internet e exige o caminho secreto, quaisquer que sejam os respetivos cabeçalhos. A porta local responde apenas a programas deste computador; os pedidos de programas de túnel, com cabeçalhos de encaminhamento ou com um cabeçalho `Host` repetido, são recusados ou tratados como remotos. Esta porta nunca muda sozinha: se estiver ocupada, o DevSpace não arranca e indica o programa que a está a usar. A janela e a consola mostram a porta do túnel.
 - **Os segredos do próprio DevSpace estão bloqueados.** O `devspace.toml` e todas as cópias dele (por exemplo `devspace.toml.bak-...`), a pasta `.devspace-state` e o `cloudflare-tunnel.json` não podem ser lidos nem alterados pelas ferramentas de ficheiros, em qualquer pasta e em qualquer modo de acesso.
 - **Desativar o caminho secreto** com um túnel configurado pede confirmação, e a janela mostra um aviso vermelho enquanto estiver desativado.
 - **Os comandos são executados como você.** A ferramenta `bash` executa comandos com os direitos da sua conta Windows. Ligue apenas apps de IA em que confie, e acompanhe o registo.

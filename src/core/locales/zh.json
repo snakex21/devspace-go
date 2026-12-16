@@ -246,5 +246,10 @@
  "window.update_notice": "DevSpace 有新版本：%s。请查看 设置 → 更新。",
  "settings.secret_off_title": "关闭秘密地址？",
  "settings.secret_off_confirm": "没有秘密路径时，任何知道隧道地址的人都将完全访问这台电脑的磁盘和命令行。\n\n仍要关闭秘密路径吗？",
- "window.no_secret_warning": "秘密路径已关闭：任何知道隧道地址的人都可以完全访问这台电脑。设置 → 隧道 → 生成新的。"
+ "window.no_secret_warning": "秘密路径已关闭：任何知道隧道地址的人都可以完全访问这台电脑。设置 → 隧道 → 生成新的。",
+ "service.tunnel_port_busy": "隧道端口 %s（本地端口 + 1）正被另一个程序占用：%s。隧道连接到此端口，永久的 Cloudflare 隧道必须指向 127.0.0.1:%s。请关闭该程序，或在设置中选择其他端口。",
+ "service.tunnel_port_max": "端口 65535 没有为隧道端口（本地端口 + 1）留出空间。请在设置中选择较小的端口。",
+ "window.tunnel_port": "隧道端口：127.0.0.1:%s",
+ "console.tunnel_port": "隧道端口",
+ "console.tunnel_port_value": "127.0.0.1:%s（永久的 Cloudflare 隧道必须指向此处）"
 }

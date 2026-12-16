@@ -34,6 +34,8 @@ Asennusohjelmaa tai komentoriviä ei tarvita. Kaikki asetukset ovat ikkunassa ja
 
 ## Päivitys DevSpace 2.x:stä
 
+**DevSpace 3.0.0 on vain Windowsille.** Linux- ja macOS-paketit ovat suunnitteilla; siihen asti käytä näillä järjestelmillä DevSpace 2.x:ää.
+
 1. Sulje DevSpace 2.x.
 2. Aseta `devspace-gui.exe` (ja `devspace.exe`, jos käytät konsolia) vanhan DevSpace-kansiosi tai uuden kansion sisään ja kaksoisnapsauta `devspace-gui.exe`.
 3. **Liitä uusi osoite tekoälysovellukseesi.** DevSpace 2.x:ssä ei ollut salaista polkua, joten tekoälysovelluksesi osoite päättyy `/mcp`-polkuun eikä enää toimi tunnelin kautta. Kopioi ikkunasta uusi **MCP-palvelimen osoite** (se päättyy polkuun `/mcp/<secret>`) ja korvaa vanha osoite tekoälysovelluksessasi: poista vanha liitäntä ja lisää uusi tällä osoitteella.
@@ -117,7 +119,7 @@ Tekoäly avaa yhden projektikansioistasi työtilaksi ja käyttää sen jälkeen 
 
 - **Salainen polku.** Julkinen osoite päättyy polkuun `/mcp/<secret>`. Tunnelin kautta tulevat pyynnöt ilman sitä saavat vastauksen `404`. Tämä pitää ulkopuoliset poissa, vaikka he löytäisivät tunnelin osoitteen. Käsittele koko osoitetta salasanana. Jos se vuotaa, napsauta Asetukset-kohdassa **Luo uusi** ja liitä uusi osoite tekoälysovellukseesi.
 - **Koko levyn käyttöoikeus on oletus.** Tilassa "Koko tietokone" tekoäly voi lukea ja kirjoittaa mihin tahansa kansioon asemillasi, ei vain avoimessa projektissa. Tunnistetietovarastot (SSH-avaimet, selainsalasanat ja vastaavat) sekä DevSpacen omat asetukset ovat aina estettyjä. Rajoittaaksesi käyttöoikeutta valitse **Valitut kansiot** tai **Vain projekti**. Jokainen projektin ulkopuolinen käyttö kirjataan tiedostoon `.devspace-state\outside-access.log`.
-- **Tunnelin liikenteellä on oma porttinsa.** Tunnelit ohjaavat liikenteen erilliseen porttiin osoitteessa `127.0.0.1` (paikallinen portti + 1, oletuksena `7677`). Kaikki sinne saapuva katsotaan internetistä tulevaksi, ja se vaatii salaisen polun riippumatta sen otsikoista. Paikallinen portti vastaa vain tämän tietokoneen ohjelmille; tunneliohjelmien pyynnöt, joissa on uudelleenohjausotsikoita tai toistuva `Host`-otsikko, hylätään tai käsitellään etäpyyntöinä.
+- **Tunnelin liikenteellä on oma porttinsa.** Tunnelit ohjaavat liikenteen erilliseen porttiin osoitteessa `127.0.0.1` (paikallinen portti + 1, oletuksena `7677`). Kaikki sinne saapuva katsotaan internetistä tulevaksi, ja se vaatii salaisen polun riippumatta sen otsikoista. Paikallinen portti vastaa vain tämän tietokoneen ohjelmille; tunneliohjelmien pyynnöt, joissa on uudelleenohjausotsikoita tai toistuva `Host`-otsikko, hylätään tai käsitellään etäpyyntöinä. Tämä portti ei siirry koskaan itsestään: jos se on varattu, DevSpace ei käynnisty ja ilmoittaa ohjelman, joka sitä käyttää. Ikkuna ja konsoli näyttävät tunnelin portin.
 - **DevSpacen omat salaisuudet on estetty.** Tiedostoa `devspace.toml` ja sen kaikkia kopioita (esimerkiksi `devspace.toml.bak-...`), kansiota `.devspace-state` ja tiedostoa `cloudflare-tunnel.json` ei voi lukea tai muuttaa tiedostotyökaluilla missään kansiossa eikä missään käyttötilassa.
 - **Salaisen polun poistaminen käytöstä** tunnelin ollessa määritettynä vaatii vahvistuksen, ja ikkuna näyttää punaisen varoituksen niin kauan kuin se pysyy pois käytöstä.
 - **Komennot suoritetaan sinun nimissäsi.** Työkalu `bash` suorittaa komennot Windows-tilisi oikeuksilla. Yhdistä vain tekoälysovelluksia, joihin luotat, ja seuraa lokia.

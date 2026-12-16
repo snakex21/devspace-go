@@ -246,5 +246,10 @@
  "window.update_notice": "Versi baru DevSpace tersedia: %s. Lihat Pengaturan → Pembaruan.",
  "settings.secret_off_title": "Matikan alamat rahasia?",
  "settings.secret_off_confirm": "Tanpa jalur rahasia, siapa pun yang mengetahui alamat tunnel akan mendapat akses penuh ke disk dan shell komputer ini.\n\nTetap matikan jalur rahasia?",
- "window.no_secret_warning": "Jalur rahasia dimatikan: siapa pun yang mengetahui alamat tunnel memiliki akses penuh ke komputer ini. Pengaturan → Tunnel → Buat baru."
+ "window.no_secret_warning": "Jalur rahasia dimatikan: siapa pun yang mengetahui alamat tunnel memiliki akses penuh ke komputer ini. Pengaturan → Tunnel → Buat baru.",
+ "service.tunnel_port_busy": "Port tunel %s (port lokal + 1) sedang digunakan oleh program lain: %s. Tunel terhubung ke port ini, dan tunel Cloudflare permanen harus mengarah ke 127.0.0.1:%s. Tutup program tersebut, atau pilih port lain di Pengaturan.",
+ "service.tunnel_port_max": "Port 65535 tidak menyisakan ruang untuk port tunel (port lokal + 1). Pilih port yang lebih rendah di Pengaturan.",
+ "window.tunnel_port": "port tunel: 127.0.0.1:%s",
+ "console.tunnel_port": "Port tunel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (tunel Cloudflare permanen harus mengarah ke sini)"
 }

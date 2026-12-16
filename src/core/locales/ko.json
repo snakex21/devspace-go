@@ -246,5 +246,10 @@
  "window.update_notice": "DevSpace 새 버전이 있습니다: %s. 설정 → 업데이트를 참조하세요.",
  "settings.secret_off_title": "비밀 주소를 끌까요?",
  "settings.secret_off_confirm": "비밀 경로가 없으면 터널 주소를 아는 누구든 이 컴퓨터의 디스크와 셸에 완전히 접근할 수 있습니다.\n\n그래도 비밀 경로를 끄시겠습니까?",
- "window.no_secret_warning": "비밀 경로가 꺼져 있어, 터널 주소를 아는 누구든 이 컴퓨터에 완전히 접근할 수 있습니다. 설정 → 터널 → 새로 생성."
+ "window.no_secret_warning": "비밀 경로가 꺼져 있어, 터널 주소를 아는 누구든 이 컴퓨터에 완전히 접근할 수 있습니다. 설정 → 터널 → 새로 생성.",
+ "service.tunnel_port_busy": "터널 포트 %s(로컬 포트 + 1)은 다른 프로그램이 사용 중입니다: %s. 터널은 이 포트에 연결되며, 영구 Cloudflare 터널은 127.0.0.1:%s를 가리켜야 합니다. 해당 프로그램을 닫거나 설정에서 다른 포트를 선택하세요.",
+ "service.tunnel_port_max": "포트 65535에서는 터널 포트(로컬 포트 + 1)를 쓸 수 없습니다. 설정에서 더 낮은 포트를 선택하세요.",
+ "window.tunnel_port": "터널 포트: 127.0.0.1:%s",
+ "console.tunnel_port": "터널 포트",
+ "console.tunnel_port_value": "127.0.0.1:%s  (영구 Cloudflare 터널은 여기를 가리켜야 합니다)"
 }

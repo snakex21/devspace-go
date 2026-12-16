@@ -246,5 +246,10 @@
  "window.update_notice": "E disponibilă o versiune nouă de DevSpace: %s. Vezi Setări → Actualizări.",
  "settings.secret_off_title": "Dezactivezi adresa secretă?",
  "settings.secret_off_confirm": "Fără calea secretă, oricine cunoaște adresa tunelului va avea acces complet la discul și shell-ul acestui computer.\n\nDezactivezi totuși calea secretă?",
- "window.no_secret_warning": "Calea secretă este dezactivată: oricine cunoaște adresa tunelului are acces complet la acest computer. Setări → Tunel → Generează una nouă."
+ "window.no_secret_warning": "Calea secretă este dezactivată: oricine cunoaște adresa tunelului are acces complet la acest computer. Setări → Tunel → Generează una nouă.",
+ "service.tunnel_port_busy": "Portul tunelului %s (portul local + 1) este folosit de alt program: %s. Tunelurile se conectează la acest port, iar un tunel Cloudflare permanent trebuie să indice spre 127.0.0.1:%s. Închideți programul respectiv sau alegeți un alt port în Setări.",
+ "service.tunnel_port_max": "Portul 65535 nu lasă loc pentru portul tunelului (portul local + 1). Alegeți un port mai mic în Setări.",
+ "window.tunnel_port": "portul tunelului: 127.0.0.1:%s",
+ "console.tunnel_port": "Portul tunelului",
+ "console.tunnel_port_value": "127.0.0.1:%s  (un tunel Cloudflare permanent trebuie să indice aici)"
 }

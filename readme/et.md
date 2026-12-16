@@ -34,6 +34,8 @@ Installerit ega käsurida pole vaja. Kõik seaded on aknas ja failis `devspace.t
 
 ## Uuendamine versioonilt DevSpace 2.x
 
+**DevSpace 3.0.0 on ainult Windowsi jaoks.** Linuxi ja macOS-i paketid on kavandatud; seni jätkake nendes süsteemides DevSpace 2.x kasutamist.
+
 1. Sulgege DevSpace 2.x.
 2. Asetage `devspace-gui.exe` (ja `devspace.exe`, kui kasutate konsooli) oma vana DevSpace'i kausta või uude kausta ning topeltklõpsake `devspace-gui.exe`.
 3. **Kleepige uus aadress oma tehisintellekti rakendusse.** DevSpace 2.x-l ei olnud salajast teed, seetõttu lõpeb aadress teie tehisintellekti rakenduses `/mcp`-ga ega tööta enam tunneli kaudu. Kopeerige aknast uus **MCP serveri aadress** (see lõpeb `/mcp/<secret>`-ga) ja asendage vana aadress oma tehisintellekti rakenduses: eemaldage vana konnektor ja lisage uus selle aadressiga.
@@ -117,7 +119,7 @@ Tehisintellekt avab ühe teie projektikaustadest tööruumina ja kasutab seejär
 
 - **Salajane tee.** Avalik aadress lõpeb `/mcp/<secret>`-ga. Tunneli kaudu saabuvad päringud ilma selleta saavad vastuseks `404`. See hoiab eemal võõrad, kes leiavad teie tunneli aadressi. Käsitlege kogu aadressi nagu parooli. Kui see lekib, klõpsake Seaded all nupul **Genereeri uus** ja kleepige uus aadress oma tehisintellekti rakendusse.
 - **Täielik kettajuurdepääs on vaikimisi.** Režiimis "Kogu arvuti" saab tehisintellekt lugeda ja kirjutada mis tahes kausta teie ketastel, mitte ainult avatud projekti. Mandaatide hoidlad (SSH-võtmed, brauseri paroolid ja sarnased) ning DevSpace'i enda seaded on alati blokeeritud. Juurdepääsu piiramiseks valige **Loetletud kaustad** või **Ainult projekt**. Iga juurdepääs väljaspool projekti logitakse faili `.devspace-state\outside-access.log`.
-- **Tunneli liiklusel on oma port.** Tunnelid suunavad liikluse eraldi porti aadressil `127.0.0.1` (kohalik port + 1, vaikimisi `7677`). Kõike, mis sinna jõuab, peetakse internetist tulevaks ja see nõuab salajast teed, olenemata päisetest. Kohalik port vastab ainult selle arvuti programmidele; tunneliprogrammide päringud, mis sisaldavad edastuspäiseid või korduvat päist `Host`, lükatakse tagasi või käsitletakse kaugpäringutena.
+- **Tunneli liiklusel on oma port.** Tunnelid suunavad liikluse eraldi porti aadressil `127.0.0.1` (kohalik port + 1, vaikimisi `7677`). Kõike, mis sinna jõuab, peetakse internetist tulevaks ja see nõuab salajast teed, olenemata päisetest. Kohalik port vastab ainult selle arvuti programmidele; tunneliprogrammide päringud, mis sisaldavad edastuspäiseid või korduvat päist `Host`, lükatakse tagasi või käsitletakse kaugpäringutena. See port ei liigu kunagi iseenesest: kui see on hõivatud, DevSpace ei käivitu ja nimetab programmi, mis seda kasutab. Aken ja konsool näitavad tunnelipordi numbrit.
 - **DevSpace'i enda saladused on blokeeritud.** Faili `devspace.toml` ja selle iga koopiat (näiteks `devspace.toml.bak-...`), kausta `.devspace-state` ja faili `cloudflare-tunnel.json` ei saa failitööriistadega lugeda ega muuta, ükskõik millises kaustas ja ükskõik millises juurdepääsurežiimis.
 - **Salajase tee väljalülitamine** seadistatud tunneliga nõuab kinnitust ning aken kuvab punast hoiatust, kuni see on välja lülitatud.
 - **Käsud töötavad teie nimel.** Tööriist `bash` käivitab käske teie Windowsi konto õigustega. Ühendage ainult tehisintellekti rakendusi, mida usaldate, ja jälgige logi.

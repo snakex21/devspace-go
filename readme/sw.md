@@ -34,6 +34,8 @@ Hakuna kisakinishi wala mstari wa amri unaohitajika. Mipangilio yote iko kwenye 
 
 ## Kuboresha kutoka DevSpace 2.x
 
+**DevSpace 3.0.0 ni kwa Windows pekee.** Vifurushi vya Linux na macOS vimepangwa; hadi wakati huo, endelea kutumia DevSpace 2.x kwenye mifumo hiyo.
+
 1. Funga DevSpace 2.x.
 2. Weka `devspace-gui.exe` (na `devspace.exe` ukitumia koni) kwenye folda ya DevSpace yako ya zamani, au kwenye folda mpya, kisha bofya mara mbili `devspace-gui.exe`.
 3. **Bandika anwani mpya kwenye programu yako ya AI.** DevSpace 2.x haikuwa na njia ya siri, kwa hivyo anwani kwenye programu yako ya AI inaishia na `/mcp` na haitafanya kazi tena kupitia tuneli. Nakili **Anwani ya seva ya MCP** mpya kutoka dirishani (inaishia na `/mcp/<secret>`) na ubadilishe anwani ya zamani kwenye programu yako ya AI: ondoa kiunganishi cha zamani na uongeze kipya chenye anwani hii.
@@ -117,7 +119,7 @@ AI hufungua mojawapo ya folda zako za miradi kama eneo la kazi kisha hutumia zan
 
 - **Njia ya siri.** Anwani ya umma inaishia na `/mcp/<secret>`. Maombi kupitia tuneli bila hiyo yanapata `404`. Hii huzuia wageni wanaopata anwani ya tuneli. Chukulia anwani nzima kama nenosiri. Ikivuja, bofya **Tengeneza mpya** katika Mipangilio na ubandike anwani mpya kwenye programu yako ya AI.
 - **Ufikiaji wa diski nzima ndiyo chaguo-msingi.** Kwa "Kompyuta nzima", AI inaweza kusoma na kuandika folda yoyote kwenye diski zako, si mradi uliofunguliwa tu. Hifadhi za vitambulisho (funguo za SSH, nywila za kivinjari na kadhalika) na mipangilio ya DevSpace yenyewe huzuiwa kila wakati. Ili kupunguza ufikiaji, chagua **Folda zilizoorodheshwa** au **Mradi pekee**. Kila ufikiaji nje ya mradi hurekodiwa kwenye `.devspace-state\outside-access.log`.
-- **Trafiki ya tuneli ina mlango wake.** Tuneli huelekeza kwenye mlango tofauti kwenye `127.0.0.1` (mlango wa ndani + 1, `7677` kwa chaguo-msingi). Kila kitu kinachofika hapo kinachukuliwa kama kinachotoka kwenye intaneti na kinahitaji njia ya siri, bila kujali vichwa vyake. Mlango wa ndani hujibu tu programu kwenye kompyuta hii; maombi kutoka programu za tuneli yenye vichwa vya usambazaji au yenye kichwa `Host` kinachorudiwa hukataliwa au kuchukuliwa kama ya mbali.
+- **Trafiki ya tuneli ina mlango wake.** Tuneli huelekeza kwenye mlango tofauti kwenye `127.0.0.1` (mlango wa ndani + 1, `7677` kwa chaguo-msingi). Kila kitu kinachofika hapo kinachukuliwa kama kinachotoka kwenye intaneti na kinahitaji njia ya siri, bila kujali vichwa vyake. Mlango wa ndani hujibu tu programu kwenye kompyuta hii; maombi kutoka programu za tuneli yenye vichwa vya usambazaji au yenye kichwa `Host` kinachorudiwa hukataliwa au kuchukuliwa kama ya mbali. Mlango huu haubadiliki wenyewe: ukiwa umechukuliwa, DevSpace haianzi na hutaja programu inayoutumia. Dirisha na koni zinaonyesha mlango wa tuneli.
 - **Siri za DevSpace zenyewe zimezuiwa.** `devspace.toml` na kila nakala yake (kwa mfano `devspace.toml.bak-...`), folda ya `.devspace-state` na `cloudflare-tunnel.json` haviwezi kusomwa au kubadilishwa kupitia zana za faili, katika folda yoyote na hali yoyote ya ufikiaji.
 - **Kuzima njia ya siri** ukiwa na tuneli iliyowekwa kunahitaji uthibitisho, na dirisha huonyesha onyo jekundu kwa muda wote inapobaki imezimwa.
 - **Amri hutekelezwa kama wewe.** Zana ya `bash` huendesha amri kwa haki za akaunti yako ya Windows. Unganisha programu za AI unazoziamini tu, na uangalie jarida.

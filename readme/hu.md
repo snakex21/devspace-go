@@ -34,6 +34,8 @@ Nincs szükség telepítőre és parancssorra. Minden beállítás az ablakban �
 
 ## Frissítés a DevSpace 2.x verzióról
 
+**A DevSpace 3.0.0 csak Windowsra készül.** Linuxra és macOS-re csomagok tervben vannak; addig ezeken a rendszereken maradjon a DevSpace 2.x használatánál.
+
 1. Zárd be a DevSpace 2.x-et.
 2. Tedd a `devspace-gui.exe` fájlt (és a `devspace.exe` fájlt, ha konzolt használsz) a régi DevSpace mappájába vagy egy új mappába, és kattints duplán a `devspace-gui.exe` fájlra.
 3. **Illeszd be az új címet az AI-alkalmazásba.** A DevSpace 2.x nem használt titkos útvonalat, ezért az AI-alkalmazásban lévő cím `/mcp` végződésű, és az alagúton keresztül már nem fog működni. Másold ki az új **MCP-szerver címe** címet az ablakból (ez `/mcp/<secret>` végződésű), és cseréld le a régit az AI-alkalmazásban: távolítsd el a régi csatlakozót, és adj hozzá egy újat ezzel a címmel.
@@ -117,7 +119,7 @@ Az AI az egyik projektmappádat munkaterületként nyitja meg, majd ezeket az es
 
 - **A titkos útvonal.** A nyilvános cím `/mcp/<secret>` végződésű. Az e nélküli alagútkérések `404` választ kapnak. Megakadályozza, hogy idegenek, akik megtalálják az alagút címedet, elérjék a szolgáltatást. A teljes címet kezeld jelszóként. Ha kiszivárog, kattints a **Új létrehozása** gombra a Beállítások részben, és illeszd be az új címet az AI-alkalmazásba.
 - **Teljes lemezhozzáférés az alapértelmezés.** A "Egész számítógép" módban az AI a meghajtóid bármely mappájába olvashat és írhat, nem csak a megnyitott projektbe. A hitelesítő adatok tárolói (SSH-kulcsok, böngészőjelszavak és hasonlók) és a DevSpace saját beállításai mindig le vannak tiltva. A hozzáférés korlátozásához válaszd a **Felsorolt mappák** vagy a **Csak a projekt** lehetőséget. A projekten kívüli minden hozzáférés be van jegyezve a `.devspace-state\outside-access.log` fájlba.
-- **Az alagútforgalomnak saját portja van.** Az alagutak a `127.0.0.1` egy külön portjára irányítanak (helyi port + 1, alapból `7677`). Minden, ami ide érkezik, internetről érkezettnek számít, és a titkos útvonalat igényli, bármit is mondanak a fejlécei. A helyi port csak a számítógépen futó programoknak válaszol; az alagútprogramok kéréseit, a továbbító fejlécekkel vagy ismétlődő `Host` fejléccel érkezőket elutasítja vagy távolinak kezeli.
+- **Az alagútforgalomnak saját portja van.** Az alagutak a `127.0.0.1` egy külön portjára irányítanak (helyi port + 1, alapból `7677`). Minden, ami ide érkezik, internetről érkezettnek számít, és a titkos útvonalat igényli, bármit is mondanak a fejlécei. A helyi port csak a számítógépen futó programoknak válaszol; az alagútprogramok kéréseit, a továbbító fejlécekkel vagy ismétlődő `Host` fejléccel érkezőket elutasítja vagy távolinak kezeli. Ez a port soha nem mozdul el magától: ha foglalt, a DevSpace nem indul el, és megnevezi a programot, amely használja. Az ablak és a konzol a tunnel portját mutatja.
 - **A DevSpace saját titkai le vannak tiltva.** A `devspace.toml` és minden másolata (például `devspace.toml.bak-...`), a `.devspace-state` mappa és a `cloudflare-tunnel.json` nem olvasható és nem módosítható a fájleszközökkel, bármely mappában és bármely hozzáférési módban.
 - **A titkos útvonal kikapcsolása** beállított alagút mellett megerősítést kér, és az ablak piros figyelmeztetést mutat, amíg ki van kapcsolva.
 - **A parancsok a te nevedben futnak.** A `bash` eszköz a Windows-fiókod jogaival futtat parancsokat. Csak megbízható AI-alkalmazásokat csatlakoztass, és figyeld a naplót.

@@ -34,6 +34,8 @@ No cal cap instal·lador ni cap línia d'ordres. Tota la configuració és a la 
 
 ## Actualització des de DevSpace 2.x
 
+**DevSpace 3.0.0 només és per a Windows.** Els paquets per a Linux i macOS estan previstos; mentrestant, continua usant DevSpace 2.x en aquests sistemes.
+
 1. Tanca DevSpace 2.x.
 2. Posa `devspace-gui.exe` (i `devspace.exe` si fas servir la consola) a la carpeta de l'antic DevSpace, o en una carpeta nova, i fes doble clic a `devspace-gui.exe`.
 3. **Enganxa la nova adreça a la teva aplicació d'IA.** DevSpace 2.x no tenia ruta secreta, de manera que l'adreça de la teva aplicació d'IA acaba en `/mcp` i ja no funcionarà a través del túnel. Copia el nou **Adreça del servidor MCP** de la finestra (acaba en `/mcp/<secret>`) i substitueix l'adreça antiga a la teva aplicació d'IA: elimina el connector antic i afegeix-ne un de nou amb aquesta adreça.
@@ -117,7 +119,7 @@ La IA obre una de les carpetes de projecte com a espai de treball i després uti
 
 - **La ruta secreta.** L'adreça pública acaba en `/mcp/<secret>`. Les peticions a través del túnel sense ella reben un `404`. Això manté fora els desconeguts que trobin la teva adreça de túnel. Tracta l'adreça completa com una contrasenya. Si es filtra, fes clic a **Genera'n una de nova** a Configuració i enganxa la nova adreça a la teva aplicació d'IA.
 - **L'accés complet al disc és el predeterminat.** Amb "Tot l'ordinador", la IA pot llegir i escriure qualsevol carpeta de les teves unitats, no només el projecte obert. Els magatzems de credencials (claus SSH, contrasenyes del navegador i similars) i la configuració pròpia de DevSpace sempre estan bloquejats. Per limitar l'accés, tria **Carpetes indicades** o **Només el projecte**. Cada accés fora del projecte queda registrat a `.devspace-state\outside-access.log`.
-- **El trànsit del túnel té el seu propi port.** Els túnels reenvien a un port separat a `127.0.0.1` (el port local + 1, `7677` per defecte). Tot el que arriba allà es considera que ve d'Internet i necessita la ruta secreta, independentment de les seves capçaleres. El port local només respon a programes d'aquest ordinador; les peticions de programes de túnel, amb capçaleres de reenviament o amb una capçalera `Host` repetida, es rebutgen o es tracten com a remotes.
+- **El trànsit del túnel té el seu propi port.** Els túnels reenvien a un port separat a `127.0.0.1` (el port local + 1, `7677` per defecte). Tot el que arriba allà es considera que ve d'Internet i necessita la ruta secreta, independentment de les seves capçaleres. El port local només respon a programes d'aquest ordinador; les peticions de programes de túnel, amb capçaleres de reenviament o amb una capçalera `Host` repetida, es rebutgen o es tracten com a remotes. Aquest port mai no es mou sol: si està ocupat, DevSpace no s'inicia i indica quin programa l'utilitza. La finestra i la consola mostren el port del túnel.
 - **Els secrets propis de DevSpace estan bloquejats.** `devspace.toml` i qualsevol còpia (per exemple `devspace.toml.bak-...`), la carpeta `.devspace-state` i `cloudflare-tunnel.json` no es poden llegir ni canviar amb les eines de fitxers, en cap carpeta i en cap mode d'accés.
 - **Desactivar la ruta secreta** amb un túnel configurat demana confirmació, i la finestra mostra un avís vermell mentre continuï desactivada.
 - **Les ordres s'executen com a tu.** L'eina `bash` executa ordres amb els drets del teu compte de Windows. Connecta només aplicacions d'IA en les quals confiïs, i vigila el registre.

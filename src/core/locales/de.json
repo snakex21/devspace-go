@@ -246,5 +246,10 @@
  "window.update_notice": "Eine neue DevSpace-Version ist verfügbar: %s. Siehe Einstellungen → Updates.",
  "settings.secret_off_title": "Geheime Adresse deaktivieren?",
  "settings.secret_off_confirm": "Ohne den geheimen Pfad erhält jeder, der die Tunneladresse kennt, vollen Zugriff auf die Festplatte und die Shell dieses Computers.\n\nGeheimen Pfad trotzdem deaktivieren?",
- "window.no_secret_warning": "Der geheime Pfad ist deaktiviert: Wer die Tunneladresse kennt, hat vollen Zugriff auf diesen Computer. Einstellungen → Tunnel → Neu erzeugen."
+ "window.no_secret_warning": "Der geheime Pfad ist deaktiviert: Wer die Tunneladresse kennt, hat vollen Zugriff auf diesen Computer. Einstellungen → Tunnel → Neu erzeugen.",
+ "service.tunnel_port_busy": "Der Tunnel-Port %s (lokaler Port + 1) wird von einem anderen Programm verwendet: %s. Tunnel verbinden sich mit diesem Port, und ein dauerhafter Cloudflare-Tunnel muss auf 127.0.0.1:%s zeigen. Schließen Sie das Programm oder wählen Sie in Einstellungen einen anderen Port.",
+ "service.tunnel_port_max": "Port 65535 lässt keinen Platz für den Tunnel-Port (lokaler Port + 1). Wählen Sie in Einstellungen einen niedrigeren Port.",
+ "window.tunnel_port": "Tunnel-Port: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnel-Port",
+ "console.tunnel_port_value": "127.0.0.1:%s  (ein dauerhafter Cloudflare-Tunnel muss hierauf zeigen)"
 }

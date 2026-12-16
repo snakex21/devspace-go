@@ -301,17 +301,25 @@ pub const Guard = struct {
         return .{ .path = path, .outside = true };
     }
 
-    /// Returns a predicate for walking tools, or null when nothing is hidden.
+    /// Whether walking tools must check `hidden` (the access mode's rules).
+    /// DevSpace's own secret files are a separate check: `skipWhileWalking`.
     pub fn hidesWhileWalking(g: Guard, outside: bool) bool {
-        _ = g;
-        _ = outside;
-        return true; // DevSpace's own secret files are always hidden
+        if (g.full()) return g.policy.hasDeny();
+        return outside;
+    }
+
+    /// Entries ls, glob and grep skip: DevSpace's own secret files by name
+    /// (always, in every mode), then the access mode's rules when
+    /// `mode_hides` (from `hidesWhileWalking`). The name check never makes
+    /// anything visible or hidden beyond those names.
+    pub fn skipWhileWalking(g: Guard, a: std.mem.Allocator, path: []const u8, mode_hides: bool) bool {
+        if (devspaceSecretName(std.fs.path.basename(path)) != null) return true;
+        return mode_hides and g.hidden(a, path);
     }
 
     /// Go Guard.Hidden: entries a walking tool must skip.
     pub fn hidden(g: Guard, a: std.mem.Allocator, path: []const u8) bool {
         const p = g.policy;
-        if (devspaceSecret(a, path) != null) return true;
         if (g.full()) return (p.denied(a, path, path) catch return true) != null;
         const root = p.rootFor(a, path) orelse return true;
         if (p.matchDeny(a, path, path)) |rule| {
@@ -504,13 +512,19 @@ fn deniedName(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
 /// settings file and every copy of it (devspace.toml.bak-*, .tmp, ...), the
 /// state folders (instance token, tunnel token) and cloudflare-tunnel.json.
 pub fn devspaceSecret(a: std.mem.Allocator, path: []const u8) ?[]const u8 {
+    _ = a;
     var it = std.mem.tokenizeAny(u8, path, if (paths.is_windows) "\\/" else "/");
-    while (it.next()) |part| {
-        const name = paths.foldCase(a, part) catch part;
-        if (std.ascii.startsWithIgnoreCase(name, "devspace.toml")) return "DevSpace settings, contain the secret address";
-        if (std.ascii.eqlIgnoreCase(name, "cloudflare-tunnel.json")) return "Cloudflare tunnel token";
-        for ([_][]const u8{ ".devspace-state", ".devspace", ".webcoder", ".webcoder-state" }) |d| if (std.ascii.eqlIgnoreCase(name, d)) return "DevSpace state";
-    }
+    while (it.next()) |part| if (devspaceSecretName(part)) |why| return why;
+    return null;
+}
+
+/// One path part: `devspace.toml*`, `.webcoder*`, `.devspace`,
+/// `.devspace-state`, `cloudflare-tunnel.json` (case ignored).
+pub fn devspaceSecretName(name: []const u8) ?[]const u8 {
+    if (std.ascii.startsWithIgnoreCase(name, "devspace.toml")) return "DevSpace settings, contain the secret address";
+    if (std.ascii.eqlIgnoreCase(name, "cloudflare-tunnel.json")) return "Cloudflare tunnel token";
+    if (std.ascii.startsWithIgnoreCase(name, ".webcoder")) return "DevSpace state";
+    if (std.ascii.eqlIgnoreCase(name, ".devspace") or std.ascii.eqlIgnoreCase(name, ".devspace-state")) return "DevSpace state";
     return null;
 }
 

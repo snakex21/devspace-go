@@ -34,6 +34,8 @@ Kurulum programı ve komut satırı gerekmez. Tüm ayarlar pencerede ve `devspac
 
 ## DevSpace 2.x'ten yükseltme
 
+**DevSpace 3.0.0 yalnızca Windows içindir.** Linux ve macOS için paketler planlanıyor; o zamana kadar bu sistemlerde DevSpace 2.x kullanmaya devam edin.
+
 1. DevSpace 2.x'i kapatın.
 2. `devspace-gui.exe` dosyasını (konsol kullanıyorsanız `devspace.exe` dosyasını da) eski DevSpace klasörünüze veya yeni bir klasöre koyun ve `devspace-gui.exe` dosyasına çift tıklayın.
 3. **Yeni adresi yapay zeka uygulamanıza yapıştırın.** DevSpace 2.x'te gizli yol yoktu, bu yüzden yapay zeka uygulamanızdaki adres `/mcp` ile bitiyor ve tünel üzerinden artık çalışmayacak. Pencereden yeni **MCP sunucu adresi** adresini kopyalayın (adres `/mcp/<secret>` ile biter) ve yapay zeka uygulamanızdaki eski adresi değiştirin: eski bağlayıcıyı kaldırın ve bu adresle yenisini ekleyin.
@@ -117,7 +119,7 @@ Yapay zeka, proje klasörlerinizden birini çalışma alanı olarak açar ve ard
 
 - **Gizli yol.** Genel adres `/mcp/<secret>` ile biter. Bu olmadan tünel üzerinden gelen istekler `404` alır. Tünel adresini bulan yabancıları dışarıda tutar. Tam adresi bir parola gibi değerlendirin. Sızarsa Ayarlar içinde **Yeni oluştur** düğmesine tıklayın ve yeni adresi yapay zeka uygulamanıza yapıştırın.
 - **Tüm diske erişim varsayılandır.** "Tüm bilgisayar" modunda yapay zeka, diskinizdeki herhangi bir klasörü okuyabilir ve yazabilir; yalnızca açık proje ile sınırlı değildir. Kimlik bilgisi depoları (SSH anahtarları, tarayıcı parolaları ve benzerleri) ile DevSpace'in kendi ayarları her zaman engellenir. Erişimi sınırlamak için **Listelenen klasörler** veya **Yalnızca proje** seçin. Projenin dışındaki her erişim `.devspace-state\outside-access.log` dosyasına kaydedilir.
-- **Tünel trafiğinin kendi portu vardır.** Tüneller, `127.0.0.1` üzerindeki ayrı bir porta yönlendirir (yerel port + 1, varsayılan `7677`). Oraya gelen her şey internetten gelmiş sayılır ve başlıkları ne olursa olsun gizli yol gerektirir. Yerel port yalnızca bu bilgisayardaki programlara yanıt verir; yönlendirme başlıkları içeren veya tekrarlanan bir `Host` başlığı olan tünel programlarından gelen istekler reddedilir ya da uzak kabul edilir.
+- **Tünel trafiğinin kendi portu vardır.** Tüneller, `127.0.0.1` üzerindeki ayrı bir porta yönlendirir (yerel port + 1, varsayılan `7677`). Oraya gelen her şey internetten gelmiş sayılır ve başlıkları ne olursa olsun gizli yol gerektirir. Yerel port yalnızca bu bilgisayardaki programlara yanıt verir; yönlendirme başlıkları içeren veya tekrarlanan bir `Host` başlığı olan tünel programlarından gelen istekler reddedilir ya da uzak kabul edilir. Bu bağlantı noktası kendiliğinden asla değişmez: kullanımdaysa DevSpace başlamaz ve bunu kullanan programı adıyla belirtir. Pencere ve konsol tünel bağlantı noktasını gösterir.
 - **DevSpace'in kendi sırları engellidir.** `devspace.toml` ve her kopyası (örneğin `devspace.toml.bak-...`), `.devspace-state` klasörü ve `cloudflare-tunnel.json` dosya araçlarıyla, hangi klasörde ve hangi erişim modunda olursa olsun okunamaz veya değiştirilemez.
 - **Gizli yolu kapatmak**, tünel kuruluyken onay ister ve kapalı kaldığı sürece pencere kırmızı bir uyarı gösterir.
 - **Komutlar sizin adınıza çalışır.** `bash` aracı komutları Windows hesabınızın yetkileriyle çalıştırır. Yalnızca güvendiğiniz yapay zeka uygulamalarını bağlayın ve günlüğü izleyin.

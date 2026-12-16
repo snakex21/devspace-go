@@ -1,4 +1,4 @@
-//! Translations. Reuses the Go version's locale files (49 languages, embedded
+//! Translations. Reuses the Go version's locale files (47 languages, embedded
 //! by build.zig as the `go_locales` module) plus a small overlay with the
 //! strings only the Zig version has (src/core/locales/<lang>.json).
 //! Missing keys fall back to English, then to the key itself (as in Go).

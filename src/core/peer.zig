@@ -67,9 +67,14 @@ pub fn processName(buf: []u8, pid: u32) ?[]const u8 {
 /// or when it cannot be told (fail closed).
 pub fn fromTunnelProgram(peer: std.net.Address) bool {
     const pid = ownerPid(peer) orelse return true;
+    return fromPid(pid);
+}
+
+fn fromPid(pid: u32) bool {
     if (pid == windows.GetCurrentProcessId()) return false;
     var nb: [256]u8 = undefined;
-    const name = processName(&nb, pid) orelse return false; // gone or protected: not one of ours
+    // Unknown name (gone, protected): fail closed, the request counts as remote.
+    const name = processName(&nb, pid) orelse return true;
     return isTunnelProgram(name);
 }
 
@@ -85,4 +90,6 @@ test "peer: our own loopback connection is found and is not a tunnel program" {
     try std.testing.expect(!fromTunnelProgram(conn.address));
     try std.testing.expect(isTunnelProgram("NGROK.EXE"));
     try std.testing.expect(!isTunnelProgram("python.exe"));
+    // A process whose name cannot be read counts as a tunnel program (remote).
+    try std.testing.expect(fromPid(0xFFFFFFF0));
 }

@@ -34,6 +34,8 @@ Tiada pemasang atau baris arahan diperlukan. Semua tetapan ada dalam tetingkap d
 
 ## Menaik taraf dari DevSpace 2.x
 
+**DevSpace 3.0.0 hanya untuk Windows.** Pakej untuk Linux dan macOS sedang dirancang; sehingga itu, teruskan menggunakan DevSpace 2.x pada sistem tersebut.
+
 1. Tutup DevSpace 2.x.
 2. Letakkan `devspace-gui.exe` (dan `devspace.exe` jika anda menggunakan konsol) dalam folder DevSpace lama anda, atau dalam folder baharu, dan klik dua kali `devspace-gui.exe`.
 3. **Tampal alamat baharu dalam aplikasi AI anda.** DevSpace 2.x tidak mempunyai laluan rahsia, jadi alamat dalam aplikasi AI anda berakhir dengan `/mcp` dan tidak lagi berfungsi melalui terowong. Salin **Alamat pelayan MCP** yang baharu dari tetingkap (ia berakhir dengan `/mcp/<secret>`) dan gantikan alamat lama dalam aplikasi AI: alih keluar penyambung lama dan tambah yang baharu dengan alamat ini.
@@ -117,7 +119,7 @@ AI membuka salah satu folder projek anda sebagai ruang kerja, kemudian menggunak
 
 - **Laluan rahsia.** Alamat awam berakhir dengan `/mcp/<secret>`. Permintaan melalui terowong tanpanya menerima `404`. Ia menghalang orang asing yang menjumpai alamat terowong anda daripada masuk. Layan alamat penuh seperti kata laluan. Jika ia bocor, klik **Jana baharu** dalam Tetapan dan tampal alamat baharu dalam aplikasi AI.
 - **Akses cakera penuh ialah lalai.** Dengan "Seluruh komputer", AI boleh membaca dan menulis mana-mana folder pada pemacu anda, bukan sahaja projek yang dibuka. Stor bukti kelayakan (kunci SSH, kata laluan pelayar dan seumpamanya) serta tetapan DevSpace sendiri sentiasa disekat. Untuk mengehadkan akses, pilih **Folder yang disenaraikan** atau **Projek sahaja**. Setiap akses di luar projek direkodkan dalam `.devspace-state\outside-access.log`.
-- **Trafik terowong mempunyai port sendiri.** Terowong memajukan ke port berasingan pada `127.0.0.1` (port tempatan + 1, lalai `7677`). Apa-apa yang tiba di sana dianggap datang dari internet dan memerlukan laluan rahsia, tidak kira apa yang dinyatakan dalam header-nya. Port tempatan hanya menjawab program di komputer ini; permintaan daripada program terowong, dengan header pemajuan atau header `Host` yang berulang, ditolak atau dianggap jauh.
+- **Trafik terowong mempunyai port sendiri.** Terowong memajukan ke port berasingan pada `127.0.0.1` (port tempatan + 1, lalai `7677`). Apa-apa yang tiba di sana dianggap datang dari internet dan memerlukan laluan rahsia, tidak kira apa yang dinyatakan dalam header-nya. Port tempatan hanya menjawab program di komputer ini; permintaan daripada program terowong, dengan header pemajuan atau header `Host` yang berulang, ditolak atau dianggap jauh. Port ini tidak pernah beralih dengan sendirinya: jika sudah digunakan, DevSpace tidak akan bermula dan akan menamakan program yang menggunakannya. Tetingkap dan konsol menunjukkan port terowong.
 - **Rahsia DevSpace sendiri disekat.** `devspace.toml` dan setiap salinannya (contohnya `devspace.toml.bak-...`), folder `.devspace-state` dan `cloudflare-tunnel.json` tidak boleh dibaca atau diubah melalui alat fail, dalam mana-mana folder dan dalam mana-mana mod akses.
 - **Mematikan laluan rahsia** apabila terowong sudah disediakan memerlukan pengesahan, dan tetingkap memaparkan amaran merah selagi ia kekal dimatikan.
 - **Arahan dijalankan sebagai anda.** Alat `bash` menjalankan arahan dengan hak akaun Windows anda. Sambungkan hanya aplikasi AI yang anda percayai, dan pantau log.

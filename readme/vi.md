@@ -34,6 +34,8 @@ Không cần trình cài đặt hay dòng lệnh. Mọi cài đặt đều nằm
 
 ## Nâng cấp từ DevSpace 2.x
 
+**DevSpace 3.0.0 chỉ dành cho Windows.** Các gói cho Linux và macOS đang được lên kế hoạch; trong thời gian đó, hãy tiếp tục dùng DevSpace 2.x trên các hệ thống đó.
+
 1. Đóng DevSpace 2.x.
 2. Đặt `devspace-gui.exe` (và `devspace.exe` nếu bạn dùng bảng điều khiển) vào thư mục DevSpace cũ hoặc một thư mục mới, rồi nhấp đúp `devspace-gui.exe`.
 3. **Dán địa chỉ mới vào ứng dụng AI của bạn.** DevSpace 2.x không có đường dẫn bí mật, nên địa chỉ trong ứng dụng AI của bạn kết thúc bằng `/mcp` và sẽ không còn hoạt động qua đường hầm. Sao chép **Địa chỉ máy chủ MCP** mới từ cửa sổ (nó kết thúc bằng `/mcp/<secret>`) và thay địa chỉ cũ trong ứng dụng AI: xóa trình kết nối cũ và thêm một trình kết nối mới với địa chỉ này.
@@ -117,7 +119,7 @@ AI mở một trong các thư mục dự án của bạn làm không gian làm v
 
 - **Đường dẫn bí mật.** Địa chỉ công khai kết thúc bằng `/mcp/<secret>`. Yêu cầu qua đường hầm mà thiếu phần này sẽ nhận `404`. Điều này ngăn người lạ tìm được địa chỉ đường hầm. Hãy coi toàn bộ địa chỉ như mật khẩu. Nếu nó bị rò rỉ, nhấp **Tạo mới** trong Cài đặt và dán địa chỉ mới vào ứng dụng AI.
 - **Truy cập toàn bộ ổ đĩa là mặc định.** Với "Toàn bộ máy tính", AI có thể đọc và ghi bất kỳ thư mục nào trên các ổ đĩa của bạn, không chỉ dự án đang mở. Kho thông tin xác thực (khóa SSH, mật khẩu trình duyệt và tương tự) và cài đặt riêng của DevSpace luôn bị chặn. Để hạn chế truy cập, chọn **Thư mục đã liệt kê** hoặc **Chỉ dự án**. Mọi truy cập ngoài dự án đều được ghi vào `.devspace-state\outside-access.log`.
-- **Lưu lượng đường hầm có cổng riêng.** Đường hầm chuyển tiếp tới một cổng riêng trên `127.0.0.1` (cổng cục bộ + 1, mặc định `7677`). Mọi thứ đến đó được coi là đến từ internet và cần đường dẫn bí mật, bất kể tiêu đề của nó là gì. Cổng cục bộ chỉ phản hồi các chương trình trên máy này; yêu cầu từ chương trình đường hầm có tiêu đề chuyển tiếp hoặc có tiêu đề `Host` lặp lại sẽ bị từ chối hoặc được coi là từ xa.
+- **Lưu lượng đường hầm có cổng riêng.** Đường hầm chuyển tiếp tới một cổng riêng trên `127.0.0.1` (cổng cục bộ + 1, mặc định `7677`). Mọi thứ đến đó được coi là đến từ internet và cần đường dẫn bí mật, bất kể tiêu đề của nó là gì. Cổng cục bộ chỉ phản hồi các chương trình trên máy này; yêu cầu từ chương trình đường hầm có tiêu đề chuyển tiếp hoặc có tiêu đề `Host` lặp lại sẽ bị từ chối hoặc được coi là từ xa. Cổng này không bao giờ tự thay đổi: nếu đã bị chiếm, DevSpace sẽ không khởi động và sẽ nêu tên chương trình đang dùng cổng đó. Cửa sổ và bảng điều khiển hiển thị cổng đường hầm.
 - **Bí mật của DevSpace được chặn.** `devspace.toml` và mọi bản sao của nó (ví dụ `devspace.toml.bak-...`), thư mục `.devspace-state` và `cloudflare-tunnel.json` không thể đọc hoặc thay đổi qua các công cụ tệp, ở bất kỳ thư mục nào và trong bất kỳ chế độ truy cập nào.
 - **Tắt đường dẫn bí mật** khi đã thiết lập đường hầm sẽ yêu cầu xác nhận, và cửa sổ hiển thị cảnh báo đỏ chừng nào nó còn tắt.
 - **Lệnh chạy với quyền của bạn.** Công cụ `bash` chạy lệnh với quyền của tài khoản Windows của bạn. Chỉ kết nối các ứng dụng AI bạn tin cậy, và theo dõi nhật ký.

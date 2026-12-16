@@ -34,6 +34,8 @@ Nisu potrebni instalacijski program ni naredbeni redak. Sve postavke su u prozor
 
 ## Nadogradnja s DevSpace 2.x
 
+**DevSpace 3.0.0 je samo za Windows.** Paketi za Linux i macOS su planirani; dok to ne bude gotovo, na tim sustavima nastavite koristiti DevSpace 2.x.
+
 1. Zatvorite DevSpace 2.x.
 2. Stavite `devspace-gui.exe` (i `devspace.exe` ako koristite konzolu) u mapu starog DevSpacea ili u novu mapu i dvaput kliknite `devspace-gui.exe`.
 3. **Zalijepite novu adresu u svoju AI aplikaciju.** DevSpace 2.x nije imao tajnu putanju, pa adresa u vašoj AI aplikaciji završava s `/mcp` i više neće raditi kroz tunel. Kopirajte novi **Adresa MCP poslužitelja** iz prozora (završava s `/mcp/<secret>`) i zamijenite staru adresu u AI aplikaciji: uklonite stari konektor i dodajte novi s ovom adresom.
@@ -117,7 +119,7 @@ AI otvara jednu od mapa vaših projekata kao radni prostor, a zatim koristi ove 
 
 - **Tajna putanja.** Javna adresa završava s `/mcp/<secret>`. Zahtjevi kroz tunel bez nje dobivaju `404`. Ona sprječava strance koji pronađu vašu adresu tunela. Cijelu adresu tretirajte kao lozinku. Ako procuri, kliknite **Generiraj novu** u Postavke i zalijepite novu adresu u AI aplikaciju.
 - **Pristup cijelom disku je zadan.** U načinu "Cijelo računalo" AI može čitati i pisati u bilo koju mapu na vašim diskovima, ne samo u otvoreni projekt. Spremišta vjerodajnica (SSH ključevi, lozinke preglednika i slično) i postavke DevSpacea uvijek su blokirani. Da biste ograničili pristup, odaberite **Navedene mape** ili **Samo projekt**. Svaki pristup izvan projekta bilježi se u `.devspace-state\outside-access.log`.
-- **Promet tunela ima svoj port.** Tuneli prosljeđuju na zaseban port na `127.0.0.1` (lokalni port + 1, zadano `7677`). Sve što stigne tamo smatra se dolaskom s interneta i traži tajnu putanju, bez obzira na zaglavlja. Lokalni port odgovara samo programima na ovom računalu; zahtjevi iz programa tunela, sa zaglavljima za prosljeđivanje ili s ponovljenim zaglavljem `Host`, odbijaju se ili se tretiraju kao udaljeni.
+- **Promet tunela ima svoj port.** Tuneli prosljeđuju na zaseban port na `127.0.0.1` (lokalni port + 1, zadano `7677`). Sve što stigne tamo smatra se dolaskom s interneta i traži tajnu putanju, bez obzira na zaglavlja. Lokalni port odgovara samo programima na ovom računalu; zahtjevi iz programa tunela, sa zaglavljima za prosljeđivanje ili s ponovljenim zaglavljem `Host`, odbijaju se ili se tretiraju kao udaljeni. Ovaj se port nikad sam ne pomiče: ako je zauzet, DevSpace se ne pokreće i navodi program koji ga koristi. Prozor i konzola prikazuju port tunela.
 - **Vlastite tajne DevSpacea su blokirane.** `devspace.toml` i svaka njegova kopija (na primjer `devspace.toml.bak-...`), mapa `.devspace-state` i `cloudflare-tunnel.json` ne mogu se čitati ili mijenjati alatima za datoteke, u bilo kojoj mapi i u bilo kojem načinu pristupa.
 - **Isključivanje tajne putanje** uz postavljen tunel traži potvrdu, a prozor prikazuje crveno upozorenje dok ostane isključena.
 - **Naredbe se izvršavaju kao vi.** Alat `bash` izvršava naredbe s pravima vašeg Windows računa. Povezujte samo AI aplikacije kojima vjerujete i pratite zapisnik.

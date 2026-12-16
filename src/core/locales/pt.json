@@ -246,5 +246,10 @@
  "window.update_notice": "Há uma nova versão do DevSpace: %s. Veja Configurações → Atualizações.",
  "settings.secret_off_title": "Desativar o endereço secreto?",
  "settings.secret_off_confirm": "Sem o caminho secreto, qualquer pessoa que conheça o endereço do túnel terá acesso total ao disco e ao shell deste computador.\n\nDesativar o caminho secreto mesmo assim?",
- "window.no_secret_warning": "O caminho secreto está desativado: qualquer pessoa que conheça o endereço do túnel tem acesso total a este computador. Definições → Túnel → Gerar novo."
+ "window.no_secret_warning": "O caminho secreto está desativado: qualquer pessoa que conheça o endereço do túnel tem acesso total a este computador. Definições → Túnel → Gerar novo.",
+ "service.tunnel_port_busy": "A porta do túnel %s (a porta local + 1) está a ser usada por outro programa: %s. Os túneis ligam-se a esta porta, e um túnel Cloudflare permanente tem de apontar para 127.0.0.1:%s. Feche esse programa ou escolha outra porta em Definições.",
+ "service.tunnel_port_max": "A porta 65535 não deixa espaço para a porta do túnel (a porta local + 1). Escolha uma porta mais baixa em Definições.",
+ "window.tunnel_port": "porta do túnel: 127.0.0.1:%s",
+ "console.tunnel_port": "Porta do túnel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (um túnel Cloudflare permanente tem de apontar aqui)"
 }

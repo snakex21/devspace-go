@@ -246,5 +246,10 @@
  "window.update_notice": "Je k dispozici nová verze DevSpace: %s. Viz Nastavení → Aktualizace.",
  "settings.secret_off_title": "Vypnout tajnou adresu?",
  "settings.secret_off_confirm": "Bez tajné cesty získá každý, kdo zná adresu tunelu, plný přístup k disku a shellu tohoto počítače.\n\nPřesto tajnou cestu vypnout?",
- "window.no_secret_warning": "Tajná cesta je vypnutá: kdo zná adresu tunelu, má plný přístup k tomuto počítači. Nastavení → Tunel → Vygenerovat novou."
+ "window.no_secret_warning": "Tajná cesta je vypnutá: kdo zná adresu tunelu, má plný přístup k tomuto počítači. Nastavení → Tunel → Vygenerovat novou.",
+ "service.tunnel_port_busy": "Tunelový port %s (místní port + 1) používá jiný program: %s. Tunely se připojují k tomuto portu a trvalý tunel Cloudflare musí ukazovat na 127.0.0.1:%s. Zavřete tento program nebo v Nastavení zvolte jiný port.",
+ "service.tunnel_port_max": "Port 65535 nenechává místo pro tunelový port (místní port + 1). V Nastavení zvolte nižší port.",
+ "window.tunnel_port": "tunelový port: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunelový port",
+ "console.tunnel_port_value": "127.0.0.1:%s  (trvalý tunel Cloudflare musí ukazovat sem)"
 }

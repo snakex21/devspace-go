@@ -246,5 +246,10 @@
  "window.update_notice": "È disponibile una nuova versione di DevSpace: %s. Vedi Impostazioni → Aggiornamenti.",
  "settings.secret_off_title": "Disattivare l'indirizzo segreto?",
  "settings.secret_off_confirm": "Senza il percorso segreto, chiunque conosca l'indirizzo del tunnel otterrà accesso completo al disco e alla shell di questo computer.\n\nDisattivare comunque il percorso segreto?",
- "window.no_secret_warning": "Il percorso segreto è disattivato: chiunque conosca l'indirizzo del tunnel ha accesso completo a questo computer. Impostazioni → Tunnel → Genera nuovo."
+ "window.no_secret_warning": "Il percorso segreto è disattivato: chiunque conosca l'indirizzo del tunnel ha accesso completo a questo computer. Impostazioni → Tunnel → Genera nuovo.",
+ "service.tunnel_port_busy": "La porta del tunnel %s (la porta locale + 1) è usata da un altro programma: %s. I tunnel si connettono a questa porta e un tunnel Cloudflare permanente deve puntare a 127.0.0.1:%s. Chiudi quel programma o scegli un'altra porta in Impostazioni.",
+ "service.tunnel_port_max": "La porta 65535 non lascia spazio alla porta del tunnel (la porta locale + 1). Scegli una porta più bassa in Impostazioni.",
+ "window.tunnel_port": "porta tunnel: 127.0.0.1:%s",
+ "console.tunnel_port": "Porta tunnel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (un tunnel Cloudflare permanente deve puntare qui)"
 }

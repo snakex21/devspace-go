@@ -246,5 +246,10 @@
  "window.update_notice": "A new DevSpace version is available: %s. See Settings → Updates.",
  "settings.secret_off_title": "Turn off the secret address?",
  "settings.secret_off_confirm": "Without the secret path, anyone who knows the tunnel address gets full access to this computer's disk and shell.\n\nTurn off the secret path anyway?",
- "window.no_secret_warning": "The secret path is off: anyone who knows the tunnel address has full access to this computer. Settings → Tunnel → Generate new."
+ "window.no_secret_warning": "The secret path is off: anyone who knows the tunnel address has full access to this computer. Settings → Tunnel → Generate new.",
+ "service.tunnel_port_busy": "The tunnel port %s (the local port + 1) is used by another program: %s. Tunnels connect to this port, and a permanent Cloudflare tunnel must point to 127.0.0.1:%s. Close that program, or choose another port in Settings.",
+ "service.tunnel_port_max": "Port 65535 leaves no room for the tunnel port (the local port + 1). Choose a lower port in Settings.",
+ "window.tunnel_port": "tunnel port: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnel port",
+ "console.tunnel_port_value": "127.0.0.1:%s  (a permanent Cloudflare tunnel must point here)"
 }

@@ -34,6 +34,8 @@ No installer and no command line are needed. All settings are in the window and 
 
 ## Upgrading from DevSpace 2.x
 
+**DevSpace 3.0.0 is for Windows only.** Packages for Linux and macOS are planned; until then, keep using DevSpace 2.x on those systems.
+
 1. Close DevSpace 2.x.
 2. Put `devspace-gui.exe` (and `devspace.exe` if you use the console) in the folder of your old DevSpace, or in a new folder, and double-click `devspace-gui.exe`.
 3. **Paste the new address into your AI app.** DevSpace 2.x had no secret path, so the address in your AI app ends with `/mcp` and will no longer work through the tunnel. Copy the new **MCP server address** from the window (it ends with `/mcp/<secret>`) and replace the old address in your AI app: remove the old connector and add a new one with this address.
@@ -115,7 +117,7 @@ The AI opens one of your project folders as a workspace and then uses these tool
 
 - **The secret path.** The public address ends with `/mcp/<secret>`. Requests through the tunnel without it get `404`. It keeps strangers who find your tunnel address out. Treat the full address like a password. If it leaks, click **Generate new** in Settings and paste the new address into your AI app.
 - **Full-disk access is the default.** With "Whole computer", the AI can read and write any folder on your drives, not only the open project. Credential stores (SSH keys, browser passwords and similar) and DevSpace's own settings are always blocked. To limit access, choose **Listed folders** or **Project only**. Every access outside the project is recorded in `.devspace-state\outside-access.log`.
-- **Tunnel traffic has its own port.** Tunnels forward to a separate port on `127.0.0.1` (the local port + 1, `7677` by default). Everything that arrives there counts as coming from the internet and needs the secret path, whatever its headers say. The local port answers only to programs on this computer; requests from tunnel programs, with forwarding headers or with a repeated `Host` header are refused or treated as remote.
+- **Tunnel traffic has its own port.** Tunnels forward to a separate port on `127.0.0.1` (the local port + 1, `7677` by default). This port never moves on its own: if it is taken, DevSpace does not start and names the program that uses it. The window and the console show the tunnel port. Everything that arrives there counts as coming from the internet and needs the secret path, whatever its headers say. The local port answers only to programs on this computer; requests from tunnel programs, with forwarding headers or with a repeated `Host` header are refused or treated as remote.
 - **DevSpace's own secrets are blocked.** `devspace.toml` and every copy of it (for example `devspace.toml.bak-...`), the `.devspace-state` folder and `cloudflare-tunnel.json` cannot be read or changed through the file tools, in any folder and in any access mode.
 - **Turning the secret path off** with a tunnel set up asks for confirmation, and the window shows a red warning as long as it stays off.
 - **Commands run as you.** The `bash` tool runs commands with your Windows account's rights. Only connect AI apps you trust, and watch the log.

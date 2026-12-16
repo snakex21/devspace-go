@@ -34,6 +34,8 @@ Akudingeki isifakeli noma umugqa womyalo. Zonke izilungiselelo zisewindini nasku
 
 ## Ukuthuthukisa kusuka ku-DevSpace 2.x
 
+**I-DevSpace 3.0.0 ya-Windows kuphela.** Amaphakheji ka-Linux ne-macOS ahleliwe; kuze kube khona lokho, qhubeka usebenzisa i-DevSpace 2.x kulezo zinhlelo.
+
 1. Vala i-DevSpace 2.x.
 2. Beka i-`devspace-gui.exe` (kanye ne-`devspace.exe` uma usebenzisa ikhonsoli) efolda ye-DevSpace yakudala, noma kwefolda entsha, bese uchofoza kabili i-`devspace-gui.exe`.
 3. **Namathisela ikheli elisha kuhlelo lwakho lwe-AI.** I-DevSpace 2.x yayingenayo indlela eyimfihlo, ngakho ikheli kuhlelo lwakho lwe-AI liphela nge-`/mcp` futhi ngeke lisasebenza ngomhubhe. Kopisha i-**Ikheli leseva ye-MCP** entsha ewindini (iphela nge-`/mcp/<secret>`) bese ushintsha ikheli elidala kuhlelo lwe-AI: susa isixhumi esidala bese wengeza esisha ngaleli kheli.
@@ -117,7 +119,7 @@ I-AI ivula enye yamafolda amaphrojekthi akho njengendawo yokusebenzela bese iseb
 
 - **Indlela eyimfihlo.** Ikheli lomphakathi liphela nge-`/mcp/<secret>`. Izicelo ezidlula kumhubhe ngaphandle kwalo zithola i-`404`. Lokhu kugcina izihlobo ezingaziwa ezithola ikheli lomhubhe ngaphandle. Phatha ikheli eliphelele njengephasiwedi. Uma livuza, chofoza i-**Dala entsha** ku-Izilungiselelo bese unamathisela ikheli elisha kuhlelo lwe-AI.
 - **Ukufinyelela kudiski yonke kuyinto ezenzekelayo.** Ngo-"Wonke umshini", i-AI ingafunda futhi ibhale noma iyiphi ifolda kuma-drive akho, hhayi iphrojekthi evuliwe kuphela. Izitolo zezitifiketi (amakhiyi e-SSH, amaphasiwedi webhrawuza nokuthi kanjalo) nezilungiselelo ze-DevSpace ngokwayo zivimbelwa njalo. Ukuze unciphise ukufinyelela, khetha i-**Amafolda akhethiwe** noma i-**Iphrojekthi kuphela**. Wonke ukufinyelela ngaphandle kwephrojekthi kuyarekhodwa ku-`.devspace-state\outside-access.log`.
-- **Ukuhamba kwemihubhe kunephoti yayo.** Imihubhe ithumela kwiphoti eyehlukile ku-`127.0.0.1` (iphoti yasendaweni + 1, `7677` okuzenzekelayo). Konke okufika lapho kuthathwa njengokusuka ku-inthanethi futhi kudinga indlela eyimfihlo, nanoma yimaphi amahedha alo. Iphoti yasendaweni iphendula kuphela izinhlelo zalo mshini; izicelo ezivela ezinhlelweni zomhubhe ezinamahedha okudlulisela noma ahedha ka-`Host` aphindwayo ziyanqatshelwa noma zithathwe njengezikude.
+- **Ukuhamba kwemihubhe kunephoti yayo.** Imihubhe ithumela kwiphoti eyehlukile ku-`127.0.0.1` (iphoti yasendaweni + 1, `7677` okuzenzekelayo). Konke okufika lapho kuthathwa njengokusuka ku-inthanethi futhi kudinga indlela eyimfihlo, nanoma yimaphi amahedha alo. Iphoti yasendaweni iphendula kuphela izinhlelo zalo mshini; izicelo ezivela ezinhlelweni zomhubhe ezinamahedha okudlulisela noma ahedha ka-`Host` aphindwayo ziyanqatshelwa noma zithathwe njengezikude. Le phothi ayikaze ishintshe yodwa: uma isetshenziwe, i-DevSpace ayiqali futhi ibhala igama lohlelo olusebenzisa lona. Iwindi nekhonsoli kukhombisa iphothi yesingxobo.
 - **Izimfihlo zeDevSpace zivinjiwe.** I-`devspace.toml` nakho konke okuyikhopi yayo (isibonelo `devspace.toml.bak-...`), ifolda ye-`.devspace-state` kanye ne-`cloudflare-tunnel.json` azikwazi ukufundwa noma ukushintshwa ngezixhobo zamafayela, kunoma iyiphi ifolda nanoma yimuphi imodi yokufinyelela.
 - **Ukuvala indlela eyimfihlo** uma kukhona umhubhe osethiwe kudinga ukuqinisekiswa, futhi iwindi libonisa isexwayiso esibomvu isikhathi eside silele.
 - **Imiyalo isebenza njengawe.** Isixhobo se-`bash` siqalisa imiyalo ngamalungelo e-akhawunti yakho ye-Windows. Xhuma kuphela izinhlelo ze-AI oziethembayo, futhi ulondoloze ijenali.

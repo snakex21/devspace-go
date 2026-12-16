@@ -34,6 +34,8 @@ Nie je potrebný žiadny inštalátor ani príkazový riadok. Všetky nastavenia
 
 ## Aktualizácia z DevSpace 2.x
 
+**DevSpace 3.0.0 je len pre Windows.** Balíky pre Linux a macOS sú plánované; dovtedy na týchto systémoch naďalej používajte DevSpace 2.x.
+
 1. Zatvorte DevSpace 2.x.
 2. Uložte `devspace-gui.exe` (a `devspace.exe`, ak používate konzolu) do priečinka starého DevSpace alebo do nového priečinka a dvakrát kliknite na `devspace-gui.exe`.
 3. **Vložte novú adresu do svojej AI aplikácie.** DevSpace 2.x nemal tajnú cestu, takže adresa v AI aplikácii končí na `/mcp` a cez tunel už nebude fungovať. Skopírujte nový **Adresa servera MCP** z okna (končí na `/mcp/<secret>`) a nahraďte starú adresu v AI aplikácii: odstráňte starý konektor a pridajte nový s touto adresou.
@@ -117,7 +119,7 @@ AI otvorí jeden z vašich projektových priečinkov ako pracovný priestor a po
 
 - **Tajná cesta.** Verejná adresa končí na `/mcp/<secret>`. Požiadavky cez tunel bez nej dostanú `404`. Udržuje cudzincov, ktorí nájdu adresu tunela, mimo. S celou adresou zaobchádzajte ako s heslom. Ak unikne, kliknite na **Vygenerovať novú** v Nastavenia a vložte novú adresu do AI aplikácie.
 - **Prístup k celému disku je predvolený.** S režimom „Celý počítač“ môže AI čítať a zapisovať do ľubovoľného priečinka na vašich diskoch, nielen do otvoreného projektu. Úložiská poverení (kľúče SSH, heslá prehliadača a podobne) a nastavenia samotného DevSpace sú vždy zablokované. Ak chcete prístup obmedziť, zvoľte **Vybrané priečinky** alebo **Iba projekt**. Každý prístup mimo projektu sa zaznamená do `.devspace-state\outside-access.log`.
-- **Premávka tunela má vlastný port.** Tunely presmerúvajú na samostatný port na `127.0.0.1` (lokálny port + 1, predvolene `7677`). Všetko, čo tam príde, sa považuje za prichádzajúce z internetu a vyžaduje tajnú cestu, nech už má akékoľvek hlavičky. Lokálny port odpovedá len programom na tomto počítači; požiadavky od programov tunela s hlavičkami preposielania alebo s opakovanou hlavičkou `Host` sú odmietnuté alebo považované za vzdialené.
+- **Premávka tunela má vlastný port.** Tunely presmerúvajú na samostatný port na `127.0.0.1` (lokálny port + 1, predvolene `7677`). Všetko, čo tam príde, sa považuje za prichádzajúce z internetu a vyžaduje tajnú cestu, nech už má akékoľvek hlavičky. Lokálny port odpovedá len programom na tomto počítači; požiadavky od programov tunela s hlavičkami preposielania alebo s opakovanou hlavičkou `Host` sú odmietnuté alebo považované za vzdialené. Tento port sa nikdy nepresunie sám: ak je obsadený, DevSpace sa nespustí a uvedie program, ktorý ho používa. Okno a konzola zobrazujú port tunela.
 - **Vlastné tajomstvá DevSpace sú zablokované.** `devspace.toml` a každá jeho kópia (napríklad `devspace.toml.bak-...`), priečinok `.devspace-state` a `cloudflare-tunnel.json` sa nedajú čítať ani meniť súbornými nástrojmi, v žiadnom priečinku a v žiadnom režime prístupu.
 - **Vypnutie tajnej cesty** pri nastavenom tuneli si vyžaduje potvrdenie a okno zobrazuje červené upozornenie, kým zostane vypnutá.
 - **Príkazy bežia s vašimi právami.** Nástroj `bash` spúšťa príkazy s právami vášho účtu Windows. Pripájajte iba AI aplikácie, ktorým dôverujete, a sledujte denník.

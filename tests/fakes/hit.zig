@@ -24,6 +24,9 @@ pub fn run(gpa: std.mem.Allocator, origin0: []const u8) void {
         .{ "duplicate-host-reversed", "/mcp", "Host: 127.0.0.1\r\nHost: abc.ngrok-free.app\r\n" },
         .{ "localhost", "/mcp", "Host: localhost\r\n" },
         .{ "secret", "", "Host: 127.0.0.1\r\n" },
+        // ChatGPT sends its own forwarding headers; the proxy adds more lines.
+        .{ "client-xff-secret", "", "Host: abc.ngrok-free.app\r\nX-Forwarded-For: 198.51.100.1\r\nForwarded: for=198.51.100.1\r\nForwarded: for=198.51.100.2\r\nX-Forwarded-Host: a.invalid\r\nX-Forwarded-Host: b.invalid\r\n" },
+        .{ "client-xff-plain", "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 198.51.100.1\r\n" },
     };
     for (cases) |c| {
         const path = if (c[1].len == 0) std.fmt.allocPrint(gpa, "/mcp/{s}", .{secret}) catch return else c[1];
@@ -36,7 +39,9 @@ pub fn run(gpa: std.mem.Allocator, origin0: []const u8) void {
 fn request(gpa: std.mem.Allocator, addr: std.net.Address, path: []const u8, headers: []const u8) !u16 {
     const s = try std.net.tcpConnectToAddress(addr);
     defer s.close();
-    const msg = try std.fmt.allocPrint(gpa, "POST {s} HTTP/1.1\r\n{s}Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ path, headers, ping.len, ping });
+    // Like ngrok and cloudflared: the proxy appends its own X-Forwarded-For
+    // line, a second one when the client already sent one.
+    const msg = try std.fmt.allocPrint(gpa, "POST {s} HTTP/1.1\r\n{s}X-Forwarded-For: 203.0.113.7\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ path, headers, ping.len, ping });
     _ = ws2.send(s.handle, msg.ptr, @intCast(msg.len), 0);
     var buf: [256]u8 = undefined;
     const n = ws2.recv(s.handle, &buf, buf.len, 0);

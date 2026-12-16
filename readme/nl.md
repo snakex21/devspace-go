@@ -34,6 +34,8 @@ Er is geen installatieprogramma of opdrachtregel nodig. Alle instellingen staan 
 
 ## Upgraden vanaf DevSpace 2.x
 
+**DevSpace 3.0.0 is alleen voor Windows.** Pakketten voor Linux en macOS zijn gepland; blijf tot die tijd DevSpace 2.x op die systemen gebruiken.
+
 1. Sluit DevSpace 2.x af.
 2. Zet `devspace-gui.exe` (en `devspace.exe` als je de console gebruikt) in de map van je oude DevSpace, of in een nieuwe map, en dubbelklik op `devspace-gui.exe`.
 3. **Plak het nieuwe adres in je AI-app.** DevSpace 2.x had geen geheim pad, dus het adres in je AI-app eindigt op `/mcp` en werkt niet meer via de tunnel. Kopieer de nieuwe **MCP-serveradres** uit het venster (die eindigt op `/mcp/<secret>`) en vervang het oude adres in de AI-app: verwijder de oude connector en voeg een nieuwe toe met dit adres.
@@ -117,7 +119,7 @@ De AI opent een van je projectmappen als werkruimte en gebruikt daarna deze tool
 
 - **Het geheime pad.** Het publieke adres eindigt op `/mcp/<secret>`. Verzoeken via de tunnel zonder dat pad krijgen `404`. Het houdt vreemden die je tunneladres vinden buiten. Behandel het volledige adres als een wachtwoord. Als het uitlekt, klik je in Instellingen op **Nieuw genereren** en plak je het nieuwe adres in je AI-app.
 - **Volledige schijftoegang is de standaard.** In de modus "Hele computer" kan de AI elke map op je schijven lezen en beschrijven, niet alleen het geopende project. Opslagplaatsen voor inloggegevens (SSH-sleutels, browserwachtwoorden en dergelijke) en de eigen instellingen van DevSpace zijn altijd geblokkeerd. Om de toegang te beperken kies je **Opgegeven mappen** of **Alleen project**. Elke toegang buiten het project wordt vastgelegd in `.devspace-state\outside-access.log`.
-- **Tunnelverkeer heeft een eigen poort.** Tunnels sturen door naar een aparte poort op `127.0.0.1` (de lokale poort + 1, standaard `7677`). Alles wat daar binnenkomt geldt als afkomstig van het internet en heeft het geheime pad nodig, wat de headers ook zeggen. De lokale poort antwoordt alleen programma's op deze computer; verzoeken van tunnelprogramma's met doorstuurheaders of met een herhaalde `Host`-header worden geweigerd of als extern behandeld.
+- **Tunnelverkeer heeft een eigen poort.** Tunnels sturen door naar een aparte poort op `127.0.0.1` (de lokale poort + 1, standaard `7677`). Alles wat daar binnenkomt geldt als afkomstig van het internet en heeft het geheime pad nodig, wat de headers ook zeggen. De lokale poort antwoordt alleen programma's op deze computer; verzoeken van tunnelprogramma's met doorstuurheaders of met een herhaalde `Host`-header worden geweigerd of als extern behandeld. Deze poort verplaatst zich nooit zelf: als hij bezet is, start DevSpace niet en noemt het het programma dat hem gebruikt. Het venster en de console tonen de tunnelpoort.
 - **De eigen geheimen van DevSpace zijn geblokkeerd.** `devspace.toml` en elke kopie ervan (bijvoorbeeld `devspace.toml.bak-...`), de map `.devspace-state` en `cloudflare-tunnel.json` kunnen niet via de bestandstools worden gelezen of gewijzigd, in elke map en in elke toegangsmodus.
 - **Het geheime pad uitschakelen** vraagt om bevestiging wanneer er een tunnel is ingesteld, en het venster toont een rode waarschuwing zolang het uit staat.
 - **Opdrachten draaien als jij.** De `bash`-tool voert opdrachten uit met de rechten van je Windows-account. Verbind alleen AI-apps die je vertrouwt en houd het log in de gaten.

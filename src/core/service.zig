@@ -180,7 +180,10 @@ pub const Service = struct {
             .kind = @tagName(process_kind),
             .token = token,
             .control = .{ .ctx = s, .func = control },
+            .tunnel_strict = cfg.tunnel != .off,
         }) catch |e| switch (e) {
+            error.TunnelPortInUse => return tunnelPortProblem(cfg.port, prob),
+            error.TunnelPortUnavailable => return prob.set("{s}", .{i18n.get("service.tunnel_port_max")}),
             error.AddressInUse => return portProblem(cfg.host, cfg.port, cfg.state_dir, prob, false),
             error.AddressUnavailable => return prob.set("{s}", .{i18n.t(cfg.arena.allocator(), "service.bad_host", &.{cfg.host})}),
             error.ListenFailed => return prob.set("cannot listen on {s}:{d}", .{ cfg.host, cfg.port }),
@@ -275,6 +278,20 @@ fn instanceMutex(gpa: std.mem.Allocator, port: u16) !?windows.HANDLE {
 }
 
 /// C3: says whether the port belongs to another DevSpace or another program.
+fn tunnelPortProblem(port: u16, prob: *StartProblem) error{StartFailed} {
+    var mem: [16 * 1024]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&mem);
+    const a = fba.allocator();
+    var pb: [8]u8 = undefined;
+    const ps = std.fmt.bufPrint(&pb, "{d}", .{port + 1}) catch "?";
+    var ob: [300]u8 = undefined;
+    const owner = if (instance.portOwner(a, port + 1)) |ow|
+        std.fmt.bufPrint(&ob, "{s} (PID {d})", .{ ow.name, ow.pid }) catch "?"
+    else
+        "?";
+    return prob.set("{s}", .{i18n.t(a, "service.tunnel_port_busy", &.{ ps, owner, ps })});
+}
+
 fn portProblem(host: []const u8, port: u16, state_dir: []const u8, prob: *StartProblem, by_mutex: bool) error{StartFailed} {
     var buf: [8]u8 = undefined;
     const ps = std.fmt.bufPrint(&buf, "{d}", .{port}) catch "";

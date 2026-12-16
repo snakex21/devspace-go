@@ -34,6 +34,8 @@ Nu este nevoie de program de instalare și nici de linia de comandă. Toate set�
 
 ## Actualizarea de la DevSpace 2.x
 
+**DevSpace 3.0.0 este doar pentru Windows.** Pachetele pentru Linux și macOS sunt planificate; până atunci, continuați să folosiți DevSpace 2.x pe aceste sisteme.
+
 1. Închide DevSpace 2.x.
 2. Pune `devspace-gui.exe` (și `devspace.exe` dacă folosești consola) în folderul vechiului DevSpace sau într-un folder nou, apoi fă dublu clic pe `devspace-gui.exe`.
 3. **Lipește noua adresă în aplicația ta AI.** DevSpace 2.x nu avea cale secretă, deci adresa din aplicația ta AI se termina cu `/mcp` și nu mai funcționează prin tunel. Copiază noul **Adresa serverului MCP** din fereastră (se termină cu `/mcp/<secret>`) și înlocuiește vechea adresă în aplicația ta AI: șterge vechiul conector și adaugă unul nou cu această adresă.
@@ -117,7 +119,7 @@ AI-ul deschide unul dintre folderele tale de proiect ca spațiu de lucru și apo
 
 - **Calea secretă.** Adresa publică se termină cu `/mcp/<secret>`. Cererile prin tunel fără ea primesc `404`. Ține afară pe cei străini care găsesc adresa tunelului. Tratează adresa completă ca pe o parolă. Dacă a ajuns în altă parte, apasă **Generează una nouă** în Setări și lipește noua adresă în aplicația ta AI.
 - **Acces la tot discul este implicit.** Cu „Întregul calculator”, AI-ul poate citi și scrie în orice folder de pe discurile tale, nu doar în proiectul deschis. Depozitele de credențiale (cheile SSH, parolele din browser și altele asemenea) și setările proprii ale DevSpace sunt întotdeauna blocate. Ca să limitezi accesul, alege **Foldere listate** sau **Doar proiectul**. Fiecare acces în afara proiectului este înregistrat în `.devspace-state\outside-access.log`.
-- **Traficul prin tunel are port propriu.** Tunelurile trimit către un port separat de pe `127.0.0.1` (portul local + 1, implicit `7677`). Tot ce ajunge acolo este considerat venit de pe internet și are nevoie de calea secretă, oricare ar fi antetele sale. Portul local răspunde doar programelor de pe acest computer; cererile de la programele de tunel, cu antete de redirecționare sau cu un antet `Host` repetat, sunt refuzate sau tratate ca remote.
+- **Traficul prin tunel are port propriu.** Tunelurile trimit către un port separat de pe `127.0.0.1` (portul local + 1, implicit `7677`). Tot ce ajunge acolo este considerat venit de pe internet și are nevoie de calea secretă, oricare ar fi antetele sale. Portul local răspunde doar programelor de pe acest computer; cererile de la programele de tunel, cu antete de redirecționare sau cu un antet `Host` repetat, sunt refuzate sau tratate ca remote. Acest port nu se mută niciodată singur: dacă este ocupat, DevSpace nu pornește și numește programul care îl folosește. Fereastra și consola afișează portul tunelului.
 - **Secretele proprii ale DevSpace sunt blocate.** `devspace.toml` și orice copie a lui (de exemplu `devspace.toml.bak-...`), folderul `.devspace-state` și `cloudflare-tunnel.json` nu pot fi citite sau modificate prin uneltele de fișiere, în niciun folder și în niciun mod de acces.
 - **Dezactivarea căii secrete** cu un tunel configurat cere confirmare, iar fereastra afișează un avertisment roșu cât timp rămâne dezactivată.
 - **Comenzile rulează cu drepturile tale.** Unealta `bash` rulează comenzi cu drepturile contului tău Windows. Conectează doar aplicații AI în care ai încredere și urmărește jurnalul.

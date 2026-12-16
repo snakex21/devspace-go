@@ -246,5 +246,10 @@
  "window.update_notice": "Hemm verżjoni ġdida ta' DevSpace disponibbli: %s. Ara Impostazzjonijiet → Aġġornamenti.",
  "settings.secret_off_title": "Titfi l-indirizz sigriet?",
  "settings.secret_off_confirm": "Mingħajr it-triq sigrieta, kull min jaf l-indirizz tat-tunnel jikseb aċċess sħiħ għad-disk u l-shell ta' dan il-kompjuter.\n\nTitfi t-triq sigrieta xorta?",
- "window.no_secret_warning": "It-triq sigrieta hija mitfija: kull min jaf l-indirizz tat-tunnel għandu aċċess sħiħ għal dan il-kompjuter. Impostazzjonijiet → Tunnel → Oħloq ġdid."
+ "window.no_secret_warning": "It-triq sigrieta hija mitfija: kull min jaf l-indirizz tat-tunnel għandu aċċess sħiħ għal dan il-kompjuter. Impostazzjonijiet → Tunnel → Oħloq ġdid.",
+ "service.tunnel_port_busy": "Il-port tat-tunnel %s (il-port lokali + 1) qed jintuża minn programm ieħor: %s. It-tunnels jikkonnettjaw ma' dan il-port, u tunnel permanenti ta' Cloudflare trid tindika lejn 127.0.0.1:%s. Agħlaq dak il-programm, jew agħżel port ieħor f'Impostazzjonijiet.",
+ "service.tunnel_port_max": "Il-port 65535 ma jħalli l-ebda spazju għall-port tat-tunnel (il-port lokali + 1). Agħżel port aktar baxx f'Impostazzjonijiet.",
+ "window.tunnel_port": "port tat-tunnel: 127.0.0.1:%s",
+ "console.tunnel_port": "Port tat-tunnel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (tunnel permanenti ta' Cloudflare trid tindika hawnhekk)"
 }

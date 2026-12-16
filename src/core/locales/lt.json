@@ -246,5 +246,10 @@
  "window.update_notice": "Galima nauja DevSpace versija: %s. Žr. Nustatymai → Naujinimai.",
  "settings.secret_off_title": "Išjungti slaptą adresą?",
  "settings.secret_off_confirm": "Be slapto kelio kiekvienas, žinantis tunelio adresą, gaus visišką prieigą prie šio kompiuterio disko ir apvalkalo.\n\nVis tiek išjungti slaptą kelią?",
- "window.no_secret_warning": "Slaptas kelias išjungtas: kiekvienas, žinantis tunelio adresą, turi visišką prieigą prie šio kompiuterio. Nustatymai → Tunelis → Generuoti naują."
+ "window.no_secret_warning": "Slaptas kelias išjungtas: kiekvienas, žinantis tunelio adresą, turi visišką prieigą prie šio kompiuterio. Nustatymai → Tunelis → Generuoti naują.",
+ "service.tunnel_port_busy": "Tunelio prievadas %s (vietinis prievadas + 1) naudojamas kitos programos: %s. Tuneliai jungiasi prie šio prievado, o nuolatinis Cloudflare tunelis turi nukreipti į 127.0.0.1:%s. Uždarykite tą programą arba pasirinkite kitą prievadą skiltyje Nustatymai.",
+ "service.tunnel_port_max": "Prievadas 65535 nepalieka vietos tunelio prievadui (vietinis prievadas + 1). Pasirinkite žemesnį prievadą skiltyje Nustatymai.",
+ "window.tunnel_port": "tunelio prievadas: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunelio prievadas",
+ "console.tunnel_port_value": "127.0.0.1:%s  (nuolatinis Cloudflare tunelis turi nukreipti čia)"
 }

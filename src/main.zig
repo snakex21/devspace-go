@@ -265,7 +265,7 @@ pub fn main() !u8 {
     };
     public_path = try svc.publicPath(arena);
 
-    const labels = [_][]const u8{ "console.local_address", "console.public_path", "console.access", "console.tunnel", "console.settings" };
+    const labels = [_][]const u8{ "console.local_address", "console.public_path", "console.access", "console.tunnel", "console.tunnel_port", "console.settings" };
     var width: usize = 0;
     for (labels) |l| width = @max(width, std.unicode.utf8CountCodepoints(i18n.get(l)) catch 0);
     const line = "  ────────────────────────────────────────────────────────────";
@@ -282,6 +282,10 @@ pub fn main() !u8 {
         .auto => i18n.get("console.tunnel_auto"),
         else => |m| i18n.t(arena, "console.tunnel_one", &.{@tagName(m)}),
     });
+    if (svc.cfg.tunnel != .off) {
+        const tp = try std.fmt.allocPrint(arena, "{d}", .{svc.server.tunnelPort()});
+        printRow(width, "console.tunnel_port", i18n.t(arena, "console.tunnel_port_value", &.{tp}));
+    }
     printRow(width, "console.settings", try std.fmt.allocPrint(arena, "{s}{s}{s}", .{ cfg_path, if (created) "  " else "", if (created) i18n.get("console.just_created") else "" }));
     std.debug.print("{s}\n  {s}\n\n", .{ line, i18n.get("console.stop_hint") });
     log.status("{s}", .{i18n.get("console.ready")});

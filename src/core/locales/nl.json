@@ -246,5 +246,10 @@
  "window.update_notice": "Er is een nieuwe versie van DevSpace beschikbaar: %s. Zie Instellingen → Updates.",
  "settings.secret_off_title": "Geheim adres uitschakelen?",
  "settings.secret_off_confirm": "Zonder het geheime pad krijgt iedereen die het tunneladres kent volledige toegang tot de schijf en shell van deze computer.\n\nHet geheime pad toch uitschakelen?",
- "window.no_secret_warning": "Het geheime pad is uitgeschakeld: iedereen die het tunneladres kent, heeft volledige toegang tot deze computer. Instellingen → Tunnel → Nieuw genereren."
+ "window.no_secret_warning": "Het geheime pad is uitgeschakeld: iedereen die het tunneladres kent, heeft volledige toegang tot deze computer. Instellingen → Tunnel → Nieuw genereren.",
+ "service.tunnel_port_busy": "De tunnelpoort %s (de lokale poort + 1) wordt gebruikt door een ander programma: %s. Tunnels maken verbinding met deze poort, en een permanente Cloudflare-tunnel moet naar 127.0.0.1:%s wijzen. Sluit dat programma af, of kies een andere poort in Instellingen.",
+ "service.tunnel_port_max": "Poort 65535 laat geen ruimte voor de tunnelpoort (de lokale poort + 1). Kies een lagere poort in Instellingen.",
+ "window.tunnel_port": "tunnelpoort: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnelpoort",
+ "console.tunnel_port_value": "127.0.0.1:%s  (een permanente Cloudflare-tunnel moet hiernaar wijzen)"
 }

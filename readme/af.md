@@ -34,6 +34,8 @@ Geen installeerder of opdragreël is nodig nie. Alle instellings is in die venst
 
 ## Opgradeer vanaf DevSpace 2.x
 
+**DevSpace 3.0.0 is slegs vir Windows.** Pakkette vir Linux en macOS is beplan; tot dan moet jy DevSpace 2.x op daardie stelsels bly gebruik.
+
 1. Maak DevSpace 2.x toe.
 2. Plaas `devspace-gui.exe` (en `devspace.exe` as jy die konsole gebruik) in die vouer van jou ou DevSpace, of in ’n nuwe vouer, en dubbelklik op `devspace-gui.exe`.
 3. **Plak die nuwe adres in jou KI-app.** DevSpace 2.x het geen geheime pad gehad nie, so die adres in jou KI-app eindig met `/mcp` en sal nie meer deur die tonnel werk nie. Kopieer die nuwe **MCP-bedieneradres** uit die venster (dit eindig met `/mcp/<secret>`) en vervang die ou adres in jou KI-app: verwyder die ou konnektor en voeg ’n nuwe een by met hierdie adres.
@@ -117,7 +119,7 @@ Die KI open een van jou projekvouers as ’n werkruimte en gebruik dan hierdie g
 
 - **Die geheime pad.** Die openbare adres eindig met `/mcp/<secret>`. Versoeke deur die tonnel sonder dit kry `404`. Dit hou vreemdelinge wat jou tonneladres vind uit. Behandel die volledige adres soos ’n wagwoord. As dit uitlek, klik **Genereer nuwe** in Instellings en plak die nuwe adres in jou KI-app.
 - **Volledige skyftoegang is die standaard.** Met "Hele rekenaar" kan die KI enige vouer op jou skyfies lees en skryf, nie net die oop projek nie. Credential-stores (SSH-sleutels, blaaierwagwoorde en soortgelyke) en DevSpace se eie instellings word altyd geblokkeer. Om toegang te beperk, kies **Gelyste vouers** of **Net projek**. Elke toegang buite die projek word in `.devspace-state\outside-access.log` aangeteken.
-- **Tonnelverkeer het sy eie poort.** Tonnels stuur na ’n afsonderlike poort op `127.0.0.1` (die plaaslike poort + 1, standaard `7677`). Alles wat daar aankom tel as vanaf die internet en benodig die geheime pad, ongeag sy koptekste. Die plaaslike poort antwoord net aan programme op hierdie rekenaar; versoeke van tonnelprogramme, met deurstuurkoptekste of met ’n herhaalde `Host`-kopteks, word geweier of as afstand behandel.
+- **Tonnelverkeer het sy eie poort.** Tonnels stuur na ’n afsonderlike poort op `127.0.0.1` (die plaaslike poort + 1, standaard `7677`). Alles wat daar aankom tel as vanaf die internet en benodig die geheime pad, ongeag sy koptekste. Die plaaslike poort antwoord net aan programme op hierdie rekenaar; versoeke van tonnelprogramme, met deurstuurkoptekste of met ’n herhaalde `Host`-kopteks, word geweier of as afstand behandel. Hierdie poort skuif nooit self nie: as dit geneem is, begin DevSpace nie en noem dit die program wat dit gebruik nie. Die venster en die konsole wys die tonnelpoort.
 - **DevSpace se eie geheime is geblokkeer.** `devspace.toml` en elke kopie daarvan (byvoorbeeld `devspace.toml.bak-...`), die `.devspace-state`-vouer en `cloudflare-tunnel.json` kan nie deur die lêergereedskap gelees of verander word nie, in enige vouer en in enige toegangsmodus.
 - **Die geheime pad afskakel** met ’n tonnel wat opgestel is, vra om bevestiging, en die venster wys ’n rooi waarskuwing solank dit af bly.
 - **Opdragte loop as jy.** Die `bash`-gereedskap voer opdragte uit met jou Windows-rekening se regte. Koppel net KI-apps waaraan jy vertrou, en hou die logboek dop.

@@ -246,5 +246,10 @@
  "window.update_notice": "Hi ha una nova versió de DevSpace disponible: %s. Consulta Configuració → Actualitzacions.",
  "settings.secret_off_title": "Desactivar l'adreça secreta?",
  "settings.secret_off_confirm": "Sense la ruta secreta, qualsevol que conegui l'adreça del túnel tindrà accés complet al disc i a la shell d'aquest ordinador.\n\nDesactivar igualment la ruta secreta?",
- "window.no_secret_warning": "La ruta secreta està desactivada: qualsevol que conegui l'adreça del túnel té accés complet a aquest ordinador. Configuració → Túnel → Genera'n una de nova."
+ "window.no_secret_warning": "La ruta secreta està desactivada: qualsevol que conegui l'adreça del túnel té accés complet a aquest ordinador. Configuració → Túnel → Genera'n una de nova.",
+ "service.tunnel_port_busy": "El port del túnel %s (el port local + 1) l'utilitza un altre programa: %s. Els túnels es connecten a aquest port, i un túnel permanent de Cloudflare ha d'apuntar a 127.0.0.1:%s. Tanca aquell programa o tria un altre port a Configuració.",
+ "service.tunnel_port_max": "El port 65535 no deixa espai per al port del túnel (el port local + 1). Tria un port més baix a Configuració.",
+ "window.tunnel_port": "port del túnel: 127.0.0.1:%s",
+ "console.tunnel_port": "Port del túnel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (un túnel permanent de Cloudflare ha d'apuntar aquí)"
 }

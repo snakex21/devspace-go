@@ -246,5 +246,10 @@
  "window.update_notice": "Elérhető a DevSpace új verziója: %s. Lásd: Beállítások → Frissítések.",
  "settings.secret_off_title": "Kikapcsolja a titkos címet?",
  "settings.secret_off_confirm": "A titkos útvonal nélkül bárki, aki ismeri az alagút címét, teljes hozzáférést kap ennek a számítógépnek a lemezéhez és a shellhez.\n\nMindenképpen kikapcsolja a titkos útvonalat?",
- "window.no_secret_warning": "A titkos útvonal ki van kapcsolva: bárki, aki ismeri az alagút címét, teljes hozzáféréssel rendelkezik ehhez a számítógéphez. Beállítások → Alagút → Új létrehozása."
+ "window.no_secret_warning": "A titkos útvonal ki van kapcsolva: bárki, aki ismeri az alagút címét, teljes hozzáféréssel rendelkezik ehhez a számítógéphez. Beállítások → Alagút → Új létrehozása.",
+ "service.tunnel_port_busy": "A(z) %s alagútport (a helyi port + 1) egy másik program használja: %s. Az alagutak erre a portra kapcsolódnak, az állandó Cloudflare-alagútnak pedig a 127.0.0.1:%s címre kell mutatnia. Zárja be azt a programot, vagy válasszon másik portot a(z) Beállítások fülön.",
+ "service.tunnel_port_max": "A 65535-ös port nem hagy helyet az alagútportnak (a helyi port + 1). Válasszon alacsonyabb portot a(z) Beállítások fülön.",
+ "window.tunnel_port": "alagútport: 127.0.0.1:%s",
+ "console.tunnel_port": "Alagútport",
+ "console.tunnel_port_value": "127.0.0.1:%s  (az állandó Cloudflare-alagútnak ide kell mutatnia)"
 }

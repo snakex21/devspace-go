@@ -246,5 +246,10 @@
  "window.update_notice": "En ny version av DevSpace finns: %s. Se Inställningar → Uppdateringar.",
  "settings.secret_off_title": "Stäng av den hemliga adressen?",
  "settings.secret_off_confirm": "Utan den hemliga sökvägen får alla som känner till tunneladressen full åtkomst till denna dators disk och shell.\n\nVill du stänga av den hemliga sökvägen ändå?",
- "window.no_secret_warning": "Den hemliga sökvägen är avstängd: alla som känner till tunneladressen har full åtkomst till den här datorn. Inställningar → Tunnel → Skapa ny."
+ "window.no_secret_warning": "Den hemliga sökvägen är avstängd: alla som känner till tunneladressen har full åtkomst till den här datorn. Inställningar → Tunnel → Skapa ny.",
+ "service.tunnel_port_busy": "Tunnelporten %s (den lokala porten + 1) används av ett annat program: %s. Tunnlar ansluter till den här porten, och en permanent Cloudflare-tunnel måste peka på 127.0.0.1:%s. Stäng det programmet eller välj en annan port i Inställningar.",
+ "service.tunnel_port_max": "Port 65535 lämnar inget utrymme för tunnelporten (den lokala porten + 1). Välj en lägre port i Inställningar.",
+ "window.tunnel_port": "tunnelport: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnelport",
+ "console.tunnel_port_value": "127.0.0.1:%s  (en permanent Cloudflare-tunnel måste peka hit)"
 }

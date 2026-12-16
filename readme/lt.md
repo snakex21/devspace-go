@@ -34,6 +34,8 @@ Diegimo programa ar komandinė eilutė nereikalinga. Visi nustatymai yra lange i
 
 ## Atnaujinimas iš DevSpace 2.x
 
+**DevSpace 3.0.0 skirta tik Windows.** Paketai Linux ir macOS yra planuojami; kol kas tose sistemose toliau naudokite DevSpace 2.x.
+
 1. Uždarykite DevSpace 2.x.
 2. Įdėkite `devspace-gui.exe` (ir `devspace.exe`, jei naudojate konsolę) į senojo DevSpace aplanką arba į naują aplanką ir du kartus spustelėkite `devspace-gui.exe`.
 3. **Įklijuokite naują adresą į savo DI programą.** DevSpace 2.x neturėjo slapto kelio, todėl jūsų DI programos adresas baigiasi `/mcp` ir per tunelį nebeveiks. Nukopijuokite naują **MCP serverio adresas** iš lango (jis baigiasi `/mcp/<secret>`) ir pakeiskite seną adresą DI programoje: pašalinkite seną jungtį ir pridėkite naują su šiuo adresu.
@@ -117,7 +119,7 @@ DI atveria vieną iš jūsų projektų aplankų kaip darbo erdvę, tada naudoja 
 
 - **Slaptas kelias.** Viešasis adresas baigiasi `/mcp/<secret>`. Užklausos per tunelį be jo gauna `404`. Tai apsaugo nuo svetimų žmonių, radusių jūsų tunelio adresą. Su pilnu adresu elkitės kaip su slaptažodžiu. Jei jis nutekėjo, skiltyje Nustatymai spustelėkite **Generuoti naują** ir įklijuokite naują adresą į DI programą.
 - **Prieiga prie viso disko yra numatytoji.** Režime "Visas kompiuteris" DI gali skaityti ir rašyti bet kuriame jūsų diskų aplanke, ne tik atidarytame projekte. Įgaliojimų saugyklos (SSH raktai, naršyklių slaptažodžiai ir panašiai) bei paties DevSpace nustatymai visada užblokuoti. Norėdami apriboti prieigą, pasirinkite **Nurodyti aplankai** arba **Tik projektas**. Kiekviena prieiga už projekto ribų įrašoma į `.devspace-state\outside-access.log`.
-- **Tunelio srautas turi atskirą prievadą.** Tuneliai persiunčia į atskirą prievadą `127.0.0.1` (vietinis prievadas + 1, numatytasis `7677`). Viskas, kas ten atkeliauja, laikoma atkeliavusia iš interneto ir reikalauja slapto kelio, nepaisant antraščių turinio. Vietinis prievadas atsako tik šio kompiuterio programoms; tunelių programų užklausos su persiuntimo antraštėmis arba su pasikartojančia `Host` antraštę atmetamos arba laikomos nuotolinėmis.
+- **Tunelio srautas turi atskirą prievadą.** Tuneliai persiunčia į atskirą prievadą `127.0.0.1` (vietinis prievadas + 1, numatytasis `7677`). Viskas, kas ten atkeliauja, laikoma atkeliavusia iš interneto ir reikalauja slapto kelio, nepaisant antraščių turinio. Vietinis prievadas atsako tik šio kompiuterio programoms; tunelių programų užklausos su persiuntimo antraštėmis arba su pasikartojančia `Host` antraštę atmetamos arba laikomos nuotolinėmis. Šis prievadas niekada pats nesikeičia: jei jis užimtas, DevSpace nepasileidžia ir nurodo programą, kuri jį naudoja. Lange ir konsolėje rodomas tunelio prievadas.
 - **DevSpace savieji slaptumai užblokuoti.** `devspace.toml` ir visos jo kopijos (pavyzdžiui, `devspace.toml.bak-...`), aplankas `.devspace-state` ir `cloudflare-tunnel.json` negali būti skaitomi ar keičiami failų įrankiais, bet kuriame aplanke ir bet kuriuo prieigos režimu.
 - **Slapto kelio išjungimas**, kai tunelis nustatytas, reikalauja patvirtinimo, o langas rodo raudoną įspėjimą, kol jis išjungtas.
 - **Komandos vykdomos jūsų vardu.** Įrankis `bash` vykdo komandas su jūsų Windows paskyros teisėmis. Prijunkite tik DI programas, kuriomis pasitikite, ir stebėkite žurnalą.

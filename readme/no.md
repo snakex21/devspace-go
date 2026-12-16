@@ -34,6 +34,8 @@ Ingen installasjonsprogram eller kommandolinje er nødvendig. Alle innstillinger
 
 ## Oppgradering fra DevSpace 2.x
 
+**DevSpace 3.0.0 er kun for Windows.** Pakker for Linux og macOS er planlagt; inntil da bør du fortsette å bruke DevSpace 2.x på disse systemene.
+
 1. Lukk DevSpace 2.x.
 2. Legg `devspace-gui.exe` (og `devspace.exe` hvis du bruker konsoll) i mappen til den gamle DevSpace, eller i en ny mappe, og dobbeltklikk på `devspace-gui.exe`.
 3. **Lim inn den nye adressen i AI-appen din.** DevSpace 2.x hadde ingen hemmelig sti, så adressen i AI-appen din slutter på `/mcp` og fungerer ikke lenger gjennom tunnelen. Kopier den nye **MCP-serveradresse** fra vinduet (den slutter på `/mcp/<secret>`) og erstatt den gamle adressen i AI-appen: fjern den gamle koblingen og legg til en ny med denne adressen.
@@ -117,7 +119,7 @@ AI-en åpner en av prosjektmappene dine som arbeidsområde og bruker deretter di
 
 - **Den hemmelige stien.** Den offentlige adressen slutter på `/mcp/<secret>`. Forespørsler gjennom tunnelen uten den får `404`. Den holder fremmede som finner tunneladressen din ute. Behandle hele adressen som et passord. Hvis den lekker, klikk **Lag ny** under Innstillinger og lim inn den nye adressen i AI-appen.
 - **Full disktilgang er standard.** Med "Hele datamaskinen" kan AI-en lese og skrive i alle mapper på stasjonene dine, ikke bare i det åpne prosjektet. Lagre for påloggingsdata (SSH-nøkler, nettleserpassord og lignende) og innstillingene til DevSpace selv er alltid blokkert. For å begrense tilgangen velger du **Angitte mapper** eller **Bare prosjekt**. Hver tilgang utenfor prosjektet logges i `.devspace-state\outside-access.log`.
-- **Tunneltrafikk har sin egen port.** Tunnelene videresender til en egen port på `127.0.0.1` (lokal port + 1, standard `7677`). Alt som kommer dit regnes som kommet fra internett og krever den hemmelige stien, uansett hva headerne sier. Den lokale porten svarer bare programmer på denne maskinen; forespørsler fra tunnelprogrammer, med videresendingsheadere eller med en gjentatt `Host`-header, avvises eller behandles som eksterne.
+- **Tunneltrafikk har sin egen port.** Tunnelene videresender til en egen port på `127.0.0.1` (lokal port + 1, standard `7677`). Alt som kommer dit regnes som kommet fra internett og krever den hemmelige stien, uansett hva headerne sier. Den lokale porten svarer bare programmer på denne maskinen; forespørsler fra tunnelprogrammer, med videresendingsheadere eller med en gjentatt `Host`-header, avvises eller behandles som eksterne. Denne porten flytter seg aldri av seg selv: er den tatt, starter ikke DevSpace, og det oppgis hvilket program som bruker den. Vinduet og konsollen viser tunnelporten.
 - **DevSpace sine egne hemmeligheter er blokkert.** `devspace.toml` og alle kopier av den (for eksempel `devspace.toml.bak-...`), mappen `.devspace-state` og `cloudflare-tunnel.json` kan ikke leses eller endres med filverktøyene, i alle mapper og i alle tilgangsmodi.
 - **Å slå av den hemmelige stien** med en tunnel satt opp krever bekreftelse, og vinduet viser en rød advarsel så lenge den er av.
 - **Kommandoer kjøres som deg.** `bash`-verktøyet kjører kommandoer med rettighetene til Windows-kontoen din. Koble bare til AI-apper du stoler på, og følg med i loggen.

@@ -246,5 +246,10 @@
  "window.update_notice": "DevSpace'in yeni bir sürümü mevcut: %s. Ayarlar → Güncellemeler bölümüne bakın.",
  "settings.secret_off_title": "Gizli adres kapatılsın mı?",
  "settings.secret_off_confirm": "Gizli yol olmadan, tünel adresini bilen herkes bu bilgisayarın diskine ve kabuğuna tam erişim elde eder.\n\nYine de gizli yol kapatılsın mı?",
- "window.no_secret_warning": "Gizli yol kapalı: tünel adresini bilen herkes bu bilgisayara tam erişime sahip. Ayarlar → Tünel → Yeni oluştur."
+ "window.no_secret_warning": "Gizli yol kapalı: tünel adresini bilen herkes bu bilgisayara tam erişime sahip. Ayarlar → Tünel → Yeni oluştur.",
+ "service.tunnel_port_busy": "Tünel bağlantı noktası %s (yerel bağlantı noktası + 1) başka bir program tarafından kullanılıyor: %s. Tüneller bu bağlantı noktasına bağlanır ve kalıcı bir Cloudflare tüneli 127.0.0.1:%s adresini göstermelidir. Bu programı kapatın veya Ayarlar içinde başka bir bağlantı noktası seçin.",
+ "service.tunnel_port_max": "65535 bağlantı noktası tünel bağlantı noktası (yerel bağlantı noktası + 1) için yer bırakmaz. Ayarlar içinde daha düşük bir bağlantı noktası seçin.",
+ "window.tunnel_port": "tünel bağlantı noktası: 127.0.0.1:%s",
+ "console.tunnel_port": "Tünel bağlantı noktası",
+ "console.tunnel_port_value": "127.0.0.1:%s  (kalıcı bir Cloudflare tüneli buraya işaret etmelidir)"
 }

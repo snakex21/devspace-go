@@ -246,5 +246,10 @@
  "window.update_notice": "Tá leagan nua de DevSpace ar fáil: %s. Féach Socruithe → Nuashonruithe.",
  "settings.secret_off_title": "Cuir an seoladh rúnda as?",
  "settings.secret_off_confirm": "Gan an conair rúnda, gheobhaidh duine ar bith a bhfuil eolas aige ar sheoladh an tonnáin rochtain iomlán ar dhiosca agus ar an sliogán an ríomhaire seo.\n\nCuir an conair rúnda as ar aon nós?",
- "window.no_secret_warning": "Tá an conair rúnda as: tá rochtain iomlán ag duine ar bith a bhfuil eolas aige ar sheoladh an tonnáin ar an ríomhaire seo. Socruithe → Tonnán → Gin nua."
+ "window.no_secret_warning": "Tá an conair rúnda as: tá rochtain iomlán ag duine ar bith a bhfuil eolas aige ar sheoladh an tonnáin ar an ríomhaire seo. Socruithe → Tonnán → Gin nua.",
+ "service.tunnel_port_busy": "Úsáideann clár eile an port tuneala %s (an port áitiúil + 1): %s. Nascann tuneail leis an bport seo, agus ní mór do thuneal buan Cloudflare a bheith ag díriú ar 127.0.0.1:%s. Dún an clár sin, nó roghnaigh port eile in Socruithe.",
+ "service.tunnel_port_max": "Ní fhágann port 65535 spás don phort tuneala (an port áitiúil + 1). Roghnaigh port níos ísle in Socruithe.",
+ "window.tunnel_port": "port tuneala: 127.0.0.1:%s",
+ "console.tunnel_port": "Port tuneala",
+ "console.tunnel_port_value": "127.0.0.1:%s  (ní mór do thuneal buan Cloudflare a bheith ag díriú anseo)"
 }

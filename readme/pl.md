@@ -34,6 +34,8 @@ Nie trzeba instalatora ani wiersza poleceń. Wszystkie ustawienia są w oknie i 
 
 ## Aktualizacja z DevSpace 2.x
 
+**DevSpace 3.0.0 działa tylko w Windows.** Wersje dla Linuksa i macOS są planowane; do tego czasu na tych systemach zostań przy DevSpace 2.x.
+
 1. Zamknij DevSpace 2.x.
 2. Włóż `devspace-gui.exe` (i `devspace.exe`, jeśli używasz konsoli) do folderu starego DevSpace albo do nowego folderu i kliknij dwukrotnie `devspace-gui.exe`.
 3. **Wklej nowy adres w aplikacji AI.** DevSpace 2.x nie miał tajnej ścieżki, więc adres w aplikacji AI kończy się na `/mcp` i przez tunel przestanie działać. Skopiuj z okna nowy **Adres serwera MCP** (kończy się na `/mcp/<sekret>`) i zastąp nim stary adres w aplikacji AI: usuń stary konektor i dodaj nowy z tym adresem.
@@ -117,7 +119,7 @@ AI otwiera jeden z Twoich folderów projektów jako obszar roboczy i używa tych
 
 - **Tajna ścieżka.** Publiczny adres kończy się na `/mcp/<sekret>`. Zapytania przez tunel bez niej dostają `404`. Dzięki temu obcy, którzy trafią na adres tunelu, nie wejdą dalej. Traktuj pełny adres jak hasło. Jeśli wycieknie, kliknij **Wygeneruj nową** w Ustawieniach i wklej nowy adres w aplikacji AI.
 - **Domyślnie dostęp do całego dysku.** Przy ustawieniu „Cały komputer” AI może czytać i zapisywać każdy folder na Twoich dyskach, nie tylko otwarty projekt. Magazyny danych logowania (klucze SSH, hasła przeglądarek i podobne) oraz ustawienia samego DevSpace są zawsze zablokowane. Aby ograniczyć dostęp, wybierz **Wybrane foldery** albo **Tylko projekt**. Każdy dostęp poza projektem jest zapisywany w `.devspace-state\outside-access.log`.
-- **Ruch z tunelu ma własny port.** Tunele przekazują ruch na osobny port na `127.0.0.1` (port lokalny + 1, domyślnie `7677`). Wszystko, co tam trafia, jest traktowane jak ruch z internetu i wymaga tajnej ścieżki, niezależnie od nagłówków. Port lokalny odpowiada tylko programom na tym komputerze; zapytania od programów tunelujących, z nagłówkami przekazywania albo z powtórzonym nagłówkiem `Host` są odrzucane albo traktowane jak zdalne.
+- **Ruch z tunelu ma własny port.** Tunele przekazują ruch na osobny port na `127.0.0.1` (port lokalny + 1, domyślnie `7677`). Ten port nigdy nie zmienia się sam: jeśli jest zajęty, DevSpace się nie uruchomi i poda program, który go używa. Okno i konsola pokazują port tunelu. Wszystko, co tam trafia, jest traktowane jak ruch z internetu i wymaga tajnej ścieżki, niezależnie od nagłówków. Port lokalny odpowiada tylko programom na tym komputerze; zapytania od programów tunelujących, z nagłówkami przekazywania albo z powtórzonym nagłówkiem `Host` są odrzucane albo traktowane jak zdalne.
 - **Sekrety samego DevSpace są zablokowane.** `devspace.toml` i każda jego kopia (np. `devspace.toml.bak-...`), folder `.devspace-state` i `cloudflare-tunnel.json` nie dają się odczytać ani zmienić narzędziami plikowymi, w żadnym folderze i w żadnym trybie dostępu.
 - **Wyłączenie tajnej ścieżki** przy ustawionym tunelu wymaga potwierdzenia, a okno pokazuje czerwone ostrzeżenie tak długo, jak jest wyłączona.
 - **Polecenia działają na Twoich uprawnieniach.** Narzędzie `bash` uruchamia polecenia z uprawnieniami Twojego konta Windows. Podłączaj tylko aplikacje AI, którym ufasz, i zaglądaj do dziennika.

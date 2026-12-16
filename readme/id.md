@@ -34,6 +34,8 @@ Tidak perlu penginstal atau baris perintah. Semua pengaturan ada di jendela dan 
 
 ## Meningkatkan dari DevSpace 2.x
 
+**DevSpace 3.0.0 hanya untuk Windows.** Paket untuk Linux dan macOS sedang direncanakan; sampai saat itu, tetap gunakan DevSpace 2.x di sistem tersebut.
+
 1. Tutup DevSpace 2.x.
 2. Letakkan `devspace-gui.exe` (dan `devspace.exe` jika Anda memakai konsol) di folder DevSpace lama Anda, atau di folder baru, lalu klik dua kali `devspace-gui.exe`.
 3. **Tempelkan alamat baru di aplikasi AI Anda.** DevSpace 2.x tidak memiliki jalur rahasia, jadi alamat di aplikasi AI Anda berakhiran `/mcp` dan tidak lagi berfungsi melalui terowongan. Salin **Alamat server MCP** yang baru dari jendela (berakhiran `/mcp/<secret>`) dan ganti alamat lama di aplikasi AI: hapus konektor lama dan tambahkan yang baru dengan alamat ini.
@@ -117,7 +119,7 @@ AI membuka salah satu folder proyek Anda sebagai ruang kerja, lalu menggunakan a
 
 - **Jalur rahasia.** Alamat publik berakhiran `/mcp/<secret>`. Permintaan lewat terowongan tanpa itu mendapat `404`. Ini menjaga orang asing yang menemukan alamat terowongan Anda agar tidak bisa masuk. Perlakukan alamat lengkap seperti kata sandi. Jika bocor, klik **Buat baru** di Pengaturan dan tempelkan alamat baru di aplikasi AI.
 - **Akses seluruh disk adalah default.** Dalam mode "Seluruh komputer", AI dapat membaca dan menulis folder mana pun di drive Anda, tidak hanya proyek yang terbuka. Penyimpanan kredensial (kunci SSH, kata sandi peramban, dan sejenisnya) serta pengaturan DevSpace sendiri selalu diblokir. Untuk membatasi akses, pilih **Folder yang tercantum** atau **Hanya proyek**. Setiap akses di luar proyek dicatat di `.devspace-state\outside-access.log`.
-- **Lalu lintas terowongan memiliki port sendiri.** Terowongan meneruskan ke port terpisah di `127.0.0.1` (port lokal + 1, default `7677`). Apa pun yang tiba di sana dianggap berasal dari internet dan memerlukan jalur rahasia, apa pun isi header-nya. Port lokal hanya menjawab program di komputer ini; permintaan dari program terowongan, dengan header penerusan atau header `Host` yang berulang, ditolak atau diperlakukan sebagai jarak jauh.
+- **Lalu lintas terowongan memiliki port sendiri.** Terowongan meneruskan ke port terpisah di `127.0.0.1` (port lokal + 1, default `7677`). Apa pun yang tiba di sana dianggap berasal dari internet dan memerlukan jalur rahasia, apa pun isi header-nya. Port lokal hanya menjawab program di komputer ini; permintaan dari program terowongan, dengan header penerusan atau header `Host` yang berulang, ditolak atau diperlakukan sebagai jarak jauh. Port ini tidak pernah berpindah sendiri: jika sudah dipakai, DevSpace tidak akan berjalan dan akan menyebutkan program yang memakainya. Jendela dan konsol menampilkan port terowongan.
 - **Rahasia milik DevSpace diblokir.** `devspace.toml` dan setiap salinannya (misalnya `devspace.toml.bak-...`), folder `.devspace-state`, dan `cloudflare-tunnel.json` tidak dapat dibaca atau diubah melalui alat berkas, di folder mana pun dan dalam mode akses apa pun.
 - **Mematikan jalur rahasia** saat terowongan sudah diatur akan meminta konfirmasi, dan jendela menampilkan peringatan merah selama jalur itu tetap mati.
 - **Perintah dijalankan atas nama Anda.** Alat `bash` menjalankan perintah dengan hak akun Windows Anda. Hanya hubungkan aplikasi AI yang Anda percaya, dan pantau log.

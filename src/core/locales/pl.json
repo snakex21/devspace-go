@@ -246,5 +246,10 @@
  "window.update_notice": "Dostępna jest nowa wersja DevSpace: %s. Zobacz Ustawienia → Aktualizacje.",
  "settings.secret_off_title": "Wyłączyć tajny adres?",
  "settings.secret_off_confirm": "Bez tajnej ścieżki każdy, kto zna adres tunelu, dostanie pełny dostęp do dysku i powłoki tego komputera.\n\nMimo to wyłączyć tajną ścieżkę?",
- "window.no_secret_warning": "Tajna ścieżka jest wyłączona: każdy, kto zna adres tunelu, ma pełny dostęp do tego komputera. Ustawienia → Tunel → Wygeneruj nową."
+ "window.no_secret_warning": "Tajna ścieżka jest wyłączona: każdy, kto zna adres tunelu, ma pełny dostęp do tego komputera. Ustawienia → Tunel → Wygeneruj nową.",
+ "service.tunnel_port_busy": "Port tunelu %s (port lokalny + 1) jest zajęty przez inny program: %s. Tunele łączą się z tym portem, a stały tunel Cloudflare musi wskazywać na 127.0.0.1:%s. Zamknij ten program albo wybierz inny port w Ustawieniach.",
+ "service.tunnel_port_max": "Port 65535 nie zostawia miejsca na port tunelu (port lokalny + 1). Wybierz niższy port w Ustawieniach.",
+ "window.tunnel_port": "port tunelu: 127.0.0.1:%s",
+ "console.tunnel_port": "Port tunelu",
+ "console.tunnel_port_value": "127.0.0.1:%s  (stały tunel Cloudflare musi wskazywać tutaj)"
 }

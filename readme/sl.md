@@ -34,6 +34,8 @@ Namestitveni program in ukazna vrstica nista potrebna. Vse nastavitve so v oknu 
 
 ## Nadgradnja iz DevSpace 2.x
 
+**DevSpace 3.0.0 je samo za Windows.** Paketi za Linux in macOS so načrtovani; do takrat na teh sistemih še naprej uporabljajte DevSpace 2.x.
+
 1. Zaprite DevSpace 2.x.
 2. Datoteki `devspace-gui.exe` (in `devspace.exe`, če uporabljate konzolo) premestite v mapo starega DevSpace ali v novo mapo in dvokliknite `devspace-gui.exe`.
 3. **Prilepite novi naslov v svojo aplikacijo AI.** DevSpace 2.x ni imel skrite poti, zato se naslov v aplikaciji AI konča z `/mcp` in prek tunela ne bo več deloval. Iz okna skopirajte novi **Naslov strežnika MCP** (konča se z `/mcp/<secret>`) in zamenjajte stari naslov v aplikaciji AI: odstranite stari konektor in dodajte novega s tem naslovom.
@@ -117,7 +119,7 @@ AI odpre eno od vaših projektnih map kot delovni prostor in nato uporablja ta o
 
 - **Skrita pot.** Javni naslov se konča z `/mcp/<secret>`. Zahteve prek tunela brez nje dobijo `404`. Tako so tujci, ki najdejo naslov tunela, zunaj. Celoten naslov obravnavajte kot geslo. Če uide, kliknite **Ustvari novo** v Nastavitve in v aplikacijo AI prilepite novi naslov.
 - **Dostop do celotnega diska je privzet.** Pri »Ves računalnik« lahko AI bere in piše v katero koli mapo na vaših diskih, ne samo v odprt projekt. Shrambe poverilnic (ključi SSH, gesla brskalnika in podobno) ter lastne nastavitve DevSpace so vedno zaklenjene. Če želite dostop omejiti, izberite **Navedene mape** ali **Samo projekt**. Vsak dostop zunaj projekta se zabeleži v `.devspace-state\outside-access.log`.
-- **Promet tunela ima svoja vrata.** Tuneli preusmerjajo na ločena vrata na `127.0.0.1` (lokalna vrata + 1, privzeto `7677`). Vse, kar tja pride, se šteje kot prihod z interneta in zahteva skrito pot, ne glede na glave. Lokalna vrata odgovarjajo samo programom na tem računalniku; zahteve programov tunela z glavami za posredovanje ali s ponovljeno glavo `Host` so zavrnjene ali obravnavane kot oddaljene.
+- **Promet tunela ima svoja vrata.** Tuneli preusmerjajo na ločena vrata na `127.0.0.1` (lokalna vrata + 1, privzeto `7677`). Vse, kar tja pride, se šteje kot prihod z interneta in zahteva skrito pot, ne glede na glave. Lokalna vrata odgovarjajo samo programom na tem računalniku; zahteve programov tunela z glavami za posredovanje ali s ponovljeno glavo `Host` so zavrnjene ali obravnavane kot oddaljene. Ta vrata se nikoli sama ne premaknejo: če so zasedena, se DevSpace ne zažene in navede program, ki jih uporablja. Okno in konzola prikazujeta vrata predora.
 - **Lastne skrivnosti DevSpace so zaklenjene.** `devspace.toml` in vsaka njegova kopija (na primer `devspace.toml.bak-...`), mapa `.devspace-state` in `cloudflare-tunnel.json` ni mogoče brati ali spreminjati prek datotečnih orodij, v nobeni mapi in v nobenem načinu dostopa.
 - **Izklop skrite poti** ob nastavljenem tunelu zahteva potrditev, okno pa prikazuje rdeče opozorilo, dokler je izklopljena.
 - **Ukazi tečejo z vašimi pravicami.** Orodje `bash` zažene ukaze s pravicami vašega računa Windows. Povežite samo aplikacije AI, ki jim zaupate, in spremljajte dnevnik.

@@ -34,6 +34,8 @@ Der er ikke brug for et installationsprogram eller en kommandolinje. Alle indsti
 
 ## Opgradering fra DevSpace 2.x
 
+**DevSpace 3.0.0 er kun til Windows.** Pakker til Linux og macOS er planlagt; indtil da skal du blive ved med at bruge DevSpace 2.x på disse systemer.
+
 1. Luk DevSpace 2.x.
 2. Læg `devspace-gui.exe` (og `devspace.exe`, hvis du bruger konsollen) i mappen til din gamle DevSpace, eller i en ny mappe, og dobbeltklik på `devspace-gui.exe`.
 3. **Indsæt den nye adresse i din AI-app.** DevSpace 2.x havde ingen hemmelig sti, så adressen i din AI-app ender på `/mcp` og virker ikke længere gennem tunnelen. Kopiér den nye **MCP-serveradresse** fra vinduet (den ender på `/mcp/<secret>`), og erstat den gamle adresse i din AI-app: fjern den gamle connector og tilføj en ny med denne adresse.
@@ -117,7 +119,7 @@ AI'en åbner en af dine projektmapper som arbejdsområde og bruger derefter diss
 
 - **Den hemmelige sti.** Den offentlige adresse ender på `/mcp/<secret>`. Forespørgsler gennem tunnelen uden den får `404`. Det holder fremmede, der finder din tunneladresse, ude. Behandl hele adressen som en adgangskode. Hvis den lækker, skal du klikke på **Generer ny** i Indstillinger og indsætte den nye adresse i din AI-app.
 - **Fuld diskadgang er standard.** Med "Hele computeren" kan AI'en læse og skrive i alle mapper på dine drev, ikke kun det åbne projekt. Credential-lagre (SSH-nøgler, browseradgangskoder og lignende) og DevSpaces egne indstillinger er altid blokeret. For at begrænse adgangen skal du vælge **Angivne mapper** eller **Kun projekt**. Enhver adgang uden for projektet registreres i `.devspace-state\outside-access.log`.
-- **Tunneltrafik har sin egen port.** Tunneller videresender til en særskilt port på `127.0.0.1` (den lokale port + 1, `7677` som standard). Alt, der ankommer ddér, regnes som kommende fra internettet og kræver den hemmelige sti, uanset hvilke headers det har. Den lokale port svarer kun programmer på denne computer; forespørgsler fra tunnelprogrammer, med videresendelses-headers eller med en gentagen `Host`-header, afvises eller behandles som eksterne.
+- **Tunneltrafik har sin egen port.** Tunneller videresender til en særskilt port på `127.0.0.1` (den lokale port + 1, `7677` som standard). Alt, der ankommer ddér, regnes som kommende fra internettet og kræver den hemmelige sti, uanset hvilke headers det har. Den lokale port svarer kun programmer på denne computer; forespørgsler fra tunnelprogrammer, med videresendelses-headers eller med en gentagen `Host`-header, afvises eller behandles som eksterne. Denne port flytter sig aldrig af sig selv: Hvis den er optaget, starter DevSpace ikke, og den nævner det program, der bruger den. Vinduet og konsollen viser tunnelporten.
 - **DevSpaces egne hemmeligheder er blokeret.** `devspace.toml` og enhver kopi af den (for eksempel `devspace.toml.bak-...`), mappen `.devspace-state` og `cloudflare-tunnel.json` kan ikke læses eller ændres via filværktøjerne, i enhver mappe og i enhver adgangstilstand.
 - **Hvis du slår den hemmelige sti fra**, når en tunnel er sat op, skal du bekræfte det, og vinduet viser en rød advarsel, så længe den er slået fra.
 - **Kommandoer kører som dig.** `bash`-værktøjet kører kommandoer med din Windows-kontos rettigheder. Forbind kun AI-apps, du stoler på, og hold øje med loggen.

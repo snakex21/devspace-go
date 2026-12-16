@@ -11,7 +11,7 @@ last Go commit is the parent of the switch commit).
 ## Layout
 
     src/core/          server, MCP tools, tunnels, config, updater (no UI)
-    src/core/locales_base/   base translations (48 languages, from the Go version)
+    src/core/locales_base/   base translations (47 languages, from the Go version)
     src/core/locales/        strings added in DevSpace 3 (one file per language)
     src/gui/           the window (Win32), tray, Startup shortcut, icons
     src/main.zig       devspace.exe (console)

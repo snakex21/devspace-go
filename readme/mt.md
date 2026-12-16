@@ -34,6 +34,8 @@ Ma hemm bżonn ta' installatur u lanqas ta' linja tal-kmand. Is-settings kollha 
 
 ## Aġġornament minn DevSpace 2.x
 
+**DevSpace 3.0.0 huwa għal Windows biss.** Pakketti għal Linux u macOS huma ppjanati; sa dak iż-żmien, kompli tuża DevSpace 2.x fuq dawk is-sistemi.
+
 1. Agħlaq DevSpace 2.x.
 2. Poġġi `devspace-gui.exe` (u `devspace.exe` jekk tuża console) fil-folder tad-DevSpace l-antik tiegħek, jew f'folder ġdid, u ikklikkja darbtejn fuq `devspace-gui.exe`.
 3. **Waħħal l-indirizz il-ġdid fl-app tal-AI tiegħek.** DevSpace 2.x ma kellux triq sigrieta, għalhekk l-indirizz fl-app tal-AI tiegħek jispiċċa b'`/mcp` u ma jibqax jaħdem permezz tat-tunnel. Ikkopja l-**Indirizz tas-server MCP** il-ġdid mill-finestra (jispiċċa b'`/mcp/<secret>`) u ibdel l-indirizz il-qadim fl-app tal-AI: neħħi l-konnettur il-qadim u żid wieħed ġdid b'dan l-indirizz.
@@ -117,7 +119,7 @@ L-AI tiftaħ wieħed mill-folders tal-proġetti tiegħek bħala spazju tax-xogħ
 
 - **It-triq sigrieta.** L-indirizz pubbliku jispiċċa b'`/mcp/<secret>`. Talbiet permezz tat-tunnel mingħajrha jirċievu `404`. Din iżżomm lil barranin li jsibu l-indirizz tat-tunnel tiegħek milli jidħlu. Ittratta l-indirizz sħiħ bħal password. Jekk jitnixxa, ikklikkja **Oħloq ġdid** fil-Impostazzjonijiet u waħħal l-indirizz il-ġdid fl-app tal-AI.
 - **Aċċess għad-disk kollu huwa d-default.** Bil-"Il-kompjuter kollu", l-AI tista' taqra u tikteb fi kwalunkwe folder fuq id-drives tiegħek, mhux biss fil-proġett miftuħ. Il-maħżen tal-kredenzjali (ċwievet SSH, passwords tal-browser u simili) u s-settings tad-DevSpace innifsu dejjem huma mblukkati. Biex tillimita l-aċċess, agħżel **Fowlders elenkati** jew **Il-proġett biss**. Kull aċċess barra l-proġett jiġi rreġistrat f'`.devspace-state\outside-access.log`.
-- **It-traffiku tat-tunnel għandu port tiegħu.** It-tuneli jgħaddu t-traffiku għal port separat fuq `127.0.0.1` (il-port lokali + 1, default `7677`). Kull ħaġa li tasal hemm titqies bħala ġejja mill-internet u teħtieġ it-triq sigrieta, irrispettivament x'jgħidu l-headers tagħha. Il-port lokali jwieġeb biss lill-programmi ta' dan il-kompjuter; talbiet minn programmi tat-tunnel, b'headers ta' forwarding jew b'header `Host` ripetut, jiġu miċħuda jew jitqiesu remoti.
+- **It-traffiku tat-tunnel għandu port tiegħu.** It-tuneli jgħaddu t-traffiku għal port separat fuq `127.0.0.1` (il-port lokali + 1, default `7677`). Kull ħaġa li tasal hemm titqies bħala ġejja mill-internet u teħtieġ it-triq sigrieta, irrispettivament x'jgħidu l-headers tagħha. Il-port lokali jwieġeb biss lill-programmi ta' dan il-kompjuter; talbiet minn programmi tat-tunnel, b'headers ta' forwarding jew b'header `Host` ripetut, jiġu miċħuda jew jitqiesu remoti. Dan il-port qatt ma jiċċaqlaq waħdu: jekk ikun okkupat, DevSpace ma jibdiex u jsemmi l-programm li qed jużah. It-tieqa u l-konsole juru l-port tat-tunnel.
 - **Is-sigrieti ta' DevSpace nfushom huma mblukkati.** `devspace.toml` u kull kopja tiegħu (pereżempju `devspace.toml.bak-...`), il-folder `.devspace-state` u `cloudflare-tunnel.json` ma jistgħux jinqraw jew jinbidlu permezz tal-għodod tal-fajls, f'kull folder u f'kull modalità ta' aċċess.
 - **It-tqegħid tat-triq sigrieta għal barra** meta tunnel ikun issettjat jitlob konferma, u l-finestra turi twissija ħamra sakemm tibqa' mitfija.
 - **Il-kmandi jitmexxew bħalek.** L-għodda `bash` tmexxi kmandi bid-drittijiet tal-kont Windows tiegħek. Ikkonnettja biss apps tal-AI li tafdahom, u sorvelja l-log.

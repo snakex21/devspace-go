@@ -246,5 +246,10 @@
  "window.update_notice": "'n Nuwe DevSpace-weergawe is beskikbaar: %s. Sien Instellings → Opdaterings.",
  "settings.secret_off_title": "Skakel die geheime adres af?",
  "settings.secret_off_confirm": "Sonder die geheime pad kan enigiemand wat die tunneladres ken volle toegang tot hierdie rekenaar se skyf en skul kry.\n\nSkakel die geheime pad tog af?",
- "window.no_secret_warning": "Die geheime pad is af: enigiemand wat die tunneladres ken, het volle toegang tot hierdie rekenaar. Instellings → Tonnel → Genereer nuwe."
+ "window.no_secret_warning": "Die geheime pad is af: enigiemand wat die tunneladres ken, het volle toegang tot hierdie rekenaar. Instellings → Tonnel → Genereer nuwe.",
+ "service.tunnel_port_busy": "Die tunnelpoort %s (die plaaslike poort + 1) word deur 'n ander program gebruik: %s. Tunnels koppel aan hierdie poort, en 'n permanente Cloudflare-tunnel moet na 127.0.0.1:%s wys. Maak daardie program toe, of kies 'n ander poort in Instellings.",
+ "service.tunnel_port_max": "Poort 65535 laat geen ruimte vir die tunnelpoort (die plaaslike poort + 1) nie. Kies 'n laer poort in Instellings.",
+ "window.tunnel_port": "tunnelpoort: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnelpoort",
+ "console.tunnel_port_value": "127.0.0.1:%s  ('n permanente Cloudflare-tunnel moet hierheen wys)"
 }

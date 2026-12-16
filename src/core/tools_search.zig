@@ -49,7 +49,7 @@ const Walker = struct {
                 return;
             }
             const p = try std.fs.path.join(a, &.{ dir_path, e.name });
-            if (w.hide and w.c.guard().hidden(a, p)) continue;
+            if (w.c.guard().skipWhileWalking(a, p, w.hide)) continue;
             switch (e.kind) {
                 .directory => {
                     if (common.isSkippedToolDir(e.name)) continue;
@@ -186,7 +186,11 @@ const GlobState = struct {
 
     fn onFile(ctx: *anyopaque, w: *Walker, path: []const u8, name: []const u8) anyerror!void {
         const s: *GlobState = @ptrCast(@alignCast(ctx));
-        if (!(globMatch(s.pattern, name) catch false) or common.looksBinaryPath(path)) return;
+        const hit = if (std.mem.indexOfAny(u8, s.pattern, "/\\") != null)
+            globPathMatch(s.pattern, relativeTo(w.search_root, path)) catch false
+        else
+            globMatch(s.pattern, name) catch false;
+        if (!hit or common.looksBinaryPath(path)) return;
         const st = std.fs.cwd().statFile(path) catch return;
         if (st.size > common.max_search_file_bytes) return;
         try s.matches.append(w.c.a, try paths.formatPath(w.c.a, path, s.root));
@@ -222,6 +226,59 @@ pub fn glob(c: *const Ctx, args: Args) !Result {
 }
 
 // --------------------------------------------------------- filepath.Match
+
+fn relativeTo(root: []const u8, path: []const u8) []const u8 {
+    if (path.len > root.len and std.ascii.startsWithIgnoreCase(path, root)) {
+        const rest = path[root.len..];
+        return std.mem.trimLeft(u8, rest, "/\\");
+    }
+    return std.fs.path.basename(path);
+}
+
+/// A pattern with separators matches the path below the search folder,
+/// part by part; a `**` part matches any number of folders (also none):
+/// `**/*.txt`, `src/**/test_*.zig`, `docs/*.md`.
+pub fn globPathMatch(pattern: []const u8, rel: []const u8) error{BadPattern}!bool {
+    var pp: [64][]const u8 = undefined;
+    var rp: [300][]const u8 = undefined;
+    const np = split(pattern, &pp) orelse return error.BadPattern;
+    const nr = split(rel, &rp) orelse return false;
+    for (pp[0..np]) |part| if (!std.mem.eql(u8, part, "**")) try validatePattern(part);
+    return partsMatch(pp[0..np], rp[0..nr]);
+}
+
+fn split(s: []const u8, out: [][]const u8) ?usize {
+    var n: usize = 0;
+    var it = std.mem.tokenizeAny(u8, s, "/\\");
+    while (it.next()) |part| {
+        if (std.mem.eql(u8, part, ".")) continue;
+        if (n == out.len) return null;
+        out[n] = part;
+        n += 1;
+    }
+    return n;
+}
+
+fn partsMatch(pat: []const []const u8, rel: []const []const u8) bool {
+    if (pat.len == 0) return rel.len == 0;
+    if (std.mem.eql(u8, pat[0], "**")) {
+        var k: usize = 0;
+        while (k <= rel.len) : (k += 1) if (partsMatch(pat[1..], rel[k..])) return true;
+        return false;
+    }
+    if (rel.len == 0) return false;
+    if (!(matchAt(pat[0], rel[0]))) return false;
+    return partsMatch(pat[1..], rel[1..]);
+}
+
+test "glob with folders" {
+    try std.testing.expect(try globPathMatch("**/*.txt", "a.txt"));
+    try std.testing.expect(try globPathMatch("**/*.txt", "x\\y\\a.txt"));
+    try std.testing.expect(!try globPathMatch("**/*.txt", "x\\a.md"));
+    try std.testing.expect(try globPathMatch("src/**/t_*.zig", "src\\a\\b\\t_1.zig"));
+    try std.testing.expect(!try globPathMatch("src/*.zig", "src\\a\\t.zig"));
+    try std.testing.expect(try globPathMatch("docs/*.md", "docs\\x.md"));
+}
 
 /// Go filepath.Match on Windows (no backslash escapes; `*` and `?` do not
 /// match a separator). Works on code points.

@@ -246,5 +246,10 @@
  "window.update_notice": "Na voljo je nova različica programa DevSpace: %s. Glejte Nastavitve → Posodobitve.",
  "settings.secret_off_title": "Izklopim skrivni naslov?",
  "settings.secret_off_confirm": "Brez skrivne poti bo vsak, ki pozna naslov predora, dobil poln dostop do diska in lupine tega računalnika.\n\nAli kljub temu izklopim skrivno pot?",
- "window.no_secret_warning": "Skrivna pot je izklopljena: kdor pozna naslov predora, ima poln dostop do tega računalnika. Nastavitve → Tunel → Ustvari novo."
+ "window.no_secret_warning": "Skrivna pot je izklopljena: kdor pozna naslov predora, ima poln dostop do tega računalnika. Nastavitve → Tunel → Ustvari novo.",
+ "service.tunnel_port_busy": "Vrata predora %s (lokalna vrata + 1) uporablja drug program: %s. Predori se povezujejo s temi vrati, trajni predor Cloudflare pa mora kazati na 127.0.0.1:%s. Zaprite ta program ali izberite druga vrata v Nastavitve.",
+ "service.tunnel_port_max": "Vrata 65535 ne pustijo prostora za vrata predora (lokalna vrata + 1). Izberite nižja vrata v Nastavitve.",
+ "window.tunnel_port": "vrata predora: 127.0.0.1:%s",
+ "console.tunnel_port": "Vrata predora",
+ "console.tunnel_port_value": "127.0.0.1:%s  (trajni predor Cloudflare mora kazati sem)"
 }

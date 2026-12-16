@@ -191,3 +191,15 @@ header). Fixed structurally:
 | secret off | pass | with a tunnel set up, turning the secret off asks first (No keeps it); while it is off the overview shows a red warning and the console prints it (S1, S2) |
 | updater | pass | tags must be plain names (U7), downloads stop at the size limit while streaming (U8), the two exes are swapped all-or-nothing (unit test: a failure at every step of either file leaves the old pair, no `.new`/`.old` left) and rollback is all-or-nothing too |
 | stop | pass | the accept loops poll a stop flag instead of closing a socket under a blocked accept (in Debug that printed a stack trace per listener, which filled a test's stdout pipe and hung the console's exit) |
+
+### 3.0.0 review fixes, round 2 (2026-12-16)
+
+| Row | Result | Notes |
+|---|---|---|
+| walking tools in every mode | pass | the secret-file hiding is its own check by name (`skipWhileWalking`: `devspace.toml*`, `.webcoder*`, `.devspace`, `.devspace-state`, `cloudflare-tunnel.json`) and no longer switches on the roots-based hiding; `m1.py --only modes`: ls, glob, `**/*.txt` and grep see the workspace in full, roots and off, with the workspace inside a listed folder and outside all of them; secrets hidden and unreadable in all six |
+| glob with folders | pass | a pattern with `/` matches the path below the search folder part by part, `**` is any number of folders (unit test, MODE rows) |
+| tunnel port | pass | always the local port + 1 when a tunnel is configured; taken or impossible (port 65535): no start, a message naming the program and `127.0.0.1:<port+1>` (TP2); shown in the window next to the local address and in the console (TP1); without a tunnel the unused listener may take any free port (TP3) |
+| header names | pass | whitespace, a tab or a separator in a header name: 400 (H1, RFC 9112 5.1) |
+| connection close | pass | the socket is closed after a response to `Connection: close` (also when the body was read) and to HTTP/1.0 (H2, H3); pipelined requests are answered in order (H4, H5) |
+| peer check | pass | a peer process whose name cannot be read counts as remote (unit test) |
+| repeated forwarding headers | pass | field bug in 1.0 (ChatGPT sends its own X-Forwarded-For, ngrok adds a second line: 400 "duplicate header"); only Host and X-DevSpace-Token must be single now. The fake tunnels append X-Forwarded-For like ngrok, and send a ChatGPT-like request with repeated X-Forwarded-For, Forwarded and X-Forwarded-Host: 200 with the secret, 404 without; the local port with two X-Forwarded-For is remote (404) |

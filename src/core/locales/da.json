@@ -246,5 +246,10 @@
  "window.update_notice": "En ny DevSpace-version er tilgængelig: %s. Se Indstillinger → Opdateringer.",
  "settings.secret_off_title": "Slå den hemmelige adresse fra?",
  "settings.secret_off_confirm": "Uden den hemmelige sti får alle, der kender tunneladressen, fuld adgang til denne computers disk og shell.\n\nSlå den hemmelige sti fra alligevel?",
- "window.no_secret_warning": "Den hemmelige sti er slået fra: alle, der kender tunneladressen, har fuld adgang til denne computer. Indstillinger → Tunnel → Generer ny."
+ "window.no_secret_warning": "Den hemmelige sti er slået fra: alle, der kender tunneladressen, har fuld adgang til denne computer. Indstillinger → Tunnel → Generer ny.",
+ "service.tunnel_port_busy": "Tunnelporten %s (den lokale port + 1) bruges af et andet program: %s. Tunneller forbinder til denne port, og en permanent Cloudflare-tunnel skal pege på 127.0.0.1:%s. Luk det program, eller vælg en anden port i Indstillinger.",
+ "service.tunnel_port_max": "Port 65535 efterlader ingen plads til tunnelporten (den lokale port + 1). Vælg en lavere port i Indstillinger.",
+ "window.tunnel_port": "tunnelport: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunnelport",
+ "console.tunnel_port_value": "127.0.0.1:%s  (en permanent Cloudflare-tunnel skal pege her)"
 }

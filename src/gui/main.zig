@@ -75,6 +75,8 @@ const Buf = struct {
 var info_mutex: std.Thread.Mutex = .{};
 var info: struct {
     local_url: Buf = .{},
+    /// Where tunnels forward to (shown next to the local address; 0: none).
+    tunnel_port: u16 = 0,
     public_url: Buf = .{},
     public_path: Buf = .{},
     tunnel_text: Buf = .{},
@@ -429,6 +431,7 @@ fn startWorker() void {
     };
     info_mutex.lock();
     info.local_url.set(svc.localUrl(arena) catch "");
+    info.tunnel_port = if (svc.cfg.tunnel == .off) 0 else svc.server.tunnelPort();
     info.public_path.set(svc.publicPath(arena) catch "/mcp");
     info.public_url.n = 0;
     info.tunnel_text.n = 0;
@@ -488,6 +491,7 @@ fn clearInfo() void {
     info.public_url.n = 0;
     info.tunnel_text.n = 0;
     info.local_url.n = 0;
+    info.tunnel_port = 0;
 }
 
 // ------------------------------------------------- another DevSpace (C4)
@@ -539,6 +543,7 @@ fn otherWatcher(gen: u32) void {
                 info.tunnel_text.set(st.tunnel);
                 info.tunnel_tone = std.meta.stringToEnum(theme.Tone, st.tunnel_tone) orelse .text;
                 info.local_url.set(st.local_url);
+                info.tunnel_port = 0;
                 info.tunnel_off = st.tunnel_off;
                 info_mutex.unlock();
                 if (viewing) {
@@ -1255,7 +1260,16 @@ fn paint(hwnd: w.HWND) void {
         const t_text = if (t_known) dupe(&tb, info.tunnel_text.get()) else if (app.state == .starting) tr("window.starting_step") else if (live) tr("window.waiting_tunnel") else dupe(&tb, preview.tunnel.get());
         const t_tone: theme.Tone = if (t_known) info.tunnel_tone else .muted;
         const l_known = live and info.local_url.n > 0;
-        const local = if (l_known) dupe(&lb, info.local_url.get()) else dupe(&lb, preview.local.get());
+        var local = if (l_known) dupe(&lb, info.local_url.get()) else dupe(&lb, preview.local.get());
+        if (l_known and info.tunnel_port != 0) {
+            var pb: [8]u8 = undefined;
+            var fb: [600]u8 = undefined;
+            var fba = std.heap.FixedBufferAllocator.init(&fb);
+            const tp = i18n.t(fba.allocator(), "window.tunnel_port", &.{std.fmt.bufPrint(&pb, "{d}", .{info.tunnel_port}) catch "?"});
+            const n = local.len;
+            local = std.fmt.bufPrint(lb[n..], "   ·   {s}", .{tp}) catch "";
+            local = lb[0 .. n + local.len];
+        }
         info_mutex.unlock();
         wx.drawText(dc, t_text, g.values[1], theme.toneColor(t_tone), one | wx.DT_END_ELLIPSIS);
         wx.drawText(dc, local, g.values[2], theme.toneColor(if (l_known) .text else .muted), one | wx.DT_END_ELLIPSIS);

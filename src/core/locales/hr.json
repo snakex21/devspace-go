@@ -246,5 +246,10 @@
  "window.update_notice": "Dostupna je nova verzija DevSpacea: %s. Pogledajte Postavke → Ažuriranja.",
  "settings.secret_off_title": "Isključiti tajnu adresu?",
  "settings.secret_off_confirm": "Bez tajne putanje svatko tko zna adresu tunela dobiva potpuni pristup disku i shellu ovog računala.\n\nIpak isključiti tajnu putanju?",
- "window.no_secret_warning": "Tajna putanja je isključena: svatko tko zna adresu tunela ima potpuni pristup ovom računalu. Postavke → Tunel → Generiraj novu."
+ "window.no_secret_warning": "Tajna putanja je isključena: svatko tko zna adresu tunela ima potpuni pristup ovom računalu. Postavke → Tunel → Generiraj novu.",
+ "service.tunnel_port_busy": "Tunelski priključak %s (lokalni priključak + 1) koristi drugi program: %s. Tuneli se spajaju na ovaj priključak, a trajni Cloudflare tunel mora upućivati na 127.0.0.1:%s. Zatvorite taj program ili odaberite drugi priključak u Postavke.",
+ "service.tunnel_port_max": "Priključak 65535 ne ostavlja mjesta za tunelski priključak (lokalni priključak + 1). Odaberite niži priključak u Postavke.",
+ "window.tunnel_port": "tunelski priključak: 127.0.0.1:%s",
+ "console.tunnel_port": "Tunelski priključak",
+ "console.tunnel_port_value": "127.0.0.1:%s  (trajni Cloudflare tunel mora upućivati ovamo)"
 }

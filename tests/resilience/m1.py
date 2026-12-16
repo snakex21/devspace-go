@@ -817,7 +817,8 @@ def raw_post(port, path, headers):
 
 def t_sec(exe, work, port):
     """Blocker 1 of the 3.0.0 review: tunnel traffic is always remote."""
-    EXPECT = {"spoof-local-host": 404, "duplicate-host": 400, "duplicate-host-reversed": 400, "localhost": 404, "secret": 200}
+    EXPECT = {"spoof-local-host": 404, "duplicate-host": 400, "duplicate-host-reversed": 400, "localhost": 404, "secret": 200,
+              "client-xff-secret": 200, "client-xff-plain": 404}
 
     def hits(s, path, secs=20):
         end = time.time() + secs
@@ -859,16 +860,141 @@ def t_sec(exe, work, port):
                          raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4\r\n"),
                          raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4\r\nX-Forwarded-For: 5.6.7.8\r\n"),
                          raw_post(port, "/mcp", f"Host: 127.0.0.1:{port}\r\n"),
-                         raw_post(port + 1, "/mcp", f"Host: 127.0.0.1:{port + 1}\r\n"))
-                check("SEC local port: duplicate Host 400, tunnel Host 404, forwarded 404, duplicate forwarding 400, local 200; tunnel port plain 404",
-                      codes == (400, 404, 404, 400, 200, 404), str(codes))
+                         raw_post(port + 1, "/mcp", f"Host: 127.0.0.1:{port + 1}\r\n"),
+                         raw_post(port + 1, f"/mcp/{SECRET}", "Host: abc.ngrok-free.app\r\nX-Forwarded-For: 1.2.3.4\r\nX-Forwarded-For: 5.6.7.8\r\n"
+                                  "Forwarded: for=1.2.3.4\r\nForwarded: for=5.6.7.8\r\nX-Forwarded-Host: a.invalid\r\nX-Forwarded-Host: b.invalid\r\n"),
+                         raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4\r\nX-Forwarded-For: 5.6.7.8\r\n"),
+                         raw_post(port, "/mcp", "Host: 127.0.0.1\r\nX-DevSpace-Token: a\r\nX-DevSpace-Token: b\r\n"))
+                check("SEC local port: duplicate Host 400, tunnel Host 404, forwarded 404, two XFF remote 404, local 200; tunnel port: plain 404, "
+                      "repeated XFF/Forwarded/X-Forwarded-Host with the secret 200; local two XFF 404; duplicate token 400",
+                      codes == (400, 404, 404, 404, 200, 404, 200, 404, 400), str(codes))
         finally:
             s.kill()
 
 
+def raw_exchange(port, data, wait=3.0):
+    """Sends raw bytes; returns (all bytes received, closed by the server)."""
+    got = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=wait) as c:
+        c.sendall(data)
+        end = time.time() + wait
+        while time.time() < end:
+            try:
+                chunk = c.recv(65536)
+            except socket.timeout:
+                return got, False
+            if not chunk:
+                return got, True
+            got += chunk
+    return got, False
+
+
+def t_http(exe, work, port):
+    """Review 2: header names, connection close, pipelining."""
+    s = Server(exe, work, "http", port).start()
+    try:
+        host = f"Host: 127.0.0.1:{port}\r\n"
+        codes = (raw_post(port, "/mcp", f"Host : 127.0.0.1:{port}\r\n"),
+                 raw_post(port, "/mcp", f"{host}X-Forwarded-For : 1.2.3.4\r\n"),
+                 raw_post(port, "/mcp", f"{host}X-Bad\tName: 1\r\n"))
+        check("H1 whitespace (or a tab) in a header name: 400", codes == (400, 400, 400), str(codes))
+        body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+        post = (f"POST /mcp HTTP/1.1\r\n{host}Content-Type: application/json\r\nAccept: {ACCEPT}\r\n"
+                f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
+        got, closed = raw_exchange(port, post)
+        check("H2 POST with 'Connection: close': answered, then the server closes the socket", got.startswith(b"HTTP/1.1 200") and closed, f"closed={closed} {got[:40]!r}")
+        got, closed = raw_exchange(port, f"GET /healthz HTTP/1.0\r\n{host}\r\n".encode())
+        check("H3 HTTP/1.0: answered, then closed", b" 200 " in got[:20] and closed, f"closed={closed} {got[:40]!r}")
+        two = (f"GET /healthz HTTP/1.1\r\n{host}\r\nGET /healthz HTTP/1.1\r\n{host}Connection: close\r\n\r\n").encode()
+        got, closed = raw_exchange(port, two)
+        check("H4 two pipelined requests: both answered in order, then closed", got.count(b"HTTP/1.1 200") == 2 and closed, f"closed={closed} n={got.count(b'HTTP/1.1 200')}")
+        keep = (f"POST /mcp HTTP/1.1\r\n{host}Content-Type: application/json\r\nAccept: {ACCEPT}\r\n"
+                f"Content-Length: {len(body)}\r\n\r\n").encode() + body
+        got, closed = raw_exchange(port, keep + keep, wait=2)
+        check("H5 two pipelined POSTs with bodies: both answered, connection kept open", got.count(b"HTTP/1.1 200") == 2 and not closed, f"closed={closed} n={got.count(b'HTTP/1.1 200')}")
+    finally:
+        s.kill()
+
+
+def t_modes(exe, work, port):
+    """Review 2 blocker: ls, glob and grep see the workspace in every access
+    mode, with the workspace inside a listed folder and outside all of them;
+    DevSpace's own secret files stay hidden everywhere."""
+    i = 0
+    for mode in ("full", "roots", "off"):
+        for place in ("outside", "inside"):
+            name = f"mode-{mode}-{place}"
+            d = os.path.join(work, name)
+            other = os.path.join(work, name + "-other")
+            os.makedirs(other, exist_ok=True)
+            listed = d if place == "inside" else other
+            extra = f"[access]\nmode = '{mode}'\nread_write = ['{listed}']\n"
+            s = Server(exe, work, name, port + i * 0, toml_extra=extra)
+            r = s.root
+            os.makedirs(os.path.join(r, "sub", "deep"), exist_ok=True)
+            os.makedirs(os.path.join(r, ".webcoder-old"), exist_ok=True)
+            os.makedirs(os.path.join(r, ".devspace-state"), exist_ok=True)
+            for rel, text in (("a.txt", "needle a"), ("sub/b.txt", "needle b"), ("sub/deep/c.txt", "needle c"),
+                              ("devspace.toml.bak-1", "needle secret"), (".webcoder-old/w.txt", "needle w"),
+                              (".devspace-state/s.txt", "needle s"), ("devspace.toml", "needle t")):
+                with open(os.path.join(r, rel), "w") as f:
+                    f.write(text)
+            s.start()
+            try:
+                ls, e1 = s.call("ls", {"workspaceId": "default", "path": "."})
+                g1, e2 = s.call("glob", {"workspaceId": "default", "pattern": "*.txt"})
+                g2, e3 = s.call("glob", {"workspaceId": "default", "pattern": "**/*.txt"})
+                gr, e4 = s.call("grep", {"workspaceId": "default", "pattern": "needle"})
+                secret = ("bak-1", "webcoder", "devspace-state", "devspace.toml", "s.txt", "w.txt")
+                ok = (not (e1 or e2 or e3 or e4)
+                      and "a.txt" in ls and "sub" in ls
+                      and all(x in g1 for x in ("a.txt", "b.txt", "c.txt"))
+                      and all(x in g2 for x in ("a.txt", "b.txt", "c.txt"))
+                      and all(x in gr for x in ("needle a", "needle b", "needle c"))
+                      and not any(x in t for t in (ls, g1, g2, gr) for x in secret))
+                check(f"MODE {mode}, workspace {place} the listed folders: ls/glob/**/grep see the workspace, secrets hidden", ok,
+                      " | ".join(t.replace("\n", " ")[:90] for t in (ls, g1, g2, gr)))
+                rd, err = s.call("read", {"workspaceId": "default", "path": "devspace.toml.bak-1"})
+                check(f"MODE {mode} {place}: a config backup cannot be read", err and "needle" not in rd, rd[:80])
+            finally:
+                s.kill()
+            i += 1
+
+
+def t_tunnel_port(exe, work, port):
+    """Review 2: the tunnel port is the local port + 1, shown, never moved."""
+    s = tunnel_server(exe, work, "tport", port, "[tunnel]\nprovider = 'quick'\n", programs=("cloudflared",))
+    try:
+        time.sleep(1)
+        check("TP1 the console shows the tunnel port (local port + 1)", f"127.0.0.1:{port + 1}" in s.output(), s.output()[-300:])
+    finally:
+        s.kill()
+    blocker = socket.socket()
+    blocker.bind(("127.0.0.1", port + 1))
+    blocker.listen(1)
+    try:
+        s = tunnel_server(exe, work, "tport2", port, "[tunnel]\nprovider = 'quick'\n", programs=("cloudflared",), start=False)
+        s.start(wait=False)
+        try:
+            s.proc.wait(15)
+        except subprocess.TimeoutExpired:
+            pass
+        out = s.output()
+        check("TP2 tunnel port taken: no start, a clear message naming 127.0.0.1:<port+1>, no random port",
+              s.proc.poll() is not None and s.proc.returncode != 0 and f"127.0.0.1:{port + 1}" in out, out[-300:])
+        if s.proc.poll() is None:
+            s.kill()
+        s = Server(exe, work, "tport3", port)
+        s.start()
+        check("TP3 no tunnel configured: the local port starts even with port+1 taken", True)
+        s.kill()
+    finally:
+        blocker.close()
+
+
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
          "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
-         "tunnel": t_tunnel, "sec": t_sec, "activity": t_activity, "m2": t_m2}
+         "tunnel": t_tunnel, "sec": t_sec, "http": t_http, "modes": t_modes, "tport": t_tunnel_port, "activity": t_activity, "m2": t_m2}
 
 
 def main():

@@ -246,5 +246,10 @@
  "window.update_notice": "Une nouvelle version de DevSpace est disponible : %s. Voir Paramètres → Mises à jour.",
  "settings.secret_off_title": "Désactiver l'adresse secrète ?",
  "settings.secret_off_confirm": "Sans le chemin secret, quiconque connaît l'adresse du tunnel obtient un accès complet au disque et au shell de cet ordinateur.\n\nDésactiver quand même le chemin secret ?",
- "window.no_secret_warning": "Le chemin secret est désactivé : quiconque connaît l'adresse du tunnel a un accès complet à cet ordinateur. Paramètres → Tunnel → Générer un nouveau."
+ "window.no_secret_warning": "Le chemin secret est désactivé : quiconque connaît l'adresse du tunnel a un accès complet à cet ordinateur. Paramètres → Tunnel → Générer un nouveau.",
+ "service.tunnel_port_busy": "Le port de tunnel %s (le port local + 1) est utilisé par un autre programme : %s. Les tunnels se connectent à ce port, et un tunnel Cloudflare permanent doit pointer vers 127.0.0.1:%s. Fermez ce programme ou choisissez un autre port dans Paramètres.",
+ "service.tunnel_port_max": "Le port 65535 ne laisse pas de place pour le port de tunnel (le port local + 1). Choisissez un port inférieur dans Paramètres.",
+ "window.tunnel_port": "port de tunnel : 127.0.0.1:%s",
+ "console.tunnel_port": "Port de tunnel",
+ "console.tunnel_port_value": "127.0.0.1:%s  (un tunnel Cloudflare permanent doit pointer ici)"
 }

@@ -34,6 +34,8 @@ Instalētājs un komandrindas nav vajadzīgi. Visi iestatījumi atrodas logā un
 
 ## Jauninājums no DevSpace 2.x
 
+**DevSpace 3.0.0 ir paredzēts tikai Windows.** Pakotnes Linux un macOS ir plānotas; līdz tam šajās sistēmās turpiniet lietot DevSpace 2.x.
+
 1. Aizveriet DevSpace 2.x.
 2. Ievietojiet `devspace-gui.exe` (un `devspace.exe`, ja izmantojat konsoli) vecā DevSpace mapē vai jaunā mapē un divreiz noklikšķiniet uz `devspace-gui.exe`.
 3. **Ievietojiet jauno adresi savā AI lietotnē.** DevSpace 2.x nebija slepena ceļa, tāpēc adrese jūsu AI lietotnē beidzas ar `/mcp` un caur tuneli vairs nedarbosies. Nokopējiet jauno **MCP servera adrese** no loga (tas beidzas ar `/mcp/<secret>`) un aizstājiet veco adresi AI lietotnē: noņemiet veco savienotāju un pievienojiet jaunu ar šo adresi.
@@ -117,7 +119,7 @@ AI atver vienu no jūsu projektu mapēm kā darba vietu un pēc tam izmanto šos
 
 - **Slepenais ceļš.** Publiskā adrese beidzas ar `/mcp/<secret>`. Pieprasījumi caur tuneli bez tā saņem `404`. Tas neļauj svešiniekiem, kas atrod jūsu tuneļa adresi, piekļūt. Ar pilnu adresi rīkojieties kā ar paroli. Ja tā ir noplūdusi, sadaļā Iestatījumi noklikšķiniet uz **Ģenerēt jaunu** un ievietojiet jauno adresi AI lietotnē.
 - **Piekļuve visam diskam ir noklusējums.** Ar "Viss dators" AI var lasīt un rakstīt jebkurā jūsu disku mapē, ne tikai atvērtajā projektā. Akreditācijas datu glabātuves (SSH atslēgas, pārlūkprogrammu paroles un tamlīdzīgi) un pats DevSpace iestatījumi vienmēr ir bloķēti. Lai ierobežotu piekļuvi, izvēlieties **Norādītās mapes** vai **Tikai projekts**. Katra piekļuve ārpus projekta tiek ierakstīta failā `.devspace-state\outside-access.log`.
-- **Tuneļa trafikam ir savs ports.** Tuneļi pārsūta uz atsevišķu portu `127.0.0.1` (lokālais ports + 1, noklusējums `7677`). Viss, kas tur ierodas, tiek uzskatīts par nākušu no interneta un prasa slepeno ceļu, neatkarīgi no tā, ko saka tā galvenes. Lokālais ports atbild tikai šī datora programmām; pieprasījumi no tuneļa programmām ar pārsūtīšanas galvenēm vai ar atkārtotu `Host` galveni tiek noraidīti vai uzskatīti par attāliem.
+- **Tuneļa trafikam ir savs ports.** Tuneļi pārsūta uz atsevišķu portu `127.0.0.1` (lokālais ports + 1, noklusējums `7677`). Viss, kas tur ierodas, tiek uzskatīts par nākušu no interneta un prasa slepeno ceļu, neatkarīgi no tā, ko saka tā galvenes. Lokālais ports atbild tikai šī datora programmām; pieprasījumi no tuneļa programmām ar pārsūtīšanas galvenēm vai ar atkārtotu `Host` galveni tiek noraidīti vai uzskatīti par attāliem. Šis ports nekad pats nepārvietojas: ja tas ir aizņemts, DevSpace nesāk darbu un nosauc programmu, kas to izmanto. Logā un konsolē redzams tuneļa ports.
 - **DevSpace paša noslēpumi ir bloķēti.** `devspace.toml` un visas tā kopijas (piemēram, `devspace.toml.bak-...`), mape `.devspace-state` un `cloudflare-tunnel.json` nevar tikt lasīti vai mainīti ar failu rīkiem, jebkurā mapē un jebkurā piekļuves režīmā.
 - **Slepenā ceļa izslēgšana**, ja ir iestatīts tunelis, prasa apstiprinājumu, un logs rāda sarkanu brīdinājumu, kamēr tas ir izslēgts.
 - **Komandas tiek izpildītas jūsu vārdā.** Rīks `bash` palaiž komandas ar jūsu Windows konta tiesībām. Savienojiet tikai AI lietotnes, kurām uzticaties, un sekojiet žurnālam.

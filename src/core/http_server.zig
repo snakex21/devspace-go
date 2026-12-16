@@ -54,6 +54,10 @@ pub const Options = struct {
     /// Port of the tunnel listener; null = the local port + 1 (a free port
     /// when that one is taken; 0 = always a free port).
     tunnel_port: ?u16 = null,
+    /// A tunnel is configured: the tunnel port must be exactly the local
+    /// port + 1 (a permanent Cloudflare tunnel points there), so a busy or
+    /// impossible port stops the start instead of moving elsewhere.
+    tunnel_strict: bool = false,
 };
 
 /// /control/<name>: local requests with the token only. Returns the JSON
@@ -63,7 +67,7 @@ pub const Control = struct {
     func: *const fn (ctx: *anyopaque, arena: std.mem.Allocator, method: std.http.Method, name: []const u8, query: []const u8) ?[]const u8,
 };
 
-pub const ListenError = error{ AddressInUse, AddressUnavailable, ListenFailed };
+pub const ListenError = error{ AddressInUse, AddressUnavailable, ListenFailed, TunnelPortInUse, TunnelPortUnavailable };
 
 pub const Server = struct {
     gpa: std.mem.Allocator,
@@ -119,8 +123,13 @@ pub const Server = struct {
         errdefer listener_v.deinit();
         const local_port = listener.listen_address.getPort();
         const want: u16 = opts.tunnel_port orelse (if (local_port < 65535) local_port + 1 else 0);
+        // Strict only for a fixed local port: with port 0 (tests) both are free picks.
+        const strict = opts.tunnel_strict and opts.port != 0;
+        if (strict and want == 0) return error.TunnelPortUnavailable;
         const loop = std.net.Address.parseIp("127.0.0.1", want) catch unreachable;
         const tl = loop.listen(.{ .reuse_address = false }) catch blk: {
+            if (strict) return error.TunnelPortInUse;
+            // No tunnel configured: the listener is unused, any free port will do.
             const any = std.net.Address.parseIp("127.0.0.1", 0) catch unreachable;
             break :blk any.listen(.{ .reuse_address = false }) catch return error.ListenFailed;
         };
@@ -233,9 +242,18 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
         // cost nothing here and go back to the OS when the request ends.
         var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer arena_state.deinit();
+        close_after = !req.head.keep_alive; // "connection: close" or HTTP/1.0
         handleRequest(server, conn, slot, arena_state.allocator(), &req, via_tunnel) catch return;
+        // std.http keeps the reader "ready" when the body was already read,
+        // so a close asked for by either side is done here.
+        if (close_after) return;
     }
 }
+
+/// Set for the connection's current request when its response closes the
+/// connection (the client asked for it, HTTP/1.0, or an error reply).
+/// One thread serves one connection, so a thread-local is enough.
+threadlocal var close_after: bool = false;
 
 /// True when data (or EOF) is ready; false on shutdown or idle timeout.
 fn waitReadable(server: *Server, sock: std.net.Stream.Handle) bool {
@@ -259,6 +277,7 @@ fn respondText(req: *std.http.Server.Request, status: std.http.Status, body: []c
     // Error replies close the connection: std.http would otherwise try to
     // drain an unread (possibly malformed) body to keep the connection
     // alive, and asserts on some malformed chunked bodies (found by Q7).
+    close_after = true;
     try req.respond(body, .{ .status = status, .extra_headers = headers[0 .. 2 + extra.len], .keep_alive = false });
 }
 
@@ -318,9 +337,24 @@ fn classify(conn: std.net.Server.Connection, req: *std.http.Server.Request, list
 }
 
 /// Headers that decide who a request is: at most one of each.
-const single_headers = [_][]const u8{ "host", "x-devspace-token" } ++ forwarding_headers;
+/// Headers that must appear once. Forwarding headers may repeat: a client
+/// (ChatGPT) sends its own X-Forwarded-For and ngrok adds another line; the
+/// tunnel listener is remote anyway, and on the local listener any
+/// forwarding header already makes a request remote.
+const single_headers = [_][]const u8{ "host", "x-devspace-token" };
 
 /// The first security-relevant header that appears more than once.
+/// RFC 9112 5.1: no whitespace between a field name and the colon (and a
+/// name is a token). "Host : x" must not slip past the Host checks.
+fn badHeaderName(req: *std.http.Server.Request) bool {
+    var it = req.iterateHeaders();
+    while (it.next()) |h| {
+        if (h.name.len == 0) return true;
+        for (h.name) |ch| if (ch <= ' ' or ch >= 0x7f or std.mem.indexOfScalar(u8, "\"(),/:;<=>?@[\\]{}", ch) != null) return true;
+    }
+    return false;
+}
+
 fn duplicateHeader(req: *std.http.Server.Request) ?[]const u8 {
     var seen: [single_headers.len]bool = @splat(false);
     var it = req.iterateHeaders();
@@ -375,6 +409,10 @@ fn constEql(a: []const u8, b: []const u8) bool {
 
 fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, arena: std.mem.Allocator, req: *std.http.Server.Request, via_tunnel: bool) !void {
     const target = req.head.target;
+    if (badHeaderName(req)) {
+        log.detail("http: refused a request with a malformed header name", .{});
+        return respondText(req, .bad_request, "Bad Request: malformed header name\n", &.{});
+    }
     if (duplicateHeader(req)) |name| {
         log.detail("http: refused a request with two {s} headers", .{name});
         return respondText(req, .bad_request, "Bad Request: duplicate header\n", &.{});
