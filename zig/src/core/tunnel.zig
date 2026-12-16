@@ -170,7 +170,7 @@ const tail_lines = 12;
 
 const Provider = struct { kind: Kind, label: []const u8, attempts: u8 };
 
-const Named = struct { hostname: []const u8, token: []const u8 };
+pub const Named = struct { hostname: []const u8, token: []const u8 };
 
 pub const Supervisor = struct {
     gpa: std.mem.Allocator,
@@ -979,7 +979,7 @@ pub const named_file = "cloudflare-tunnel.json";
 
 /// The permanent address: cloudflare-tunnel.json next to devspace.toml, or
 /// in .devspace\ there (the Go version's place). Null when not set up.
-fn loadNamed(a: std.mem.Allocator, base_dir: []const u8) !?Named {
+pub fn loadNamed(a: std.mem.Allocator, base_dir: []const u8) !?Named {
     for ([_][]const u8{ "", ".devspace" }) |sub| {
         const p = try std.fs.path.join(a, &.{ base_dir, sub, named_file });
         const data = std.fs.cwd().readFileAlloc(a, p, 64 * 1024) catch |e| switch (e) {

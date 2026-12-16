@@ -58,6 +58,12 @@ pub const Config = struct {
     activity: Activity = .short,
 
     verbose: bool = false,
+    /// [gui] start_server: the window starts the server and tunnel when it opens.
+    gui_start_server: bool = true,
+    /// [gui] start_with_windows / start_minimized / tray (shortcut and tray: M3 extras).
+    gui_start_with_windows: bool = false,
+    gui_startup_run: bool = true,
+    gui_tray: bool = false,
 
     pub fn deinit(c: *Config) void {
         c.arena.deinit();
@@ -218,6 +224,10 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
     }
     if (try str(&doc, "tunnel.ngrok", "path", prob)) |p| c.ngrok_path = try resolvePath(a, base_dir, std.mem.trim(u8, p, " "));
     if (try boolean(&doc, "logging", "verbose", prob)) |b| c.verbose = b;
+    if (try boolean(&doc, "gui", "start_server", prob)) |b| c.gui_start_server = b;
+    if (try boolean(&doc, "gui", "start_with_windows", prob)) |b| c.gui_start_with_windows = b;
+    if (try boolean(&doc, "gui", "startup_run", prob)) |b| c.gui_startup_run = b;
+    if (try boolean(&doc, "gui", "tray", prob)) |b| c.gui_tray = b;
     if (try str(&doc, "logging", "activity", prob)) |v| {
         c.activity = std.meta.stringToEnum(Activity, std.mem.trim(u8, v, " ")) orelse
             return prob.set(lineOf(&doc, "logging", "activity"), "activity must be short or off", .{});

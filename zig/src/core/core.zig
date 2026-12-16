@@ -16,6 +16,7 @@ pub const activity = @import("activity.zig");
 pub const tunnel_probe = @import("tunnel_probe.zig");
 pub const watchdog = @import("watchdog.zig");
 pub const crash = @import("crash.zig");
+pub const instance = @import("instance.zig");
 
 test {
     _ = config;
@@ -35,6 +36,7 @@ test {
     _ = tunnel_probe;
     _ = watchdog;
     _ = crash;
+    _ = instance;
     _ = @import("paths.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");

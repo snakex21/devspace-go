@@ -155,6 +155,8 @@ provider = 'off'
         if proc.poll() is None:
             proc.kill()
     settings_test()
+    if os.environ.get("GUI_TEST_OTHER", "1") == "1":
+        other_test()
     if os.environ.get("GUI_TEST_X2") == "1":
         x2_test()
     failed = [n for n, ok in RESULTS if not ok]
@@ -306,6 +308,188 @@ def gui_windows():
         return True
     user32.EnumWindows(proto(cb), 0)
     return found
+
+
+def other_test():
+    """C4 in both directions: the window meets a console DevSpace on its port
+    (calm state, view only, take over), the console meets the window, and a
+    port held by another program."""
+    console = os.path.join(os.path.dirname(EXE), "devspace.exe")
+    work = os.path.join(WORK, "other")
+    ws = os.path.join(work, "ws")
+    os.makedirs(ws, exist_ok=True)
+    port = PORT + 7
+    cfg = os.path.join(work, "devspace.toml")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write(f"[server]\nport = {port}\nlang = 'pl'\nstate_dir = 'state'\n[workspaces]\nroots = ['{ws}']\n[tunnel]\nprovider = 'off'\n")
+    base = f"http://127.0.0.1:{port}"
+
+    def health():
+        try:
+            return json.loads(urllib.request.urlopen(base + "/healthz", timeout=2).read())
+        except Exception:
+            return None
+
+    def start_console(*extra):
+        return subprocess.Popen([console, "--config", cfg, *extra], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, creationflags=0x08000000)  # CREATE_NO_WINDOW
+
+    def btn(c, i):
+        h = c.get(i)
+        return (get_text(h), user32.IsWindowVisible(ctypes.c_void_p(h)) != 0, user32.IsWindowEnabled(ctypes.c_void_p(h)) != 0) if h else ("", False, False)
+
+    procs = []
+    gui = None
+    try:
+        con = start_console()
+        procs.append(con)
+        check("C4 console up, /healthz names it (pid, console)", wait_for(lambda: (health() or {}).get("pid") == con.pid, 15), str(health()))
+        check("C4 /control/status without the token: 404", urlopen_code(base + "/control/status") == 404)
+        gui = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-supervise"])
+        procs.append(gui)
+        hwnd = None
+        if wait_for(lambda: window_of(gui.pid), 15):
+            hwnd = window_of(gui.pid)
+        c = descendants(hwnd) if hwnd else {}
+        calm = wait_for(lambda: btn(c, ID_START)[0] == "Przejmij" and btn(c, ID_STOP)[1], 15)
+        check("C4 window: calm other-instance state with Take over / View only", calm and btn(c, ID_STOP)[0] == "Tylko podgląd" and not btn(c, ID_RESTART)[1],
+              f"{btn(c, ID_START)} {btn(c, ID_STOP)}")
+        glog = os.path.join(work, "state", "logs")
+        names = lambda: [n for n in os.listdir(glog) if n.startswith("devspace") and n.endswith(".log")] if os.path.isdir(glog) else []
+        text = lambda: "".join(open(os.path.join(glog, n), encoding="utf-8", errors="replace").read() for n in names())
+        check("C4 window log names the console and its PID; the console's log is not overwritten",
+              wait_for(lambda: f"konsola, PID {con.pid}" in text(), 5) and f"devspace-{gui.pid}.log" in names(), str(names()))
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, ID_STOP, 0)
+        check("C4 view only: buttons follow (Take over stays)", wait_for(lambda: not btn(c, ID_STOP)[1] and btn(c, ID_START)[0] == "Przejmij", 5))
+        call_at(base, "open_default_workspace", {})
+        time.sleep(2.5)
+        shot(hwnd, os.path.join(WORK, "other-viewing.png"))
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, ID_START, 0)
+        took = wait_for(lambda: con.poll() is not None, 20)
+        check("C4 take over: the console stops cleanly (exit 0)", took and con.returncode == 0, f"exit={con.poll()}")
+        check("C4 take over: the window serves the same port", wait_for(lambda: (health() or {}).get("pid") == gui.pid and (health() or {}).get("kind") == "window", 15)
+              and wait_for(lambda: btn(c, ID_STOP)[0] == "Zatrzymaj" and btn(c, ID_RESTART)[1] and not btn(c, ID_START)[1], 5), str(health()))
+
+        con2 = start_console()
+        procs.append(con2)
+        out = con2.communicate(timeout=20)[0].decode("utf-8", "replace")
+        check("C4 console meets the window: says so calmly, exit 1, window keeps serving",
+              con2.returncode == 1 and f"okno, PID {gui.pid}" in out and "--take-over" in out and (health() or {}).get("pid") == gui.pid, out[-300:])
+        con3 = start_console("--take-over")
+        procs.append(con3)
+        check("C4 console --take-over: the window steps back to the calm state",
+              wait_for(lambda: (health() or {}).get("pid") == con3.pid, 25) and wait_for(lambda: btn(c, ID_START)[0] == "Przejmij", 10), f"{health()} {btn(c, ID_START)}")
+        con3.kill()
+        con3.wait(10)
+        check("C4 the other one ends: the window offers Start here", wait_for(lambda: btn(c, ID_START)[0] == "Uruchom tutaj" and btn(c, ID_START)[2], 15), str(btn(c, ID_START)))
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_COMMAND, ID_START, 0)
+        check("C4 Start here serves again", wait_for(lambda: (health() or {}).get("pid") == gui.pid, 15))
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_CLOSE, 0, 0)
+        gui.wait(20)
+
+        # [gui] start_server = false: the window opens stopped, but still sees
+        # another DevSpace on its port.
+        with open(cfg, "a", encoding="utf-8") as f:
+            f.write("[gui]\nstart_server = false\n")
+        gui = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-supervise"])
+        procs.append(gui)
+        hwnd = wait_for(lambda: window_of(gui.pid), 15) and window_of(gui.pid)
+        c = descendants(hwnd) if hwnd else {}
+        time.sleep(3)
+        check("A1 start_server = false: opens stopped with Start, serves nothing", health() is None and btn(c, ID_START)[:2] == ("Uruchom", True), str(btn(c, ID_START)))
+        con4 = start_console()
+        procs.append(con4)
+        wait_for(lambda: (health() or {}).get("pid") == con4.pid, 15)
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_CLOSE, 0, 0)
+        gui.wait(20)
+        gui = subprocess.Popen([EXE, "--config", cfg, "--theme=dark", "--no-supervise"])
+        procs.append(gui)
+        hwnd = wait_for(lambda: window_of(gui.pid), 15) and window_of(gui.pid)
+        c = descendants(hwnd) if hwnd else {}
+        check("A2 start_server = false with a console running: calm Take over / View only", wait_for(lambda: btn(c, ID_START)[0] == "Przejmij", 10) and (health() or {}).get("pid") == con4.pid)
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_CLOSE, 0, 0)
+        gui.wait(20)
+        con4.kill()
+
+        # A port held by a program that is not DevSpace.
+        import socket
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        busy = sock.getsockname()[1]
+        cfg2 = os.path.join(work, "busy.toml")
+        with open(cfg2, "w", encoding="utf-8") as f:
+            f.write(f"[server]\nport = {busy}\nlang = 'pl'\nstate_dir = 'state2'\n[workspaces]\nroots = ['{ws}']\n[tunnel]\nprovider = 'off'\n")
+        gui = subprocess.Popen([EXE, "--config", cfg2, "--theme=dark", "--no-supervise"])
+        procs.append(gui)
+        hwnd = wait_for(lambda: window_of(gui.pid), 15) and window_of(gui.pid)
+        c = descendants(hwnd) if hwnd else {}
+        log2 = os.path.join(work, "state2", "logs", "devspace.log")
+        named = wait_for(lambda: os.path.exists(log2) and f"(PID {os.getpid()})" in open(log2, encoding="utf-8").read() and "python" in open(log2, encoding="utf-8").read().lower(), 10)
+        check("C4 port of another program: named with PID, Change port offered", named and btn(c, ID_STOP)[0] == "Zmień port" and btn(c, ID_STOP)[1], str(btn(c, ID_STOP)))
+        user32.PostMessageW(ctypes.c_void_p(hwnd), WM_CLOSE, 0, 0)
+        gui.wait(20)
+        sock.close()
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+
+
+def urlopen_code(url):
+    try:
+        return urllib.request.urlopen(url, timeout=3).status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return -1
+
+
+def call_at(base, name, args):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode()
+    req = urllib.request.Request(base + "/mcp", data=body, headers={"Content-Type": "application/json", "Accept": ACCEPT})
+    try:
+        urllib.request.urlopen(req, timeout=30).read()
+    except Exception:
+        pass
+
+
+def shot(hwnd, path):
+    """PrintWindow into a PNG-less BMP next to the work folder (for a look)."""
+    try:
+        gdi32 = ctypes.windll.gdi32
+        r = (ctypes.c_long * 4)()
+        user32.GetClientRect(ctypes.c_void_p(hwnd), r)
+        wd, ht = r[2], r[3]
+        hdc = user32.GetDC(ctypes.c_void_p(hwnd))
+        mdc = gdi32.CreateCompatibleDC(ctypes.c_void_p(hdc))
+        bmp = gdi32.CreateCompatibleBitmap(ctypes.c_void_p(hdc), wd, ht)
+        gdi32.SelectObject(ctypes.c_void_p(mdc), ctypes.c_void_p(bmp))
+        user32.PrintWindow(ctypes.c_void_p(hwnd), ctypes.c_void_p(mdc), 3)
+        class BIH(ctypes.Structure):
+            _fields_ = [("biSize", ctypes.c_uint32), ("biWidth", ctypes.c_int32), ("biHeight", ctypes.c_int32), ("biPlanes", ctypes.c_uint16),
+                        ("biBitCount", ctypes.c_uint16), ("biCompression", ctypes.c_uint32), ("biSizeImage", ctypes.c_uint32),
+                        ("x", ctypes.c_int32), ("y", ctypes.c_int32), ("u", ctypes.c_uint32), ("i", ctypes.c_uint32)]
+        bih = BIH(ctypes.sizeof(BIH), wd, -ht, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(wd * ht * 4)
+        gdi32.GetDIBits(ctypes.c_void_p(mdc), ctypes.c_void_p(bmp), 0, ht, buf, ctypes.byref(bih), 0)
+        gdi32.DeleteObject(ctypes.c_void_p(bmp))
+        gdi32.DeleteDC(ctypes.c_void_p(mdc))
+        user32.ReleaseDC(ctypes.c_void_p(hwnd), ctypes.c_void_p(hdc))
+        import struct
+        import zlib
+        bgra = buf.raw
+        rgb = bytearray(wd * ht * 3)
+        rgb[0::3] = bgra[2::4]
+        rgb[1::3] = bgra[1::4]
+        rgb[2::3] = bgra[0::4]
+        raw = b"".join(b"\x00" + bytes(rgb[y * wd * 3:(y + 1) * wd * 3]) for y in range(ht))
+        def chunk(t, d):
+            return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", wd, ht, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    except Exception as e:
+        print("shot failed:", e)
 
 
 def x2_test():

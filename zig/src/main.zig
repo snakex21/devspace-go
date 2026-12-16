@@ -113,6 +113,11 @@ fn waitForEnter() void {
 }
 
 var verbose = false;
+var take_over = false;
+
+fn onShutdownRequest() void {
+    if (stop_event) |e| _ = SetEvent(e);
+}
 var print_mutex: std.Thread.Mutex = .{};
 
 var show_activity = true;
@@ -138,7 +143,7 @@ const usage =
     \\(next to the exe; created with explanations on first run).
     \\
     \\Optional, for one run only:
-    \\  devspace [serve] [--config FILE] [--host H] [--port N] [--verbose]
+    \\  devspace [serve] [--config FILE] [--host H] [--port N] [--verbose] [--take-over]
     \\  devspace --version
     \\
 ;
@@ -167,6 +172,8 @@ pub fn main() !u8 {
         } else if (std.mem.eql(u8, a, "--help") or std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "help")) {
             std.debug.print("{s}", .{usage});
             return 0;
+        } else if (std.mem.eql(u8, a, "--take-over")) {
+            take_over = true;
         } else if (std.mem.eql(u8, a, "--verbose") or std.mem.eql(u8, a, "-v")) {
             verbose = true;
         } else if (std.mem.eql(u8, a, "--config") and next != null) {
@@ -220,12 +227,41 @@ pub fn main() !u8 {
     stop_event = CreateEventW(null, 1, 0, null);
     _ = SetConsoleCtrlHandler(ctrlHandler, 1);
 
-    var sprob: core.service.StartProblem = .{};
-    const svc = core.service.Service.start(gpa, cfg, &sprob) catch |e| {
-        const why = if (e == error.StartFailed) sprob.message else @errorName(e);
-        log.err("{s}", .{i18n.t(arena, "console.not_started", &.{why})});
-        waitForEnter();
-        return 1;
+    core.service.on_shutdown = onShutdownRequest;
+    const host = try arena.dupe(u8, cfg.host);
+    const port = cfg.port;
+    var attempt: u32 = 0;
+    var cur = cfg;
+    const svc = while (true) : (attempt += 1) {
+        if (attempt > 0) {
+            // Service.start owns the settings also on failure: read them again.
+            var p2: config.Problem = .{};
+            cur = config.load(gpa, cfg_path, base_dir, &p2) catch return 1;
+            if (host_override) |h| cur.host = try cur.arena.allocator().dupe(u8, h);
+            if (port_override) |p| cur.port = p;
+        }
+        var sprob: core.service.StartProblem = .{};
+        break core.service.Service.start(gpa, cur, &sprob) catch |e| {
+            if (sprob.other) |o| {
+                // C4: another DevSpace serves this port; not an error.
+                if (take_over and o.token.len > 0 and attempt < 40) {
+                    if (attempt == 0) {
+                        log.status("{s}", .{i18n.get("window.taking_over")});
+                        _ = core.instance.shutdown(arena, host, port, o.token);
+                    }
+                    std.Thread.sleep(500 * std.time.ns_per_ms);
+                    continue;
+                }
+                log.status("{s}", .{sprob.message});
+                log.status("{s}", .{i18n.get(if (o.token.len > 0) "console.other_hint" else "console.other_hint_no_token")});
+                waitForEnter();
+                return 1;
+            }
+            const why = if (e == error.StartFailed) sprob.message else @errorName(e);
+            log.err("{s}", .{i18n.t(arena, "console.not_started", &.{why})});
+            waitForEnter();
+            return 1;
+        };
     };
     public_path = try svc.publicPath(arena);
 

@@ -36,14 +36,21 @@ const WM_STARTED = wx.WM_APP + 3;
 const WM_STOPPED = wx.WM_APP + 4;
 const WM_POWERBROADCAST: u32 = 0x0218;
 const WM_JOBS = wx.WM_APP + 5;
+/// Another DevSpace asked this one to stop (it takes over).
+const WM_TAKEN = wx.WM_APP + 6;
+/// The other DevSpace is gone (wParam: watcher generation).
+const WM_OTHER_GONE = wx.WM_APP + 7;
+const timer_view: usize = 4;
+const timer_spin: usize = 5;
 
 const timer_copied: usize = 1;
 const timer_shot: usize = 2;
 const timer_poll: usize = 3;
 
-const State = enum { stopped, starting, running, stopping, failed };
+/// other: another DevSpace serves this port; viewing: its state is shown here.
+const State = enum { stopped, starting, running, stopping, failed, other, viewing };
 
-const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search, tab_overview, tab_settings, job_stop0, job_stop1, job_stop2 };
+const Id = enum(u16) { start = 100, stop, restart, copy, show, open_folder, seg_all, seg_tools, seg_conn, seg_err, details, search, tab_overview, tab_settings, job_stop0, job_stop1, job_stop2, help };
 const max_jobs_shown = 3;
 const n_ids = @typeInfo(Id).@"enum".fields.len;
 
@@ -85,6 +92,7 @@ const Geo = struct {
     jobs_label: w.RECT = undefined,
     job_rows: [max_jobs_shown]w.RECT = undefined,
     jobs_more: w.RECT = undefined,
+    spinner: w.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     tabs_left: i32 = 0,
     tabs_right: i32 = 0,
     min_w: i32 = 0,
@@ -131,7 +139,93 @@ pub var app: struct {
     after_crash: bool = false,
     /// A crash report not shown yet (path), shown under the card.
     crash_note: Buf = .{},
+    /// The other DevSpace on our port (states other/viewing).
+    other: core.instance.Info = .{},
+    other_token: [64]u8 = undefined,
+    other_misses: u8 = 0,
+    other_after: u64 = 0,
+    /// It went away: the start button says "Uruchom tutaj".
+    other_gone: bool = false,
+    /// Starting by taking over (shutdown request first).
+    taking_over: bool = false,
+    taken_over: bool = false,
+    /// The port belongs to another program (failed state).
+    owner_pid: u32 = 0,
+    owner_name: Buf = .{},
+    spin: u8 = 0,
+    /// From the settings the last start used (for the other instance).
+    port: u16 = 0,
+    host: Buf = .{},
+    state_dir: Buf = .{},
+    /// Bumped to end the watcher thread of the other instance.
+    watch_gen: std.atomic.Value(u32) = .init(0),
 } = .{};
+
+/// What the fields show while DevSpace is not running here: from the
+/// settings, so the user sees where it will be (greyed).
+var preview: struct {
+    local: Buf = .{},
+    tunnel: Buf = .{},
+    /// https://host when the public address is known in advance.
+    public_base: Buf = .{},
+    path: Buf = .{},
+} = .{};
+
+fn computePreview() void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    preview = .{};
+    var prob: config.Problem = .{};
+    var cfg = config.load(gpa, app.cfg_path, app.base_dir, &prob) catch return;
+    defer cfg.deinit();
+    const host = if (std.mem.eql(u8, cfg.host, "0.0.0.0") or std.mem.eql(u8, cfg.host, "::")) "127.0.0.1" else cfg.host;
+    preview.local.set(std.fmt.allocPrint(a, "http://{s}:{d}/mcp  {s}", .{ host, cfg.port, tr("window.after_start") }) catch "");
+    preview.path.set(if (cfg.secret_path.len > 0) std.fmt.allocPrint(a, "/mcp/{s}", .{cfg.secret_path}) catch "/mcp" else "/mcp");
+    const named = core.tunnel.loadNamed(a, cfg.base_dir) catch null;
+    // The first provider that will be tried.
+    const Pick = enum { none, named, ngrok, quick, pinggy };
+    var pick: Pick = .none;
+    if (cfg.tunnel_order) |order| {
+        for (order) |o| {
+            pick = switch (o) {
+                .cloudflare => if (named != null) .named else continue,
+                .ngrok => .ngrok,
+                .@"cloudflare-quick" => .quick,
+                .pinggy => .pinggy,
+            };
+            break;
+        }
+    } else pick = switch (cfg.tunnel) {
+        .off => .none,
+        .ngrok => .ngrok,
+        .cloudflare => .named,
+        .quick => .quick,
+        .pinggy => .pinggy,
+        .auto => if (named != null) .named else if (cfg.ngrok_domain.len > 0 or cfg.ngrok_path.len > 0) .ngrok else .quick,
+    };
+    const name = switch (pick) {
+        .none => "",
+        .named => tr("settings.prov_named"),
+        .ngrok => "ngrok",
+        .quick => tr("settings.prov_quick"),
+        .pinggy => "pinggy",
+    };
+    preview.tunnel.set(if (pick == .none) tr("window.tunnel_disabled") else i18n.t(a, "window.tunnel_not_started", &.{name}));
+    switch (pick) {
+        .named => if (named) |n| preview.public_base.set(std.fmt.allocPrint(a, "https://{s}", .{n.hostname}) catch ""),
+        .ngrok => if (cfg.ngrok_domain.len > 0) preview.public_base.set(std.fmt.allocPrint(a, "https://{s}", .{cfg.ngrok_domain}) catch ""),
+        else => {},
+    }
+}
+
+fn notRunningHere() bool {
+    return app.state == .stopped or app.state == .failed;
+}
+
+fn otherKindText() []const u8 {
+    return tr(if (app.other.kind == .window) "window.kind_window" else "window.kind_console");
+}
 
 /// Running background jobs, as last read from the shell (window thread).
 const JobRow = struct { id: [6]u8 = undefined, cmd: Buf = .{}, survive: bool = false };
@@ -267,7 +361,8 @@ fn onTunnel(_: ?*anyopaque, ev: core.tunnel.Event) void {
 
 fn startWorker() void {
     var ok = false;
-    defer _ = wx.PostMessageW(app.hwnd, WM_STARTED, @intFromBool(ok), 0);
+    var why_code: usize = 0;
+    defer _ = wx.PostMessageW(app.hwnd, WM_STARTED, if (ok) 1 else why_code, 0);
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -276,6 +371,9 @@ fn startWorker() void {
         log.err("{s}", .{app.problem.get()});
         return;
     };
+    core.mcp.activity_width = 400; // the window shortens to its own width
+    var attempt: u32 = 0;
+    const svc = while (true) : (attempt += 1) {
     var prob: config.Problem = .{};
     const cfg = config.load(gpa, app.cfg_path, app.base_dir, &prob) catch |e| {
         const why = if (e == error.InvalidConfig) (prob.format(arena) catch "?") else @errorName(e);
@@ -283,13 +381,40 @@ fn startWorker() void {
         log.err("{s}", .{app.problem.get()});
         return;
     };
-    core.mcp.activity_width = 400; // the window shortens to its own width
+    app.port = cfg.port;
+    app.host.set(cfg.host);
+    app.state_dir.set(cfg.state_dir);
+    if (app.taking_over and attempt == 0) {
+        // "Przejmij": ask the other DevSpace to stop cleanly, wait for the port.
+        log.status("{s}", .{tr("window.taking_over")});
+        if (!core.instance.shutdown(arena, cfg.host, cfg.port, app.other.token)) log.detail("take over: the other DevSpace did not accept the request", .{});
+        var waited: u32 = 0;
+        while (waited < 15_000 and core.instance.probe(arena, cfg.host, cfg.port) != null) : (waited += 250) std.Thread.sleep(250 * std.time.ns_per_ms);
+    }
     var sprob: core.service.StartProblem = .{};
-    const svc = core.service.Service.start(gpa, cfg, &sprob) catch |e| {
+    break core.service.Service.start(gpa, cfg, &sprob) catch |e| {
+        // Taking over: the other one may still hold the port for a moment.
+        if (app.taking_over and sprob.other != null and attempt < 20) {
+            std.Thread.sleep(250 * std.time.ns_per_ms);
+            continue;
+        }
+        if (sprob.other) |o| {
+            // Not an error: another DevSpace serves this port (C4).
+            app.other = o;
+            const n = @min(o.token.len, app.other_token.len);
+            @memcpy(app.other_token[0..n], o.token[0..n]);
+            app.other.token = app.other_token[0..n];
+            why_code = 2;
+            log.status("{s}", .{sprob.message});
+            return;
+        }
+        app.owner_pid = sprob.owner_pid;
+        app.owner_name.set(sprob.owner_name);
         const why = if (e == error.StartFailed) sprob.message else @errorName(e);
         app.problem.set(i18n.t(arena, "console.not_started", &.{why}));
         log.err("{s}", .{app.problem.get()});
         return;
+    };
     };
     info_mutex.lock();
     info.local_url.set(svc.localUrl(arena) catch "");
@@ -320,6 +445,9 @@ fn stopWorker(svc: *core.service.Service) void {
 fn startService() void {
     if (app.state == .starting or app.state == .running or app.state == .stopping) return;
     app.problem.n = 0;
+    app.owner_pid = 0;
+    _ = app.watch_gen.fetchAdd(1, .acq_rel); // the watcher of another instance ends
+    clearInfo();
     setState(.starting);
     const t = std.Thread.spawn(.{}, startWorker, .{}) catch {
         setState(.failed);
@@ -341,6 +469,109 @@ fn stopService() void {
         return;
     };
     t.detach();
+}
+
+fn clearInfo() void {
+    info_mutex.lock();
+    defer info_mutex.unlock();
+    info.public_url.n = 0;
+    info.tunnel_text.n = 0;
+    info.local_url.n = 0;
+}
+
+// ------------------------------------------------- another DevSpace (C4)
+
+/// Another DevSpace serves our port: show it calmly and keep its state
+/// current (and its log lines while viewing).
+fn showOther(s: State) void {
+    if (s == .other) app.other_gone = false;
+    setState(s);
+    const gen = app.watch_gen.fetchAdd(1, .acq_rel) + 1;
+    const t = std.Thread.spawn(.{}, otherWatcher, .{gen}) catch return;
+    t.detach();
+}
+
+/// Read by the window thread under info_mutex.
+var other_lock: std.Thread.Mutex = .{};
+
+fn otherWatcher(gen: u32) void {
+    var misses: u8 = 0;
+    var after: u64 = 0;
+    var was_viewing = false;
+    while (app.watch_gen.load(.acquire) == gen) {
+        var arena_state = std.heap.ArenaAllocator.init(gpa);
+        defer arena_state.deinit();
+        const a = arena_state.allocator();
+        const host = dupeA(a, app.host.get());
+        const port = app.port;
+        if (core.instance.probe(a, host, port)) |o| {
+            misses = 0;
+            var tok: []const u8 = "";
+            if (core.instance.read(a, app.state_dir.get())) |f| if (f.pid == o.pid) {
+                tok = f.token;
+            };
+            other_lock.lock();
+            app.other.pid = o.pid;
+            app.other.kind = o.kind;
+            const n = @min(tok.len, app.other_token.len);
+            @memcpy(app.other_token[0..n], tok[0..n]);
+            app.other.token = app.other_token[0..n];
+            other_lock.unlock();
+            const viewing = app.state == .viewing;
+            if (viewing and !was_viewing) after = 0; // show its recent lines once
+            was_viewing = viewing;
+            if (tok.len > 0) if (core.instance.status(a, host, port, tok, if (viewing) after else std.math.maxInt(u62))) |st| {
+                info_mutex.lock();
+                const at = std.mem.indexOf(u8, st.public_url, "/mcp") orelse st.public_url.len;
+                info.public_url.set(st.public_url[0..at]);
+                info.public_path.set(if (at < st.public_url.len) st.public_url[at..] else "/mcp");
+                info.tunnel_text.set(st.tunnel);
+                info.tunnel_tone = std.meta.stringToEnum(theme.Tone, st.tunnel_tone) orelse .text;
+                info.local_url.set(st.local_url);
+                info.tunnel_off = st.tunnel_off;
+                info_mutex.unlock();
+                if (viewing) {
+                    for (st.lines) |l| {
+                        var tb: [8]u8 = undefined;
+                        var lt: log.SYSTEMTIME = undefined;
+                        log.GetLocalTime(&lt);
+                        _ = std.fmt.bufPrint(&tb, "{d:0>2}:{d:0>2}:{d:0>2}", .{ lt.wHour, lt.wMinute, lt.wSecond }) catch {};
+                        const lvl = std.meta.stringToEnum(log.Level, l.level) orelse .status;
+                        if (lvl == .activity and !app.show_activity) continue;
+                        ring.push(tb, model.classify(levelOf(lvl), l.text, labels), l.text);
+                    }
+                    if (st.lines.len > 0 and !log_posted.swap(true, .acq_rel)) _ = wx.PostMessageW(app.hwnd, WM_LOG, 0, 0);
+                    after = st.next -| 1;
+                }
+            };
+            _ = wx.PostMessageW(app.hwnd, WM_TUNNEL, 0, 0);
+        } else {
+            misses += 1;
+            if (misses >= 3) {
+                if (app.watch_gen.load(.acquire) == gen) _ = wx.PostMessageW(app.hwnd, WM_OTHER_GONE, gen, 0);
+                return;
+            }
+        }
+        std.Thread.sleep(1000 * std.time.ns_per_ms);
+    }
+}
+
+/// The window opened without starting: is another DevSpace on our port?
+fn detectOther() void {
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const o = core.instance.probe(a, app.host.get(), app.port) orelse return;
+    app.other = .{ .pid = o.pid, .kind = o.kind, .port = app.port };
+    _ = wx.PostMessageW(app.hwnd, WM_STARTED, 2, 0);
+}
+
+fn dupeA(a: std.mem.Allocator, s: []const u8) []const u8 {
+    return a.dupe(u8, s) catch "";
+}
+
+fn onShutdownRequest() void {
+    _ = wx.PostMessageW(app.hwnd, WM_TAKEN, 0, 0);
 }
 
 // ------------------------------------------------------------------ demo
@@ -435,8 +666,11 @@ fn retext() void {
         .{ .seg_tools, "window.filter_tools" },      .{ .seg_conn, "window.filter_connection" }, .{ .seg_err, "window.filter_errors" },
         .{ .details, "window.details" },             .{ .tab_overview, "settings.tab_overview" }, .{ .tab_settings, "settings.tab_settings" },
         .{ .job_stop0, "window.job_stop" },          .{ .job_stop1, "window.job_stop" },      .{ .job_stop2, "window.job_stop" },
+        .{ .help, "window.how_connect" },
     };
     for (pairs) |p| setText(p[0], tr(p[1]));
+    computePreview();
+    syncButtons();
     syncAddressButtons();
     var cue: [64]u16 = undefined;
     if (ctl(.search)) |h| _ = w.SendMessageW(h, wx.EM_SETCUEBANNER, 1, @bitCast(@intFromPtr(wx.utf16z(&cue, tr("window.search")).ptr)));
@@ -459,6 +693,8 @@ fn logTexts() logview.Texts {
 
 /// Saved settings differ from what the running server uses?
 pub fn updateRestartNeeded() void {
+    computePreview(); // the greyed fields follow the saved settings
+    if (notRunningHere()) syncAddressButtons();
     const was = app.restart_needed;
     app.restart_needed = if (app.svc != null and app.running_sig != null) (if (settings.fileSignature()) |sig| sig != app.running_sig.? else false) else false;
     if (was != app.restart_needed) {
@@ -480,7 +716,7 @@ fn showView(v: View) void {
     _ = w.SendMessageW(ctl(.tab_overview).?, wx.BM_SETCHECK, @intFromBool(v == .overview), 0);
     _ = w.SendMessageW(ctl(.tab_settings).?, wx.BM_SETCHECK, @intFromBool(v == .settings), 0);
     const show: i32 = if (v == .overview) w.SW_SHOW else w.SW_HIDE;
-    for ([_]Id{ .start, .stop, .restart, .copy, .show, .open_folder, .seg_all, .seg_tools, .seg_conn, .seg_err, .details, .search }) |id| if (ctl(id)) |h| {
+    for ([_]Id{ .start, .stop, .restart, .copy, .show, .open_folder, .help, .seg_all, .seg_tools, .seg_conn, .seg_err, .details, .search }) |id| if (ctl(id)) |h| {
         _ = w.ShowWindow(h, show);
     };
     if (v == .settings) for (0..max_jobs_shown) |i| if (ctl(@enumFromInt(@intFromEnum(Id.job_stop0) + i))) |h| {
@@ -512,6 +748,7 @@ fn createControls() void {
     makeButton(.copy, "window.copy", w.BS_PUSHBUTTON);
     makeButton(.show, "window.show", w.BS_PUSHBUTTON);
     makeButton(.open_folder, "window.open_folder", w.BS_PUSHBUTTON);
+    makeButton(.help, "window.how_connect", w.BS_PUSHBUTTON);
     makeButton(.seg_all, "window.filter_all", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE | wx.WS_GROUP);
     makeButton(.seg_tools, "window.filter_tools", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
     makeButton(.seg_conn, "window.filter_connection", wx.BS_AUTORADIOBUTTON | wx.BS_PUSHLIKE);
@@ -534,7 +771,8 @@ fn createControls() void {
     skin.setRole(ctl(.copy), .primary);
     skin.setRole(ctl(.show), .secondary);
     skin.setRole(ctl(.open_folder), .link);
-    for ([_]Id{ .copy, .show, .open_folder }) |id| skin.setOnCard(ctl(id));
+    skin.setRole(ctl(.help), .link);
+    for ([_]Id{ .copy, .show, .open_folder, .help }) |id| skin.setOnCard(ctl(id));
     _ = w.SendMessageW(ctl(.seg_all).?, wx.BM_SETCHECK, 1, 0);
     const search = w.CreateWindowExW(w.WS_EX_CLIENTEDGE, L("EDIT"), null, w.WS_CHILD | w.WS_VISIBLE | w.WS_TABSTOP | w.ES_AUTOHSCROLL, 0, 0, 10, 10, app.hwnd, @ptrFromInt(@intFromEnum(Id.search)), app.inst, null);
     app.ctl[@intFromEnum(Id.search) - 100] = search;
@@ -550,21 +788,74 @@ fn enable(id: Id, on: bool) void {
 
 fn setState(s: State) void {
     app.state = s;
-    const idle = s == .stopped or s == .failed;
-    enable(.start, idle);
-    enable(.stop, s == .running);
-    enable(.restart, s == .running);
-    skin.setRole(ctl(.start), if (idle) .primary else .secondary);
+    syncButtons();
+    if (app.hwnd) |h| {
+        if (s == .starting or s == .stopping) {
+            _ = w.SetTimer(h, timer_spin, 110, null);
+        } else _ = w.KillTimer(h, timer_spin);
+    }
     syncAddressButtons();
     layout();
     if (app.hwnd) |h| _ = wx.RedrawWindow(h, null, null, 0x0001 | 0x0080);
 }
 
+/// The two button places under the card, by state: what each shows.
+fn slots() [2]?Id {
+    return switch (app.state) {
+        .stopped, .starting => .{ .start, null },
+        .failed => .{ .start, if (app.owner_pid != 0) .stop else null },
+        .running => .{ .stop, .restart },
+        .stopping => .{ .stop, null },
+        .other => .{ .start, .stop },
+        .viewing => .{ .start, null },
+    };
+}
+
+/// Texts, styles and enabled state of Start / Stop / Restart.
+fn syncButtons() void {
+    const has_token = app.other.token.len > 0;
+    switch (app.state) {
+        .stopped, .failed => {
+            setText(.start, tr(if (app.other_gone) "window.run_here" else "window.start"));
+            enable(.start, true);
+            setText(.stop, tr("window.change_port"));
+            enable(.stop, true);
+        },
+        .starting => {
+            setText(.start, tr("window.starting_btn"));
+            enable(.start, false);
+        },
+        .running => {
+            setText(.stop, tr("window.stop"));
+            enable(.stop, true);
+            enable(.restart, true);
+        },
+        .stopping => {
+            setText(.stop, tr("window.stopping_btn"));
+            enable(.stop, false);
+        },
+        .other, .viewing => {
+            setText(.start, tr("window.take_over"));
+            enable(.start, has_token);
+            setText(.stop, tr("window.view_only"));
+            enable(.stop, has_token);
+        },
+    }
+    skin.setRole(ctl(.start), .primary);
+    skin.setRole(ctl(.stop), .secondary);
+    skin.setRole(ctl(.restart), .secondary);
+}
+
 fn syncAddressButtons() void {
     info_mutex.lock();
-    const has_url = info.public_url.n > 0;
-    const has_secret = !std.mem.eql(u8, info.public_path.get(), "/mcp") and info.public_path.n > 0;
+    var has_url = info.public_url.n > 0;
+    var has_secret = !std.mem.eql(u8, info.public_path.get(), "/mcp") and info.public_path.n > 0;
     info_mutex.unlock();
+    if (!has_url and notRunningHere() and preview.public_base.n > 0) {
+        // Known in advance (named Cloudflare, ngrok domain): copy it already.
+        has_url = true;
+        has_secret = !std.mem.eql(u8, preview.path.get(), "/mcp");
+    }
     enable(.copy, has_url);
     enable(.show, has_url and has_secret);
     setText(.show, tr(if (app.show_secret) "window.hide" else "window.show"));
@@ -591,6 +882,8 @@ fn stateText() struct { text: []const u8, tone: theme.Tone } {
         .running => .{ .text = tr("window.state_running"), .tone = .good },
         .stopping => .{ .text = tr("window.state_stopping"), .tone = .warn },
         .failed => .{ .text = tr("window.state_failed"), .tone = .bad },
+        .other => .{ .text = tr("window.state_other"), .tone = .good },
+        .viewing => .{ .text = tr("window.state_viewing"), .tone = .good },
     };
 }
 
@@ -605,7 +898,15 @@ fn publicText(buf: []u8) struct { text: []const u8, tone: theme.Tone } {
         if (app.show_secret or !secret) return .{ .text = std.fmt.bufPrint(buf, "{s}{s}", .{ info.public_url.get(), path }) catch "", .tone = .text };
         return .{ .text = std.fmt.bufPrint(buf, "{s}/mcp/••••••••", .{info.public_url.get()}) catch "", .tone = .text };
     }
-    if (app.state != .running and app.state != .starting) return .{ .text = "—", .tone = .muted };
+    if (notRunningHere()) {
+        if (preview.public_base.n > 0) {
+            const path = preview.path.get();
+            const shown = if (app.show_secret or !std.mem.startsWith(u8, path, "/mcp/")) path else "/mcp/••••••••";
+            return .{ .text = std.fmt.bufPrint(buf, "{s}{s}  {s}", .{ preview.public_base.get(), shown, tr("window.public_after_start") }) catch "", .tone = .muted };
+        }
+        return .{ .text = tr(if (preview.tunnel.n > 0 and std.mem.eql(u8, preview.tunnel.get(), tr("window.tunnel_disabled"))) "window.no_tunnel" else "window.public_appears"), .tone = .muted };
+    }
+    if (app.state == .other or app.state == .viewing) return .{ .text = tr(if (info.tunnel_off) "window.no_tunnel" else if (info.tunnel_text.n > 0) "window.waiting_tunnel" else "window.public_unknown"), .tone = .muted };
     if (info.tunnel_off) return .{ .text = tr("window.no_tunnel"), .tone = .muted };
     return .{ .text = tr("window.waiting_tunnel"), .tone = .muted };
 }
@@ -613,8 +914,13 @@ fn publicText(buf: []u8) struct { text: []const u8, tone: theme.Tone } {
 fn copyAddress() void {
     var buf: [1300]u8 = undefined;
     info_mutex.lock();
-    const s = std.fmt.bufPrint(&buf, "{s}{s}", .{ info.public_url.get(), info.public_path.get() }) catch "";
-    const ok = info.public_url.n > 0;
+    const known = info.public_url.n > 0;
+    const pre = !known and notRunningHere() and preview.public_base.n > 0;
+    const s = if (pre)
+        std.fmt.bufPrint(&buf, "{s}{s}", .{ preview.public_base.get(), preview.path.get() }) catch ""
+    else
+        std.fmt.bufPrint(&buf, "{s}{s}", .{ info.public_url.get(), info.public_path.get() }) catch "";
+    const ok = known or pre;
     info_mutex.unlock();
     if (!ok) return;
     if (wx.copyText(app.hwnd, s)) {
@@ -694,6 +1000,7 @@ fn layout() void {
     const copy_w = @max(buttonWidth(dc, "window.copy"), buttonWidth(dc, "window.copied"));
     const show_w = @max(buttonWidth(dc, "window.show"), buttonWidth(dc, "window.hide"));
     const open_w = buttonWidth(dc, "window.open_folder");
+    const help_w = buttonWidth(dc, "window.how_connect");
     for (0..4) |i| {
         const ry = y + pad + @as(i32, @intCast(i)) * row_h;
         g.labels[i] = .{ .left = m + pad, .top = ry, .right = val_l, .bottom = ry + row_h };
@@ -705,6 +1012,10 @@ fn layout() void {
                 right -= copy_w + px(8);
                 place(.show, right - show_w, by, show_w, ch);
                 right -= show_w + px(12);
+            },
+            2 => {
+                place(.help, right - help_w, by, help_w, ch);
+                right -= help_w + px(12);
             },
             3 => {
                 place(.open_folder, right - open_w, by, open_w, ch);
@@ -724,13 +1035,27 @@ fn layout() void {
         y += nh + px(12);
     }
 
-    // Start / Stop / Restart.
+    // Start / Stop / Restart: two places of fixed width (the widest text any
+    // state shows), so nothing jumps when the state changes.
     var x = m;
-    for ([_]Id{ .start, .stop, .restart }, [_][]const u8{ "window.start", "window.stop", "window.restart" }) |id, k| {
-        const bw = buttonWidth(dc, k);
-        place(id, x, y, bw, ch);
-        x += bw + px(8);
+    var w1: i32 = 0;
+    for ([_][]const u8{ "window.start", "window.run_here", "window.starting_btn", "window.stop", "window.stopping_btn", "window.take_over" }) |k| w1 = @max(w1, buttonWidth(dc, k));
+    var w2: i32 = 0;
+    for ([_][]const u8{ "window.restart", "window.view_only", "window.change_port" }) |k| w2 = @max(w2, buttonWidth(dc, k));
+    const sp = px(16);
+    g.spinner = .{ .left = m + w1 + px(8), .top = y + @divTrunc(ch - sp, 2), .right = m + w1 + px(8) + sp, .bottom = y + @divTrunc(ch - sp, 2) + sp };
+    const sl = slots();
+    const xs = [2]i32{ m, m + w1 + px(8) };
+    const ws = [2]i32{ w1, w2 };
+    for ([_]Id{ .start, .stop, .restart }) |id| {
+        var at: ?usize = null;
+        for (sl, 0..) |o, i| if (o == id) {
+            at = i;
+        };
+        if (at) |i| place(id, xs[i], y, ws[i], ch);
+        if (ctl(id)) |h| _ = w.ShowWindow(h, if (at != null) w.SW_SHOW else w.SW_HIDE);
     }
+    x = m + w1 + px(8) + w2 + px(8);
     const buttons_w = x - m;
     y += ch + px(20);
 
@@ -839,17 +1164,20 @@ fn paint(hwnd: w.HWND) void {
         var tb: [600]u8 = undefined;
         var lb: [600]u8 = undefined;
         info_mutex.lock();
-        const running = app.state == .running or app.state == .starting;
-        const t_text = if (running and info.tunnel_text.n > 0) dupe(&tb, info.tunnel_text.get()) else "—";
-        const t_tone: theme.Tone = if (running and info.tunnel_text.n > 0) info.tunnel_tone else .muted;
-        const local = if (running and info.local_url.n > 0) dupe(&lb, info.local_url.get()) else "—";
+        const live = !notRunningHere() and app.state != .stopping;
+        const t_known = live and info.tunnel_text.n > 0;
+        const t_text = if (t_known) dupe(&tb, info.tunnel_text.get()) else if (app.state == .starting) tr("window.starting_step") else if (live) tr("window.waiting_tunnel") else dupe(&tb, preview.tunnel.get());
+        const t_tone: theme.Tone = if (t_known) info.tunnel_tone else .muted;
+        const l_known = live and info.local_url.n > 0;
+        const local = if (l_known) dupe(&lb, info.local_url.get()) else dupe(&lb, preview.local.get());
         info_mutex.unlock();
         wx.drawText(dc, t_text, g.values[1], theme.toneColor(t_tone), one | wx.DT_END_ELLIPSIS);
-        wx.drawText(dc, local, g.values[2], theme.toneColor(if (local.len > 3) .text else .muted), one | wx.DT_END_ELLIPSIS);
+        wx.drawText(dc, local, g.values[2], theme.toneColor(if (l_known) .text else .muted), one | wx.DT_END_ELLIPSIS);
     }
     wx.drawMiddle(dc, app.cfg_path, g.values[3], pal.text, one);
 
     if (g.notice.bottom > g.notice.top) if (noticeText()) |nt| wx.drawText(dc, nt.text, g.notice, theme.toneColor(nt.tone), wx.DT_WORDBREAK);
+    if (app.state == .starting or app.state == .stopping) drawSpinner(dc, g.spinner);
 
     if (jobs_n > 0) {
         _ = wx.SelectObject(dc, app.bold);
@@ -880,10 +1208,45 @@ fn paint(hwnd: w.HWND) void {
     wx.drawText(dc, tr("window.log"), g.log_label, pal.text, one);
 }
 
+/// Eight dots on a circle; one bright one goes round (timer_spin).
+fn drawSpinner(dc: wx.HDC, r: w.RECT) void {
+    const pos = [8][2]i32{ .{ 100, 0 }, .{ 71, 71 }, .{ 0, 100 }, .{ -71, 71 }, .{ -100, 0 }, .{ -71, -71 }, .{ 0, -100 }, .{ 71, -71 } };
+    const cx = @divTrunc(r.left + r.right, 2);
+    const cy = @divTrunc(r.top + r.bottom, 2);
+    const rad = @divTrunc(r.right - r.left, 2) - px(2);
+    const d = @max(2, px(3));
+    for (pos, 0..) |p, i| {
+        const lit = (i + 8 - app.spin % 8) % 8;
+        const col = if (lit == 0) pal.accent else if (lit < 3) pal.muted else pal.edge;
+        const op = gdi.selectDcPen(dc, col);
+        const ob = gdi.selectDcBrush(dc, col);
+        const x = cx + @divTrunc(p[0] * rad, 100);
+        const y = cy + @divTrunc(p[1] * rad, 100);
+        _ = wx.Ellipse(dc, x - @divTrunc(d, 2), y - @divTrunc(d, 2), x - @divTrunc(d, 2) + d, y - @divTrunc(d, 2) + d);
+        _ = wx.SelectObject(dc, ob);
+        _ = wx.SelectObject(dc, op);
+    }
+}
+
 /// Under the card: why it is not running, or that saved settings wait for
 /// a restart.
+var notice_mem: [2048]u8 = undefined;
+
 fn noticeText() ?struct { text: []const u8, tone: theme.Tone } {
     if (app.state == .failed and app.problem.n > 0) return .{ .text = app.problem.get(), .tone = .bad };
+    if (app.state == .other or app.state == .viewing) {
+        var nb: [16]u8 = undefined;
+        var fba = std.heap.FixedBufferAllocator.init(&notice_mem);
+        const a = fba.allocator();
+        other_lock.lock();
+        const pid = std.fmt.bufPrint(&nb, "{d}", .{app.other.pid}) catch "?";
+        const tok = app.other.token.len > 0;
+        other_lock.unlock();
+        const head = if (app.other.pid != 0) i18n.t(a, "window.other_here", &.{ otherKindText(), pid }) else tr("window.other_here_unknown");
+        const tail = if (!tok) tr("window.other_no_token") else if (app.state == .viewing) tr("window.other_viewing") else tr("window.other_choose");
+        return .{ .text = std.fmt.allocPrint(a, "{s} {s}", .{ head, tail }) catch head, .tone = .text };
+    }
+    if (app.state == .stopped and app.other_gone) return .{ .text = tr("window.other_gone"), .tone = .muted };
     if (app.crash_note.n > 0) return .{ .text = app.crash_note.get(), .tone = .warn };
     if (app.restart_needed and app.state == .running) return .{ .text = tr("window.restart_needed"), .tone = .warn };
     return null;
@@ -902,9 +1265,16 @@ fn command(id: u16, code: u32) void {
     switch (e) {
         .start => {
             app.crash_note.n = 0;
+            if (app.state == .other or app.state == .viewing) app.taking_over = true;
+            app.other_gone = false;
             startService();
         },
-        .stop => stopService(),
+        .stop => switch (app.state) {
+            .running => stopService(),
+            .other => setState(.viewing),
+            .failed => showView(.settings), // the port belongs to another program
+            else => {},
+        },
         .restart => {
             app.restart_pending = true;
             stopService();
@@ -933,6 +1303,11 @@ fn command(id: u16, code: u32) void {
         .tab_overview => showView(.overview),
         .tab_settings => showView(.settings),
         .job_stop0, .job_stop1, .job_stop2 => stopJob(@intFromEnum(e) - @intFromEnum(Id.job_stop0)),
+        .help => {
+            var tb: [4096]u16 = undefined;
+            var hb: [128]u16 = undefined;
+            _ = w.MessageBoxW(app.hwnd, wx.utf16z(&tb, tr("window.connect_help")).ptr, wx.utf16z(&hb, tr("window.how_connect")).ptr, 0x40); // MB_ICONINFORMATION
+        },
     }
 }
 
@@ -978,6 +1353,9 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             if (wp == timer_copied) {
                 _ = w.KillTimer(hwnd, timer_copied);
                 setText(.copy, tr("window.copy"));
+            } else if (wp == timer_spin) {
+                app.spin +%= 1;
+                _ = w.InvalidateRect(hwnd, &app.geo.spinner, 0);
             } else if (wp == timer_poll) {
                 settings.poll();
                 refreshJobs(); // jobs that ended by themselves
@@ -1003,22 +1381,47 @@ fn wndProc(hwnd: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi)
             return 0;
         },
         WM_STARTED => {
-            if (wp != 0) {
+            if (wp == 1) {
                 app.svc = app.started_svc;
                 app.started_svc = null;
                 setState(.running);
                 updateRestartNeeded();
                 if (app.demo) demo();
                 if (app.closing) stopService();
+            } else if (wp == 2) {
+                app.taking_over = false;
+                showOther(.other);
+                if (app.closing) _ = wx.DestroyWindow(hwnd);
             } else {
+                app.taking_over = false;
                 setState(.failed);
                 if (app.closing) _ = wx.DestroyWindow(hwnd);
             }
             return 0;
         },
+        WM_OTHER_GONE => {
+            if (wp == app.watch_gen.load(.acquire) and (app.state == .other or app.state == .viewing)) {
+                app.other_gone = true;
+                clearInfo();
+                setState(.stopped);
+            }
+            return 0;
+        },
+        WM_TAKEN => {
+            app.taken_over = true;
+            stopService();
+            return 0;
+        },
         WM_STOPPED => {
             app.running_sig = null;
             setState(.stopped);
+            if (app.taken_over and !app.closing) {
+                // Another DevSpace took over: show it (the watcher fills PID and token).
+                app.taken_over = false;
+                app.other = .{ .port = app.port };
+                app.restart_pending = false;
+                showOther(.other);
+            }
             updateRestartNeeded();
             if (app.closing) {
                 _ = wx.DestroyWindow(hwnd);
@@ -1146,6 +1549,7 @@ fn run(inst: w.HINSTANCE) !i32 {
 
     // Language and log folder from the settings, if they can be read now.
     var lang: []const u8 = "auto";
+    var open_start = true;
     var state_dir = try std.fs.path.join(arena, &.{ app.base_dir, ".devspace-state" });
     {
         var prob: config.Problem = .{};
@@ -1154,6 +1558,10 @@ fn run(inst: w.HINSTANCE) !i32 {
             defer cfg.deinit();
             lang = try arena.dupe(u8, cfg.lang);
             state_dir = try arena.dupe(u8, cfg.state_dir);
+            open_start = cfg.gui_start_server;
+            app.port = cfg.port;
+            app.host.set(cfg.host);
+            app.state_dir.set(cfg.state_dir);
         } else |_| {}
     }
     i18n.init(lang_override orelse lang);
@@ -1190,6 +1598,9 @@ fn run(inst: w.HINSTANCE) !i32 {
     settings.load();
     settings.applyLive();
     applyTheme();
+    core.service.process_kind = .window;
+    core.service.on_shutdown = onShutdownRequest;
+    computePreview();
     setState(.stopped);
     if (app.view == .settings) {
         showView(.settings);
@@ -1204,7 +1615,13 @@ fn run(inst: w.HINSTANCE) !i32 {
     }
     _ = w.ShowWindow(hwnd, w.SW_SHOW);
     _ = w.UpdateWindow(hwnd);
-    if (app.autostart) startService();
+    // Start right away (the default, [gui] start_server); otherwise only look
+    // whether another DevSpace already serves the port.
+    if (app.autostart and open_start) {
+        startService();
+    } else if (app.port != 0) {
+        if (std.Thread.spawn(.{}, detectOther, .{})) |t| t.detach() else |_| {}
+    }
     _ = w.SetTimer(hwnd, timer_poll, 1500, null);
     if (app.shot != null) _ = w.SetTimer(hwnd, timer_shot, app.shot_after_ms, null);
 

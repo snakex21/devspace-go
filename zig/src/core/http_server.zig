@@ -40,6 +40,18 @@ pub const Options = struct {
     port: u16 = 7676,
     /// Secret path segment ("" = off).
     secret: []const u8 = "",
+    /// "console" or "window" (in /healthz, with the PID).
+    kind: []const u8 = "console",
+    /// Token for /control/* (instance.zig); "" = no control routes.
+    token: []const u8 = "",
+    control: ?Control = null,
+};
+
+/// /control/<name>: local requests with the token only. Returns the JSON
+/// answer, or null for an unknown name.
+pub const Control = struct {
+    ctx: *anyopaque,
+    func: *const fn (ctx: *anyopaque, arena: std.mem.Allocator, method: std.http.Method, name: []const u8, query: []const u8) ?[]const u8,
 };
 
 pub const ListenError = error{ AddressInUse, AddressUnavailable, ListenFailed };
@@ -50,6 +62,9 @@ pub const Server = struct {
     listener: std.net.Server,
     host: []u8,
     secret: []u8,
+    kind: []const u8 = "console",
+    token: []u8 = &.{},
+    control: ?Control = null,
     stopping: std.atomic.Value(bool) = .init(false),
     active: std.atomic.Value(u32) = .init(0),
     thread: ?std.Thread = null,
@@ -89,7 +104,7 @@ pub const Server = struct {
             else => error.ListenFailed,
         };
         const s = try gpa.create(Server);
-        s.* = .{ .gpa = gpa, .app = app, .listener = listener, .host = try gpa.dupe(u8, opts.host), .secret = try gpa.dupe(u8, opts.secret) };
+        s.* = .{ .gpa = gpa, .app = app, .listener = listener, .host = try gpa.dupe(u8, opts.host), .secret = try gpa.dupe(u8, opts.secret), .kind = opts.kind, .token = try gpa.dupe(u8, opts.token), .control = opts.control };
         return s;
     }
 
@@ -124,6 +139,7 @@ pub const Server = struct {
         }
         self.gpa.free(self.host);
         self.gpa.free(self.secret);
+        self.gpa.free(self.token);
         self.gpa.destroy(self);
     }
 
@@ -301,7 +317,8 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
 
     if (std.mem.eql(u8, path, "/healthz")) {
-        return req.respond("{\"ok\":true,\"name\":\"devspace-go\"}", .{ .extra_headers = &.{
+        const body = try std.fmt.allocPrint(arena, "{{\"ok\":true,\"name\":\"devspace-go\",\"pid\":{d},\"kind\":\"{s}\"}}", .{ windows.GetCurrentProcessId(), server.kind });
+        return req.respond(body, .{ .extra_headers = &.{
             .{ .name = "content-type", .value = "application/json" },
             .{ .name = "cache-control", .value = "no-store" },
         } });
@@ -309,6 +326,22 @@ fn handleRequest(server: *Server, conn: std.net.Server.Connection, slot: *Slot, 
     if (builtin.mode == .Debug and std.mem.eql(u8, path, "/debug/panic") and std.process.hasEnvVarConstant("DEVSPACE_TEST_PANIC"))
         @panic("test panic requested through /debug/panic");
     const origin = classify(conn, req, server.host);
+    if (std.mem.startsWith(u8, path, "/control/")) {
+        // Never through a tunnel, never without the token from the state folder.
+        var tok: []const u8 = "";
+        var hit = req.iterateHeaders();
+        while (hit.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "x-devspace-token")) {
+            tok = h.value;
+        };
+        const ctl = server.control orelse return respondText(req, .not_found, "404 page not found\n", &.{});
+        if (origin != .local or server.token.len == 0 or !constEql(tok, server.token)) return respondText(req, .not_found, "404 page not found\n", &.{});
+        const query = if (std.mem.indexOfScalar(u8, target, '?')) |q| target[q + 1 ..] else "";
+        const answer = ctl.func(ctl.ctx, arena, req.head.method, path["/control/".len..], query) orelse return respondText(req, .not_found, "404 page not found\n", &.{});
+        return req.respond(answer, .{ .extra_headers = &.{
+            .{ .name = "content-type", .value = "application/json" },
+            .{ .name = "cache-control", .value = "no-store" },
+        } });
+    }
     const plain = std.mem.eql(u8, path, "/mcp");
     const secret_ok = server.secret.len > 0 and std.mem.startsWith(u8, path, "/mcp/") and constEql(path[5..], server.secret);
     const allowed = secret_ok or (plain and (origin == .local or server.secret.len == 0));

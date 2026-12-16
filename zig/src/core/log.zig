@@ -26,6 +26,27 @@ var secrets: [max_secrets][]const u8 = undefined;
 var secret_count: usize = 0;
 var secret_store: [max_secrets][256]u8 = undefined;
 
+extern "kernel32" fn CreateMutexW(?*anyopaque, std.os.windows.BOOL, [*:0]const u16) callconv(.winapi) ?std.os.windows.HANDLE;
+var folder_mutex: ?std.os.windows.HANDLE = null;
+
+/// True when no other process writes devspace.log in this folder (a named
+/// mutex per folder, held until the process ends).
+fn ownLogFolder(dir_path: []const u8) bool {
+    var full_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const full = std.fs.cwd().realpath(dir_path, &full_buf) catch dir_path;
+    var lower_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const lower = std.ascii.lowerString(lower_buf[0..full.len], full);
+    var nb: [64]u8 = undefined;
+    const name = std.fmt.bufPrint(&nb, "Local\\DevSpaceLog-{x}", .{std.hash.Wyhash.hash(0, lower)}) catch return true;
+    var wb: [64]u16 = undefined;
+    const n = std.unicode.utf8ToUtf16Le(&wb, name) catch return true;
+    wb[n] = 0;
+    if (folder_mutex) |h| std.os.windows.CloseHandle(h);
+    const h = CreateMutexW(null, 0, wb[0..n :0].ptr) orelse return true;
+    folder_mutex = h;
+    return std.os.windows.GetLastError() != .ALREADY_EXISTS;
+}
+
 /// Opens the log file (the previous run is kept as devspace.log.1).
 pub fn open(state_dir: []const u8) !void {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
@@ -33,8 +54,14 @@ pub fn open(state_dir: []const u8) !void {
     try std.fs.cwd().makePath(dir_path);
     var dir = try std.fs.cwd().openDir(dir_path, .{});
     defer dir.close();
-    dir.rename("devspace.log", "devspace.log.1") catch {};
-    const f = try dir.createFile("devspace.log", .{ .truncate = true });
+    // Another DevSpace with the same settings may be writing devspace.log
+    // (it holds a named mutex for this folder): then this run writes
+    // devspace-<pid>.log and leaves that one alone.
+    var name: []const u8 = "devspace.log";
+    var nb: [40]u8 = undefined;
+    if (!ownLogFolder(dir_path)) name = std.fmt.bufPrint(&nb, "devspace-{d}.log", .{std.os.windows.GetCurrentProcessId()}) catch "devspace-2.log";
+    if (std.mem.eql(u8, name, "devspace.log")) dir.rename("devspace.log", "devspace.log.1") catch {};
+    const f = try dir.createFile(name, .{ .truncate = true });
     mutex.lock();
     defer mutex.unlock();
     file = f;

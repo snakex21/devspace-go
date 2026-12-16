@@ -85,6 +85,7 @@ const C = enum(u16) {
     ord_down2,
     ord_down3,
     ord_default,
+    start_server,
 };
 const n_order = config.default_order.len;
 
@@ -132,6 +133,7 @@ const Form = struct {
     order_explicit: bool = false,
     theme: theme.Mode = .system,
     activity_on: bool = true,
+    start_server: bool = true,
     lang: Buf = .{},
     secret: Buf = .{},
 };
@@ -171,6 +173,7 @@ const keys = [_]Key{
     .{ .table = "tunnel.ngrok", .key = "path" },
     .{ .table = "logging", .key = "activity" },
     .{ .table = "gui", .key = "theme" },
+    .{ .table = "gui", .key = "start_server" },
 };
 const n_keys = keys.len;
 
@@ -211,6 +214,7 @@ fn current(a: std.mem.Allocator) [n_keys]toml.Value {
         .{ .string = std.mem.trim(u8, editText(a, .ngrok_path), " \"") },
         .{ .string = if (form.activity_on) "short" else "off" },
         .{ .string = theme.modeName(form.theme) },
+        .{ .boolean = form.start_server },
     };
 }
 
@@ -272,6 +276,7 @@ const texts = [_]struct { C, []const u8 }{
     .{ .secret_new, "settings.secret_new" },    .{ .save, "settings.save" },                 .{ .revert, "settings.revert" },
     .{ .restart, "window.restart" },          .{ .ro_add, "settings.add_folder" },         .{ .ro_remove, "settings.remove" },
     .{ .ord_default, "settings.order_default" },
+    .{ .start_server, "settings.start_server" },
 };
 
 const providers = [_]struct { Provider, []const u8 }{
@@ -367,6 +372,7 @@ fn syncChecks() void {
     check(.theme_dark, form.theme == .dark);
     check(.act_short, form.activity_on);
     check(.act_off, !form.activity_on);
+    check(.start_server, form.start_server);
 }
 
 pub fn create(parent: w.HWND) ?w.HWND {
@@ -413,6 +419,7 @@ pub fn create(parent: w.HWND) ?w.HWND {
         if (hc(ordC(.ord_down0, i))) |h| _ = w.SetWindowTextW(h, wx.utf16z(&b, "\u{25BC}").ptr);
     }
     button(ct, .ord_default, w.BS_PUSHBUTTON);
+    button(ct, .start_server, w.BS_AUTOCHECKBOX | wx.WS_GROUP);
     edit(ct, .ngrok_domain, 0);
     edit(ct, .ngrok_path, 0);
     button(ct, .ngrok_browse, w.BS_PUSHBUTTON);
@@ -534,6 +541,7 @@ pub fn load() void {
     setEdit(.ngrok_path, doc.getString("tunnel.ngrok", "path") orelse "");
     form.activity_on = !std.mem.eql(u8, doc.getString("logging", "activity") orelse "short", "off");
     form.theme = theme.parseMode(doc.getString("gui", "theme") orelse "system");
+    form.start_server = doc.getBool("gui", "start_server") orelse true;
     const named = readNamed(a);
     setEdit(.cf_host, named.hostname);
     setEdit(.cf_token, named.token);
@@ -1080,6 +1088,10 @@ fn command(id: u16, code: u32) void {
             main.updateRestartNeeded();
         },
         .restart => main.restartService(),
+        .start_server => if (!loading) {
+            form.start_server = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
+            changed();
+        },
         .ord_check0, .ord_check1, .ord_check2, .ord_check3 => if (!loading) {
             const i = @intFromEnum(c) - @intFromEnum(C.ord_check0);
             form.enabled[i] = w.SendMessageW(hc(c).?, w.BM_GETCHECK, 0, 0) == w.BST_CHECKED;
@@ -1340,6 +1352,13 @@ fn layoutInner(ct: w.HWND) void {
     }
     y += ch + px(6);
     afterRow(dc, &y, xv, vw, "settings.activity_hint", null);
+    S.end(&y, card_top, W, pad);
+
+    // Start.
+    S.section(&y, &card_top, "settings.sec_start", hdr_h, pad);
+    place(.start_server, xv, y, @min(vw, skin.checkWidth(th, wx.textWidth8(dc, i18n.get("settings.start_server")))), ch);
+    y += ch + px(6);
+    afterRow(dc, &y, xv, vw, "settings.start_server_hint", null);
     S.end(&y, card_top, W, pad);
 
     // Tunnel.
