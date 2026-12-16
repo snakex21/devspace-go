@@ -111,9 +111,28 @@ pub const Server = struct {
         }
     }
 
+    /// A TCP listener. POSIX: SO_REUSEADDR only, so a restart can bind
+    /// while the last run's connections are in TIME_WAIT (std's
+    /// `reuse_address` also sets SO_REUSEPORT, which would let a second
+    /// process listen on the same port). Windows: neither (there
+    /// SO_REUSEADDR would allow taking over a port in use).
+    fn listenTcp(addr: std.net.Address) !std.net.Server {
+        if (builtin.os.tag == .windows) return addr.listen(.{ .reuse_address = false });
+        const posix = std.posix;
+        const fd = try posix.socket(addr.any.family, posix.SOCK.STREAM | posix.SOCK.CLOEXEC, posix.IPPROTO.TCP);
+        var s: std.net.Server = .{ .listen_address = undefined, .stream = .{ .handle = fd } };
+        errdefer s.stream.close();
+        try posix.setsockopt(fd, posix.SOL.SOCKET, posix.SO.REUSEADDR, &std.mem.toBytes(@as(c_int, 1)));
+        var len = addr.getOsSockLen();
+        try posix.bind(fd, &addr.any, len);
+        try posix.listen(fd, 128);
+        try posix.getsockname(fd, &s.listen_address.any, &len);
+        return s;
+    }
+
     pub fn listen(gpa: std.mem.Allocator, app: *const mcp.App, opts: Options) (ListenError || error{OutOfMemory})!*Server {
         const addr = std.net.Address.parseIp(opts.host, opts.port) catch return error.AddressUnavailable;
-        const listener = addr.listen(.{ .reuse_address = false }) catch |e| return switch (e) {
+        const listener = listenTcp(addr) catch |e| return switch (e) {
             error.AddressInUse => error.AddressInUse,
             error.AddressNotAvailable => error.AddressUnavailable,
             else => error.ListenFailed,
@@ -126,11 +145,11 @@ pub const Server = struct {
         const strict = opts.tunnel_strict and opts.port != 0;
         if (strict and want == 0) return error.TunnelPortUnavailable;
         const loop = std.net.Address.parseIp("127.0.0.1", want) catch unreachable;
-        const tl = loop.listen(.{ .reuse_address = false }) catch blk: {
+        const tl = listenTcp(loop) catch blk: {
             if (strict) return error.TunnelPortInUse;
             // No tunnel configured: the listener is unused, any free port will do.
             const any = std.net.Address.parseIp("127.0.0.1", 0) catch unreachable;
-            break :blk any.listen(.{ .reuse_address = false }) catch return error.ListenFailed;
+            break :blk listenTcp(any) catch return error.ListenFailed;
         };
         var tl_v = tl;
         errdefer tl_v.deinit();
@@ -538,4 +557,22 @@ test "host header classification" {
 
 test {
     std.testing.refAllDecls(@This());
+}
+
+test "listener: a second listener on the same port is refused, a restart after closing is not" {
+    const addr = try std.net.Address.parseIp("127.0.0.1", 0);
+    var first = try Server.listenTcp(addr);
+    const port = first.listen_address.getPort();
+    const same = try std.net.Address.parseIp("127.0.0.1", port);
+    try std.testing.expectError(error.AddressInUse, Server.listenTcp(same));
+    // A connection closed by the server side leaves TIME_WAIT behind.
+    {
+        const c = try std.net.tcpConnectToAddress(first.listen_address);
+        defer c.close();
+        const conn = try first.accept();
+        conn.stream.close();
+    }
+    first.deinit();
+    var again = try Server.listenTcp(same);
+    again.deinit();
 }
