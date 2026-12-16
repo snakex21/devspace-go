@@ -583,6 +583,12 @@ pub const Supervisor = struct {
         return if (ngrok.locateProgram(a, s.opts.exe_dir, s.opts.base_dir, file)) |f| f.path else null;
     }
 
+    /// Every argument quoted for the platform's command line (`/bin/sh -c`
+    /// on Linux and macOS): no setting can add a word or a shell command.
+    fn appendArgs(a: std.mem.Allocator, cmd: *std.ArrayList(u8), args: []const []const u8) !void {
+        for (args) |x| try proc.appendQuotedArg(a, cmd, x);
+    }
+
     fn startProvider(s: *Supervisor, a: std.mem.Allocator, kind: Kind, why: *Why) !Running {
         var cmd: std.ArrayList(u8) = .empty;
         var env: []const [2][]const u8 = &.{};
@@ -594,12 +600,11 @@ pub const Supervisor = struct {
             .quick, .named => {
                 const exe = s.findProgram(a, ngrok.exeName("cloudflared")) orelse return why.fail(.missing, "", .{});
                 log.detail("cloudflared: {s}", .{exe});
-                try proc.appendQuotedArg(a, &cmd, exe);
                 if (kind == .quick) {
-                    try cmd.print(a, " tunnel --no-autoupdate --url {s}", .{origin_url});
+                    try appendArgs(a, &cmd, &.{ exe, "tunnel", "--no-autoupdate", "--url", origin_url });
                 } else {
                     const n = s.named orelse return why.fail(.missing, "", .{});
-                    try cmd.appendSlice(a, " tunnel --no-autoupdate run");
+                    try appendArgs(a, &cmd, &.{ exe, "tunnel", "--no-autoupdate", "run" });
                     const kv = try a.alloc([2][]const u8, 1);
                     kv[0] = .{ "TUNNEL_TOKEN", n.token };
                     env = kv;
@@ -611,18 +616,22 @@ pub const Supervisor = struct {
                 const exe = (if (s.opts.ngrok_exe.len > 0) (if (std.fs.cwd().access(s.opts.ngrok_exe, .{})) |_| s.opts.ngrok_exe else |_| null) else null) orelse
                     s.findProgram(a, ngrok.exeName("ngrok")) orelse return why.fail(.missing, "", .{});
                 log.detail("ngrok: {s}", .{exe});
-                try proc.appendQuotedArg(a, &cmd, exe);
-                try cmd.print(a, " http {s} --log stdout --log-format logfmt", .{origin_url});
-                if (s.opts.ngrok_domain.len > 0) try cmd.print(a, " --url https://{s}", .{s.opts.ngrok_domain});
+                try appendArgs(a, &cmd, &.{ exe, "http", origin_url, "--log", "stdout", "--log-format", "logfmt" });
+                if (s.opts.ngrok_domain.len > 0) try appendArgs(a, &cmd, &.{ "--url", try std.fmt.allocPrint(a, "https://{s}", .{s.opts.ngrok_domain}) });
                 timeout_ms = ngrok_connect_ms;
             },
             .pinggy => {
                 const exe = s.findProgram(a, ngrok.exeName("ssh")) orelse return why.fail(.missing, "", .{});
                 log.detail("ssh: {s}", .{exe});
-                try proc.appendQuotedArg(a, &cmd, exe);
                 // -T: plain URL lines instead of a full-screen UI. BatchMode:
                 // never wait for a password or host-key answer.
-                try cmd.print(a, " -T -p 443 -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 0:{s} a.pinggy.io x:xff", .{s.opts.origin});
+                try appendArgs(a, &cmd, &.{
+                    exe,                         "-T",                   "-p",                        "443",
+                    "-o",                        "StrictHostKeyChecking=accept-new", "-o",       "BatchMode=yes",
+                    "-o",                        "ExitOnForwardFailure=yes",         "-o",       "ConnectTimeout=10",
+                    "-o",                        "ServerAliveInterval=30",           "-o",       "ServerAliveCountMax=3",
+                    "-R",                        try std.fmt.allocPrint(a, "0:{s}", .{s.opts.origin}), "a.pinggy.io", "x:xff",
+                });
                 timeout_ms = pinggy_connect_ms;
             },
         }

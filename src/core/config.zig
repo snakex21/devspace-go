@@ -229,6 +229,8 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, path: []const u8, base_di
     if (try str(&doc, "tunnel.ngrok", "domain", prob)) |d| {
         var dom = std.mem.trim(u8, d, " /");
         if (std.mem.startsWith(u8, dom, "https://")) dom = dom["https://".len..];
+        if (dom.len > 0 and !isHostName(dom))
+            return prob.set(lineOf(&doc, "tunnel.ngrok", "domain"), "domain must be a host name such as name.ngrok-free.app", .{});
         c.ngrok_domain = try a.dupe(u8, dom);
     }
     if (try str(&doc, "tunnel.ngrok", "path", prob)) |p| c.ngrok_path = try resolvePath(a, base_dir, std.mem.trim(u8, p, " "));
@@ -308,6 +310,27 @@ fn tomlList(out: *std.ArrayList(u8), a: std.mem.Allocator, items: []const []cons
 }
 
 /// The commented file written on first run.
+/// A DNS host name: dot-separated labels of letters, digits and '-' (not
+/// at either end of a label), at most 253 characters.
+pub fn isHostName(h: []const u8) bool {
+    if (h.len == 0 or h.len > 253) return false;
+    var labels = std.mem.splitScalar(u8, h, '.');
+    while (labels.next()) |l| {
+        if (l.len == 0 or l.len > 63 or l[0] == '-' or l[l.len - 1] == '-') return false;
+        for (l) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != '-') return false;
+    }
+    return true;
+}
+
+test "config: ngrok domain must be a host name" {
+    try std.testing.expect(isHostName("name.ngrok-free.app"));
+    try std.testing.expect(isHostName("a-b.example.invalid"));
+    for ([_][]const u8{ "x.app; touch /tmp/p", "x.app $(id)", "x.app`id`", "a b.app", "-x.app", "x..app", "x.app'", "x.app/path", "" }) |bad|
+        try std.testing.expect(!isHostName(bad));
+    var prob: Problem = .{};
+    try std.testing.expectError(error.InvalidConfig, parse(std.testing.allocator, "[tunnel.ngrok]\ndomain = 'x.app; touch /tmp/p'\n", "devspace.toml", ".", &prob));
+}
+
 pub fn template(a: std.mem.Allocator, v: Initial, secret: []const u8) ![]const u8 {
     var o: std.ArrayList(u8) = .empty;
     try o.appendSlice(a,

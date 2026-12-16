@@ -13,8 +13,9 @@
 //! Asset names (every release from 3.1): the bare `devspace-gui.exe` and
 //! `devspace.exe` (what the 3.0.0 updater and this Windows one download),
 //! `devspace-windows-x64.zip`, and `devspace-<os>-<arch>.tar.gz` for Linux
-//! and macOS (`packageName`), all listed in SHA256SUMS. The Linux and macOS
-//! console program does not update itself: a new version is a new download.
+//! and macOS, all listed in SHA256SUMS. This updater (Windows only) uses
+//! just the two bare exes and their sums; the packages are for manual
+//! downloads. The Linux and macOS console program does not update itself.
 //!
 //! There is no signature scheme (the releases carry none); the trust is
 //! HTTPS to github.com plus the SHA256 sums published with the release.
@@ -29,30 +30,7 @@ pub const api_base = "https://api.github.com";
 pub const assets = [_][]const u8{ "devspace-gui.exe", "devspace.exe" };
 pub const sums_name = "SHA256SUMS";
 
-/// The release package for this build: "devspace-linux-x64.tar.gz",
-/// "devspace-macos-arm64.tar.gz", "devspace-windows-x64.zip", ...
-pub fn packageName() []const u8 {
-    return packageNameFor(@import("builtin").os.tag, @import("builtin").cpu.arch) orelse "";
-}
-
-pub fn packageNameFor(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) ?[]const u8 {
-    const x64 = arch == .x86_64;
-    if (!x64 and arch != .aarch64) return null;
-    return switch (os) {
-        .windows => if (x64) "devspace-windows-x64.zip" else null,
-        .linux => if (x64) "devspace-linux-x64.tar.gz" else "devspace-linux-arm64.tar.gz",
-        .macos => if (x64) "devspace-macos-x64.tar.gz" else "devspace-macos-arm64.tar.gz",
-        else => null,
-    };
-}
-
-test "package names per OS and CPU, all found in one SHA256SUMS" {
-    try std.testing.expectEqualStrings("devspace-linux-x64.tar.gz", packageNameFor(.linux, .x86_64).?);
-    try std.testing.expectEqualStrings("devspace-linux-arm64.tar.gz", packageNameFor(.linux, .aarch64).?);
-    try std.testing.expectEqualStrings("devspace-macos-arm64.tar.gz", packageNameFor(.macos, .aarch64).?);
-    try std.testing.expectEqualStrings("devspace-macos-x64.tar.gz", packageNameFor(.macos, .x86_64).?);
-    try std.testing.expectEqualStrings("devspace-windows-x64.zip", packageNameFor(.windows, .x86_64).?);
-    try std.testing.expect(packageNameFor(.freebsd, .x86_64) == null);
+test "the Windows files are found in a SHA256SUMS that lists every package" {
     const sums = "1111111111111111111111111111111111111111111111111111111111111111  SHA256SUMS-not-listed\n" ++
         "2222222222222222222222222222222222222222222222222222222222222222  devspace-gui.exe\n" ++
         "3333333333333333333333333333333333333333333333333333333333333333  devspace-linux-x64.tar.gz\n" ++

@@ -84,9 +84,34 @@ pub const private_file: std.fs.File.CreateFlags = if (is_windows) .{} else .{ .m
 pub fn makePrivateDir(path: []const u8) !void {
     try std.fs.cwd().makePath(path);
     if (is_windows) return;
-    var d = try std.fs.cwd().openDir(path, .{});
+    var d = try std.fs.cwd().openDir(path, .{ .no_follow = true });
     defer d.close();
-    d.chmod(0o700) catch {};
+    // Someone else's folder (made in advance in a shared place) is never
+    // used: they could read or replace what DevSpace keeps there.
+    const st = try std.posix.fstat(d.fd);
+    if (st.uid != uid()) return error.NotOwner;
+    try d.chmod(0o700);
+}
+
+/// DevSpace's private state folder (0700 on POSIX), once the service has
+/// made it; job files and the port lock live there.
+var state_dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+var state_dir_len: usize = 0;
+
+pub fn setStateDir(path: []const u8) void {
+    if (path.len > state_dir_buf.len) return;
+    @memcpy(state_dir_buf[0..path.len], path);
+    state_dir_len = path.len;
+}
+
+/// The state folder, or (before the service set it, e.g. in unit tests) a
+/// private per-user folder in the temp folder; null if neither is usable.
+pub fn stateDir(buf: []u8) ?[]const u8 {
+    if (state_dir_len > 0) return state_dir_buf[0..state_dir_len];
+    var tb: [std.fs.max_path_bytes]u8 = undefined;
+    const p = std.fmt.bufPrint(buf, "{s}/devspace-{d}", .{ tempDir(&tb), uid() }) catch return null;
+    makePrivateDir(p) catch return null;
+    return p;
 }
 
 /// The user id on POSIX (0 on Windows); keeps per-user temp files apart.

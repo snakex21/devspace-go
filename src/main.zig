@@ -44,6 +44,25 @@ fn consoleWidth() usize {
     return if (w >= 40) @intCast(w) else 100;
 }
 
+/// What the tunnel row says: the order list wins over `provider` (as in
+/// Service.startTunnel), so an empty order is "no tunnel", not "only ngrok".
+fn tunnelSummary(a: std.mem.Allocator, cfg: *const config.Config) ![]const u8 {
+    if (cfg.tunnel_order) |o| {
+        if (o.len == 0) return i18n.get("tunnel.order_empty");
+        var out: std.ArrayList(u8) = .empty;
+        for (o, 0..) |n, i| {
+            if (i > 0) try out.appendSlice(a, " \u{2192} ");
+            try out.appendSlice(a, @tagName(n));
+        }
+        return out.items;
+    }
+    return switch (cfg.tunnel) {
+        .off => i18n.get("tunnel.off"),
+        .auto => i18n.get("console.tunnel_auto"),
+        else => |m| i18n.t(a, "console.tunnel_one", &.{@tagName(m)}),
+    };
+}
+
 fn printRow(width: usize, key: []const u8, value: []const u8) void {
     const label = i18n.get(key);
     const n = std.unicode.utf8CountCodepoints(label) catch label.len;
@@ -307,12 +326,8 @@ pub fn main() !u8 {
         printRow(width, "console.public_path", try std.fmt.allocPrint(arena, "/mcp  ({s})", .{i18n.get("console.secret_off")}));
     }
     printRow(width, "console.access", svc.accessSummary());
-    printRow(width, "console.tunnel", switch (svc.cfg.tunnel) {
-        .off => i18n.get("tunnel.off"),
-        .auto => i18n.get("console.tunnel_auto"),
-        else => |m| i18n.t(arena, "console.tunnel_one", &.{@tagName(m)}),
-    });
-    if (svc.cfg.tunnel != .off) {
+    printRow(width, "console.tunnel", try tunnelSummary(arena, &svc.cfg));
+    if (svc.cfg.tunnelCanStart()) {
         const tp = try std.fmt.allocPrint(arena, "{d}", .{svc.server.tunnelPort()});
         printRow(width, "console.tunnel_port", i18n.t(arena, "console.tunnel_port_value", &.{tp}));
     }

@@ -14,9 +14,15 @@
 //!   Survivors (`kill_on_close = false`) are never listed.
 //! * Difference from Windows (documented in RESILIENCE.md): a program that
 //!   calls setsid itself leaves the group and is not killed with it.
+//! * PID reuse: the leader is not reaped (waitid WNOWAIT only looks) until
+//!   the final killpg, so while we signal `-pid` the number is still held
+//!   by our own (zombie) leader and cannot name anyone else's group.
+//!   Survivors (`detach`) are reaped by a small reaper thread, so no
+//!   zombies are left behind.
 //! * Named (surviving) jobs keep `<pgid> <leader start time>` in a file in
-//!   the temp folder; a later run kills the group only when the leader is
-//!   gone or is still the same process (never a reused PID).
+//!   the private state folder (0700); a later run kills the group only when
+//!   the leader is still the same process, or is gone and the group still
+//!   has members (never a reused PID).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -59,7 +65,8 @@ fn guardianStart() void {
 }
 
 /// The guardian (a fork of a threaded process: only async-signal-safe
-/// calls). Records are 5 bytes: '+' or '-' and a group id (native i32).
+/// calls: read, open, kill). Records are 13 bytes: '+' or '-', a group id
+/// (i32) and the leader's start time (u64, 0 if unknown).
 fn guardianMain(rd: posix.fd_t, wr: posix.fd_t) noreturn {
     _ = std.c.close(wr);
     // Keep nothing else open: a copy of a listening or client socket would
@@ -72,7 +79,8 @@ fn guardianMain(rd: posix.fd_t, wr: posix.fd_t) noreturn {
     const ign: posix.Sigaction = .{ .handler = .{ .handler = posix.SIG.IGN }, .mask = posix.sigemptyset(), .flags = 0 };
     for ([_]u8{ posix.SIG.INT, posix.SIG.HUP, posix.SIG.TERM, posix.SIG.PIPE }) |sig| posix.sigaction(sig, &ign, null);
     var groups: [4096]i32 = @splat(0);
-    var buf: [5 * 64]u8 = undefined;
+    var starts: [4096]u64 = @splat(0);
+    var buf: [rec_len * 64]u8 = undefined;
     var have: usize = 0;
     while (true) {
         const n = std.c.read(rd, buf[have..].ptr, buf.len - have);
@@ -82,12 +90,14 @@ fn guardianMain(rd: posix.fd_t, wr: posix.fd_t) noreturn {
         }
         have += @intCast(n);
         var i: usize = 0;
-        while (have - i >= 5) : (i += 5) {
+        while (have - i >= rec_len) : (i += rec_len) {
             const g = std.mem.readInt(i32, buf[i + 1 ..][0..4], .little);
+            const t = std.mem.readInt(u64, buf[i + 5 ..][0..8], .little);
             if (g <= 1) continue;
             if (buf[i] == '+') {
-                for (&groups) |*slot| if (slot.* == 0) {
+                for (&groups, &starts) |*slot, *st| if (slot.* == 0) {
                     slot.* = g;
+                    st.* = t;
                     break;
                 };
             } else {
@@ -99,19 +109,65 @@ fn guardianMain(rd: posix.fd_t, wr: posix.fd_t) noreturn {
         std.mem.copyForwards(u8, buf[0 .. have - i], buf[i..have]);
         have -= i;
     }
-    for (groups) |g| if (g > 1) {
+    // DevSpace is gone, so init may already have reaped a leader whose
+    // number could then be reused: kill a group only if its leader is still
+    // the process we were told about, or is gone while the group still has
+    // members (a group id stays taken while its group exists).
+    for (groups, starts) |g, t| if (g > 1) {
+        if (startTime(g)) |now| {
+            if (t != 0 and now != t) continue;
+        } else if (!groupHasMembers(g)) continue;
         _ = std.c.kill(-g, posix.SIG.KILL);
     };
     std.c._exit(0);
 }
 
-fn guardianTell(op: u8, pgid: pid_t) void {
+const rec_len = 13;
+
+fn guardianTell(op: u8, pgid: pid_t, start: u64) void {
     if (guardian_fd < 0) return;
-    var rec: [5]u8 = undefined;
+    var rec: [rec_len]u8 = undefined;
     rec[0] = op;
     std.mem.writeInt(i32, rec[1..5], @intCast(pgid), .little);
-    // 5 bytes < PIPE_BUF: one atomic write.
+    std.mem.writeInt(u64, rec[5..13], start, .little);
+    // 13 bytes < PIPE_BUF: one atomic write.
     _ = std.c.write(guardian_fd, &rec, rec.len);
+}
+
+// ------------------------------------------------------------ reaper
+
+/// Detached survivors still to be reaped once they exit.
+var reaper_mutex: std.Thread.Mutex = .{};
+var reaper_pids: std.ArrayList(pid_t) = .empty;
+var reaper_started = false;
+
+fn reaperAdd(pid: pid_t) void {
+    reaper_mutex.lock();
+    defer reaper_mutex.unlock();
+    reaper_pids.append(std.heap.page_allocator, pid) catch return;
+    if (!reaper_started) {
+        const t = std.Thread.spawn(.{ .stack_size = 64 * 1024 }, reaperLoop, .{}) catch return;
+        t.detach();
+        reaper_started = true;
+    }
+}
+
+/// Polls the survivors once a second (WNOHANG: never blocks) and reaps the
+/// ones that have exited; runs for the life of the process.
+fn reaperLoop() void {
+    while (true) {
+        std.Thread.sleep(std.time.ns_per_s);
+        reaper_mutex.lock();
+        defer reaper_mutex.unlock();
+        var i: usize = 0;
+        while (i < reaper_pids.items.len) {
+            var st: c_int = 0;
+            const r = std.c.waitpid(reaper_pids.items[i], &st, 1); // WNOHANG
+            if (r == reaper_pids.items[i] or r < 0) {
+                _ = reaper_pids.swapRemove(i);
+            } else i += 1;
+        }
+    }
 }
 
 pub const Job = struct {
@@ -126,9 +182,12 @@ pub const Job = struct {
     kill_on_close: bool,
     /// Owned path when output goes to a file.
     out_path: ?[]u8 = null,
-    /// Exit status once reaped (guarded by `wait_mutex`).
+    /// Exit status once the leader has exited (guarded by `wait_mutex`).
     wait_mutex: std.Thread.Mutex = .{},
     status: ?u32 = null,
+    /// The leader's zombie has been released: from then on its number may
+    /// belong to someone else and is never signalled.
+    reaped: bool = false,
 
     /// Starts the command. Finish with `wait`, or `waitExit` + `finish`.
     pub fn start(gpa: std.mem.Allocator, opts: Options) !*Job {
@@ -178,7 +237,7 @@ pub const Job = struct {
             if (pid == 0) childExec(devnull, out_w, cwd_z, sh, argv.ptr, envp.ptr);
             // The group id is the child's PID (it calls setsid); listed
             // before anything can crash.
-            if (opts.kill_on_close) guardianTell('+', pid);
+            if (opts.kill_on_close) guardianTell('+', pid, startTime(pid) orelse 0);
             break :blk pid;
         };
         posix.close(out_w); // only the child holds the write end now
@@ -236,30 +295,50 @@ pub const Job = struct {
     }
 
     fn killGroup(self: *Job) void {
-        _ = std.c.kill(-self.pid, posix.SIG.KILL);
-        // Before the child's setsid the group does not exist yet; once
-        // reaped, the PID is no longer ours to signal.
         self.wait_mutex.lock();
         defer self.wait_mutex.unlock();
+        // Unreaped, the leader (alive or a zombie) still holds its number,
+        // so `-pid` can only be our group. Before the child's setsid the
+        // group does not exist yet: kill the leader itself too.
+        if (self.reaped) return;
+        _ = std.c.kill(-self.pid, posix.SIG.KILL);
         if (self.status == null) _ = std.c.kill(self.pid, posix.SIG.KILL);
     }
 
-    /// Reaps the main process if it has exited; true when it has.
+    /// True once the main process has exited (it is left as a zombie: see
+    /// the top comment); records its exit status.
     fn reap(self: *Job) bool {
         self.wait_mutex.lock();
         defer self.wait_mutex.unlock();
         if (self.status != null) return true;
+        switch (exitedNoReap(self.pid)) {
+            .running => return false,
+            .exited => |code| {
+                self.status = code;
+                // Nobody else left in the group: nothing will ever be
+                // signalled through this number, so let it go now.
+                if (onlyLeaderLeft(self.pid)) {
+                    var st: c_int = 0;
+                    _ = std.c.waitpid(self.pid, &st, 1); // WNOHANG: it has exited
+                    self.reaped = true;
+                }
+            },
+            .gone => {
+                self.status = 1; // reaped elsewhere: unknown code
+                self.reaped = true;
+            },
+        }
+        return true;
+    }
+
+    /// Releases the leader's zombie (after the last signal to the group).
+    fn releaseZombie(self: *Job) void {
+        self.wait_mutex.lock();
+        defer self.wait_mutex.unlock();
+        if (self.reaped or self.status == null) return;
         var st: c_int = 0;
-        const r = std.c.waitpid(self.pid, &st, 1); // WNOHANG
-        if (r == self.pid) {
-            self.status = decodeStatus(@bitCast(st));
-            return true;
-        }
-        if (r < 0 and posix.errno(r) == .CHILD) {
-            self.status = 1; // reaped elsewhere: unknown code
-            return true;
-        }
-        return false;
+        _ = std.c.waitpid(self.pid, &st, 1); // WNOHANG: it has exited already
+        self.reaped = true;
     }
 
     pub fn running(self: *Job) bool {
@@ -327,6 +406,13 @@ pub const Job = struct {
         while (!self.reap() and tries < 1000) : (tries += 1) std.Thread.sleep(10 * std.time.ns_per_ms);
         var final = outcome;
         if (final == .exited) final = .{ .exited = self.exitCode() orelse 1 };
+        // Last signal sent: take the group off the guardian's list, then let
+        // the number go.
+        if (self.kill_on_close) {
+            guardianTell('-', self.pid, 0);
+            self.kill_on_close = false;
+        }
+        self.releaseZombie();
         // R0.1: bounded join. All writers are dead, so the pipe closes; if a
         // process that left the group keeps it open, stop the reader.
         if (!waitFlag(&self.reader_done, 5_000)) self.reader_stop.store(true, .release);
@@ -354,12 +440,14 @@ pub const Job = struct {
     pub fn detach(self: *Job) void {
         self.reader_stop.store(true, .release);
         self.reader.join(); // bounded: the reader polls its stop flag every 200 ms
-        // Not reaped here: once DevSpace exits, init adopts and reaps it.
+        // Survivors keep running: the reaper collects the leader once it
+        // exits (no zombie for the life of DevSpace).
+        if (!self.reaped) reaperAdd(self.pid);
         self.release();
     }
 
     fn release(self: *Job) void {
-        if (self.kill_on_close) guardianTell('-', self.pid);
+        if (self.kill_on_close) guardianTell('-', self.pid, 0);
         if (self.out_read) |r| posix.close(r);
         if (self.out_path) |p| self.gpa.free(p);
         self.gpa.free(self.out.buf);
@@ -387,10 +475,34 @@ fn childExec(devnull: posix.fd_t, out: posix.fd_t, cwd: ?[*:0]const u8, sh: [*:0
     std.c._exit(127);
 }
 
-fn decodeStatus(st: u32) u32 {
-    if (st & 0x7f == 0) return (st >> 8) & 0xff; // exited
-    return 128 + (st & 0x7f); // killed by a signal, as shells report it
+const NoReap = union(enum) { running, exited: u32, gone };
+
+/// Whether child `pid` has exited, without reaping it (waitid WNOWAIT).
+fn exitedNoReap(pid: pid_t) NoReap {
+    // siginfo_t is 128 bytes on Linux, 104 on macOS; the si_pid/si_status
+    // offsets and WNOWAIT differ (values checked with clang against the
+    // musl and macOS SDK headers: <sys/wait.h>, <signal.h>).
+    const P_PID = 1;
+    const WNOHANG = 1;
+    const WEXITED = 4;
+    const WNOWAIT: c_int = if (os.is_macos) 0x20 else 0x01000000;
+    const off_pid: usize = if (os.is_macos) 12 else 16;
+    const off_status: usize = if (os.is_macos) 20 else 24;
+    const CLD_EXITED = 1;
+    var info: [128]u8 align(8) = @splat(0);
+    const rc = waitid(P_PID, @intCast(pid), &info, WEXITED | WNOHANG | WNOWAIT);
+    if (rc != 0) {
+        if (std.c._errno().* == @intFromEnum(posix.E.INTR)) return .running;
+        return .gone; // ECHILD: not ours any more
+    }
+    if (std.mem.readInt(i32, info[off_pid..][0..4], .little) == 0) return .running;
+    const code = std.mem.readInt(i32, info[8..12], .little);
+    const st = std.mem.readInt(i32, info[off_status..][0..4], .little);
+    if (code == CLD_EXITED) return .{ .exited = @intCast(st & 0xff) };
+    return .{ .exited = 128 + @as(u32, @intCast(st & 0x7f)) }; // killed by a signal
 }
+
+extern "c" fn waitid(idtype: c_int, id: u32, info: *anyopaque, options: c_int) c_int;
 
 fn waitFlag(flag: *std.atomic.Value(bool), timeout_ms: u32) bool {
     var waited: u32 = 0;
@@ -452,6 +564,20 @@ fn groupMembers(pgid: pid_t, out: []usize) []usize {
     return out[0..n];
 }
 
+/// True if the leader `pgid` is the only process (alive or not) left in
+/// its group.
+fn onlyLeaderLeft(pgid: pid_t) bool {
+    var buf: [8]usize = undefined;
+    for (groupMembers(pgid, &buf)) |m| if (m != @as(usize, @intCast(pgid))) return false;
+    return true;
+}
+
+/// True if any live process is in group `pgid` (async-signal-safe enough
+/// for the guardian: kill(…, 0) is a plain system call).
+fn groupHasMembers(pgid: pid_t) bool {
+    return std.c.kill(-pgid, 0) == 0 or std.c._errno().* == @intFromEnum(posix.E.PERM);
+}
+
 extern "c" fn proc_listpids(type: u32, typeinfo: u32, buffer: ?*anyopaque, buffersize: c_int) c_int;
 extern "c" fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: ?*anyopaque, buffersize: c_int) c_int;
 
@@ -507,11 +633,11 @@ fn startTime(pid: pid_t) ?u64 {
 // ------------------------------------------------------------ named jobs
 
 fn namedJobPath(buf: []u8, name: []const u8) ?[]const u8 {
-    var tb: [std.fs.max_path_bytes]u8 = undefined;
-    const tmp = os.tempDir(&tb);
+    var db: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = os.stateDir(&db) orelse return null;
     var h = std.hash.Wyhash.init(0);
     h.update(name);
-    return std.fmt.bufPrint(buf, "{s}/devspace-{d}-job-{x}.pgid", .{ tmp, os.uid(), h.final() }) catch null;
+    return std.fmt.bufPrint(buf, "{s}/job-{x}.pgid", .{ dir, h.final() }) catch null;
 }
 
 fn saveNamedJob(name: []const u8, pid: pid_t) void {
@@ -521,7 +647,7 @@ fn saveNamedJob(name: []const u8, pid: pid_t) void {
     const start = startTime(pid) orelse 0;
     var lb: [64]u8 = undefined;
     const line = std.fmt.bufPrint(&lb, "{d} {d}\n", .{ pid, start }) catch return;
-    const f = std.fs.createFileAbsolute(path, .{ .mode = 0o600 }) catch return;
+    const f = std.fs.cwd().createFile(path, .{ .mode = 0o600 }) catch return;
     defer f.close();
     f.writeAll(line) catch {};
 }
@@ -537,8 +663,11 @@ fn loadNamedJob(name: []const u8) ?pid_t {
     const start = std.fmt.parseInt(u64, it.next() orelse return null, 10) catch return null;
     if (pgid <= 1) return null;
     // A live process with that PID that started at another time is not
-    // ours (PID reuse): never touch it.
-    if (startTime(pgid)) |now| if (start != 0 and now != start) return null;
+    // ours (PID reuse): never touch it. A gone leader: only while the group
+    // still exists (its id cannot be reused until then).
+    if (startTime(pgid)) |now| {
+        if (start == 0 or now != start) return null;
+    } else if (!groupHasMembers(pgid)) return null;
     return pgid;
 }
 
@@ -719,4 +848,48 @@ test "posix: extra environment variables reach the child" {
     const r = try job.finish(.{ .exited = 0 });
     defer gpa.free(r.output);
     try std.testing.expect(std.mem.indexOf(u8, r.output, "hello-env") != null);
+}
+
+test "posix: the leader stays unreaped until the final kill" {
+    const job = try Job.start(testing.allocator, .{ .command_line = "sleep 60 & exit 7" });
+    const pid = job.pid;
+    try testing.expectEqual(Outcome{ .exited = 7 }, job.waitExit(10_000, null));
+    // Exited but still held: its number cannot be reused, so `-pid` is ours.
+    try testing.expectEqual(@as(c_int, 0), std.c.kill(pid, 0));
+    const r = try job.finish(.{ .exited = 0 });
+    defer testing.allocator.free(r.output);
+    try testing.expectEqual(Outcome{ .exited = 7 }, r.outcome);
+    // Released now: no zombie left.
+    var st: c_int = 0;
+    try testing.expect(std.c.waitpid(pid, &st, 1) < 0);
+}
+
+test "posix: a detached survivor that exits leaves no zombie" {
+    const job = try Job.start(testing.allocator, .{ .command_line = "sleep 0.2", .kill_on_close = false });
+    const pid = job.pid;
+    job.detach();
+    var tries: usize = 0;
+    while (std.c.kill(pid, 0) == 0 and tries < 100) : (tries += 1) std.Thread.sleep(50 * std.time.ns_per_ms);
+    try testing.expect(std.c.kill(pid, 0) != 0); // reaped by the reaper, not a zombie
+}
+
+test "posix: job files go to the private state folder" {
+    var pb: [std.fs.max_path_bytes]u8 = undefined;
+    const p = namedJobPath(&pb, "x") orelse return error.NoStateDir;
+    var db: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = os.stateDir(&db).?;
+    try testing.expect(std.mem.startsWith(u8, p, dir));
+    const st = try std.posix.fstatat(std.posix.AT.FDCWD, dir, 0);
+    try testing.expectEqual(@as(u32, 0o700), @as(u32, @intCast(st.mode & 0o777)));
+    try testing.expectEqual(os.uid(), st.uid);
+}
+
+test "posix: a leader alone in its group is released as soon as it exits" {
+    const job = try Job.start(testing.allocator, .{ .command_line = "exit 5" });
+    const pid = job.pid;
+    try testing.expectEqual(Outcome{ .exited = 5 }, job.waitExit(10_000, null));
+    try testing.expect(std.c.kill(pid, 0) != 0); // no zombie while the job lives on
+    const r = try job.finish(.{ .exited = 0 });
+    defer testing.allocator.free(r.output);
+    try testing.expectEqual(Outcome{ .exited = 5 }, r.outcome);
 }

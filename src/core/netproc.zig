@@ -143,27 +143,53 @@ fn linuxInode(path: []const u8, kind: Kind, addr: u32, port: u16) ?u64 {
     return null;
 }
 
+/// Processes that recently held a looked-up socket: the tunnel program
+/// makes almost every local connection, so its descriptors are checked
+/// first and the full /proc scan runs only on a miss.
+var owner_cache_mutex: std.Thread.Mutex = .{};
+var owner_cache: [8]u32 = @splat(0);
+var owner_cache_next: usize = 0;
+
 /// The process holding socket `inode` (only processes we may inspect).
 fn linuxInodePid(inode: u64) ?u32 {
     var want_b: [48]u8 = undefined;
     const want = std.fmt.bufPrint(&want_b, "socket:[{d}]", .{inode}) catch return null;
     var proc = std.fs.openDirAbsolute("/proc", .{ .iterate = true }) catch return null;
     defer proc.close();
+    var cached: [owner_cache.len]u32 = undefined;
+    {
+        owner_cache_mutex.lock();
+        defer owner_cache_mutex.unlock();
+        cached = owner_cache;
+    }
+    for (cached) |pid| if (pid != 0 and pidHolds(proc, pid, want)) return pid;
     var it = proc.iterate();
     while (it.next() catch null) |e| {
         const pid = std.fmt.parseInt(u32, e.name, 10) catch continue;
-        var pb: [64]u8 = undefined;
-        const fdp = std.fmt.bufPrint(&pb, "{d}/fd", .{pid}) catch continue;
-        var fds = proc.openDir(fdp, .{ .iterate = true }) catch continue;
-        defer fds.close();
-        var fit = fds.iterate();
-        while (fit.next() catch null) |fe| {
-            var lb: [64]u8 = undefined;
-            const t = fds.readLink(fe.name, &lb) catch continue;
-            if (std.mem.eql(u8, t, want)) return pid;
-        }
+        if (pid == 0 or std.mem.indexOfScalar(u32, &cached, pid) != null) continue;
+        if (!pidHolds(proc, pid, want)) continue;
+        owner_cache_mutex.lock();
+        defer owner_cache_mutex.unlock();
+        owner_cache[owner_cache_next] = pid;
+        owner_cache_next = (owner_cache_next + 1) % owner_cache.len;
+        return pid;
     }
     return null;
+}
+
+/// True if one of `pid`'s descriptors is the socket named `want`.
+fn pidHolds(proc: std.fs.Dir, pid: u32, want: []const u8) bool {
+    var pb: [64]u8 = undefined;
+    const fdp = std.fmt.bufPrint(&pb, "{d}/fd", .{pid}) catch return false;
+    var fds = proc.openDir(fdp, .{ .iterate = true }) catch return false;
+    defer fds.close();
+    var fit = fds.iterate();
+    while (fit.next() catch null) |fe| {
+        var lb: [64]u8 = undefined;
+        const t = fds.readLink(fe.name, &lb) catch continue;
+        if (std.mem.eql(u8, t, want)) return true;
+    }
+    return false;
 }
 
 // ------------------------------------------------------------ macOS
@@ -178,7 +204,21 @@ const proc_fdinfo = extern struct { fd: i32, fdtype: u32 };
 const proc_fileinfo = extern struct { openflags: u32, status: u32, offset: i64, type: i32, guardflags: u32 };
 const vinfo_stat = extern struct { dev: u32, mode: u16, nlink: u16, ino: u64, uid: u32, gid: u32, times: [8]i64, size: i64, blocks: i64, blksize: i32, flags: u32, gen: u32, rdev: u32, qspare: [2]i64 };
 const sockbuf_info = extern struct { cc: u32, hiwat: u32, mbcnt: u32, mbmax: u32, lowat: u32, flags: i16, timeo: i16 };
-const in_sockinfo = extern struct { fport: i32, lport: i32, gencnt: u64, flags: u32, flow: u32, vflag: u8, ip_ttl: u8, rfu_1: u32, faddr: [16]u8 align(4), laddr: [16]u8 align(4) };
+const in_sockinfo = extern struct {
+    fport: i32,
+    lport: i32,
+    gencnt: u64,
+    flags: u32,
+    flow: u32,
+    vflag: u8,
+    ip_ttl: u8,
+    rfu_1: u32,
+    faddr: [16]u8 align(4), // union { in4in6_addr; in6_addr }
+    laddr: [16]u8 align(4),
+    v4_tos: u8, // insi_v4
+    v6: extern struct { hlim: u8, cksum: i32, ifindex: u16, hops: i16 }, // insi_v6
+};
+const tcp_sockinfo = extern struct { ini: in_sockinfo, state: i32, timer: [4]i32, mss: i32, flags: u32, rfu_1: u32, tp: u64 };
 const socket_info = extern struct {
     stat: vinfo_stat,
     so: u64,
@@ -199,9 +239,22 @@ const socket_info = extern struct {
     snd: sockbuf_info,
     kind: i32,
     rfu_1: u32,
-    in: in_sockinfo, // first member of the soi_proto union for TCP too
+    proto: extern union { tcp: tcp_sockinfo, largest: [528]u8 }, // soi_proto; un_sockinfo is the largest
 };
 const socket_fdinfo = extern struct { pfi: proc_fileinfo, psi: socket_info };
+
+// The values of the SDK's <sys/proc_info.h> (checked with clang's
+// sizeof/offsetof for aarch64-macos and x86_64-macos); a wrong layout
+// would read the state and the address from the wrong bytes.
+comptime {
+    const ok = @sizeOf(proc_fdinfo) == 8 and @sizeOf(proc_fileinfo) == 24 and
+        @sizeOf(vinfo_stat) == 136 and @sizeOf(sockbuf_info) == 24 and
+        @sizeOf(in_sockinfo) == 80 and @offsetOf(in_sockinfo, "laddr") == 48 and
+        @sizeOf(tcp_sockinfo) == 120 and @offsetOf(tcp_sockinfo, "state") == 80 and
+        @offsetOf(socket_info, "kind") == 232 and @offsetOf(socket_info, "proto") == 240 and
+        @sizeOf(socket_info) == 768 and @sizeOf(socket_fdinfo) == 792;
+    if (!ok) @compileError("libproc struct layout differs from <sys/proc_info.h>");
+}
 
 fn macOwner(kind: Kind, addr: u32, port: u16) ?u32 {
     const PROC_PIDLISTFDS = 1;
@@ -230,10 +283,10 @@ fn macOwner(kind: Kind, addr: u32, port: u16) ?u32 {
             if (proc_pidfdinfo(pid, fd.fd, PROC_PIDFDSOCKETINFO, &info_buf, info_buf.len) < @sizeOf(socket_fdinfo)) continue;
             const si: *const socket_fdinfo = @ptrCast(&info_buf);
             if (si.psi.kind != SOCKINFO_TCP) continue;
-            const ini = si.psi.in;
+            const tcp = si.psi.proto.tcp;
+            const ini = tcp.ini;
             if ((ini.lport & 0xFFFF) != want_port) continue;
-            // tcp_sockinfo.tcpsi_state follows in_sockinfo.
-            const state = std.mem.bytesToValue(i32, info_buf[@offsetOf(socket_fdinfo, "psi") + @offsetOf(socket_info, "in") + @sizeOf(in_sockinfo) ..][0..4]);
+            const state = tcp.state;
             if (kind == .listener) {
                 if (state != TSI_S_LISTEN) continue;
             } else {
@@ -262,4 +315,26 @@ test "netproc: the owner of our own listener and connection is us" {
     var nb: [256]u8 = undefined;
     try std.testing.expect(processName(&nb, os.pid()) != null);
     try std.testing.expect(processName(&nb, 0x7FFFFFF0) == null);
+}
+
+test "netproc: repeated lookups (Linux: the owner cache; timings printed)" {
+    const addr = try std.net.Address.parseIp("127.0.0.1", 0);
+    var srv = try addr.listen(.{});
+    defer srv.deinit();
+    if (os.is_linux) owner_cache = @splat(0); // the first lookup scans /proc
+    var timer = try std.time.Timer.start();
+    var first: u64 = 0;
+    var rest: u64 = 0;
+    var i: usize = 0;
+    while (i < 50) : (i += 1) {
+        const c = try std.net.tcpConnectToAddress(srv.listen_address);
+        defer c.close();
+        const conn = try srv.accept();
+        defer conn.stream.close();
+        timer.reset();
+        try std.testing.expectEqual(@as(?u32, os.pid()), tcpOwnerPid(.connection, conn.address.in.sa.addr, conn.address.getPort()));
+        const t = timer.read();
+        if (i == 0) first = t else rest += t;
+    }
+    std.debug.print("netproc lookup: first {d} us, then {d} us on average\n", .{ first / 1000, rest / 49 / 1000 });
 }

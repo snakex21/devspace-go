@@ -159,10 +159,11 @@ pub const Service = struct {
         watchdog.start(); // stall reports (R0.1)
         os.makePrivateDir(cfg.state_dir) catch |e|
             return prob.set("cannot create the state folder {s}: {s}", .{ cfg.state_dir, @errorName(e) });
+        os.setStateDir(cfg.state_dir);
 
         // C4: one DevSpace per port.
         var lock: os.Lock = .{};
-        if (!instanceLock(&lock, cfg.port)) return portProblem(cfg.host, cfg.port, cfg.state_dir, prob, true);
+        if (!instanceLock(&lock, cfg.state_dir, cfg.port)) return portProblem(cfg.host, cfg.port, cfg.state_dir, prob, true);
         errdefer lock.release();
 
         const policy = try access.Policy.init(gpa, try cfg.accessSettings());
@@ -271,13 +272,15 @@ fn onIpChange(ctx: ?*anyopaque, _: ?*anyopaque, _: u32) callconv(.winapi) void {
 /// False when another DevSpace already holds the lock for this port.
 /// Windows: a named mutex; POSIX: a lock file in the temp folder (if it
 /// cannot be created, the port bind still refuses a second server).
-fn instanceLock(l: *os.Lock, port: u16) bool {
+/// Windows: a per-session named mutex. POSIX: an flock on a file in the
+/// private (0700) state folder, so no other user can hold or replace it; a
+/// second DevSpace with another state folder still finds the port taken.
+fn instanceLock(l: *os.Lock, state_dir: []const u8, port: u16) bool {
     var nb: [64]u8 = undefined;
     const name = std.fmt.bufPrint(&nb, "Local\\DevSpace-{d}", .{port}) catch return true;
     var fb: [64]u8 = undefined;
-    const file = std.fmt.bufPrint(&fb, "devspace-{d}-{d}.lock", .{ os.uid(), port }) catch return true;
-    var tb: [std.fs.max_path_bytes]u8 = undefined;
-    if (os.tryLock(l, name, os.tempDir(&tb), file) != .taken) return true;
+    const file = std.fmt.bufPrint(&fb, "devspace-{d}.lock", .{port}) catch return true;
+    if (os.tryLock(l, name, state_dir, file) != .taken) return true;
     l.release();
     return false;
 }

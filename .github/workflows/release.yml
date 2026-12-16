@@ -33,6 +33,9 @@ jobs:
         with:
           version: 0.15.2
           use-cache: false
+      - name: The commit being built
+        id: built
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Build twice from clean copies and compare
         run: |
           set -euo pipefail
@@ -60,7 +63,7 @@ jobs:
           diff "$T/dist/SHA256SUMS" "$T/dist-b/SHA256SUMS"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: devspace-release-${{ github.sha }}
+          name: devspace-release-${{ steps.built.outputs.sha }}
           path: ${{ runner.temp }}/dist/
           if-no-files-found: error
           retention-days: 14
