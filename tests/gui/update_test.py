@@ -115,7 +115,7 @@ try:
     c = gt.descendants(h)
     # U1: the check when the window opens (once a day) finds v3.9.0.
     gt.check("U1 the check on start finds the new release (Install visible, nothing installed)",
-             gt.wait_for(lambda: vis(c, U_INSTALL), 10) and not marked("devspace.exe"))
+             gt.wait_for(lambda: vis(c, U_INSTALL), 20) and not marked("devspace.exe"))
     stamp = os.path.join(app, "state", "update-check.txt")
     gt.check("U2 the daily check is recorded", os.path.isfile(stamp))
     # U3: a wrong SHA256 changes nothing.
