@@ -1,224 +1,147 @@
-# Dev Space Go (Edizione Go)
+# DevSpace
 
-**Dai a ChatGPT e Claude accesso sicuro alla tua macchina locale. Trasforma qualsiasi host MCP nel tuo partner di codifica.**
+[English](../README.md) · [Polski](pl.md) · [altre lingue](../README.md)
 
-Dev Space Go è un server MCP auto-ospitato che consente agli assistenti AI di leggere, modificare, cercare ed eseguire codice nei tuoi veri progetti locali — i tuoi file, i tuoi strumenti, il tuo terminale — senza caricare nulla su terze parti. Lo esegui sulla tua macchina.
+**Fate lavorare ChatGPT, Claude o un'altra app AI sui progetti del vostro computer Windows.**
 
----
+DevSpace è un piccolo server MCP locale per Windows. La vostra app AI si collega a esso tramite un tunnel pubblico e può quindi leggere, cercare, modificare ed eseguire codice nelle vostre cartelle locali. I file restano sul vostro computer e nulla viene caricato su un servizio aggiuntivo: DevSpace si limita ad aprire il tunnel e a rispondere alle richieste dell'app AI.
+
+![Finestra di DevSpace, in esecuzione](../docs/img/en-overview-dark.png)
 
 ## Indice
 
-- [Avvio Rapido](#avvio-rapido)
-- [Installazione](#installazione)
-- [Cosa Può Fare l'AI](#cosa-può-fare-lai)
-- [Configurazione](#configurazione)
-- [Tunnel (Accesso Remoto)](#tunnel-accesso-remoto)
-- [Supporto Shell](#supporto-shell)
+- [Avvio rapido](#avvio-rapido)
+- [La finestra](#la-finestra)
+- [Impostazioni](#impostazioni)
+- [Tunnel e il loro ordine](#tunnel-e-il-loro-ordine)
+- [Collegare ChatGPT, Claude e Gemini](#collegare-chatgpt-claude-e-gemini)
+- [Cosa può fare l'AI](#cosa-può-fare-lai)
 - [Sicurezza](#sicurezza)
-- [Compilazione dai Sorgenti](#compilazione-dai-sorgenti)
-- [Supporto Piattaforme](#supporto-piattaforme)
-- [Struttura del Progetto](#struttura-del-progetto)
+- [Aggiornamenti](#aggiornamenti)
+- [Risoluzione dei problemi](#risoluzione-dei-problemi)
+- [Compilazione dal codice sorgente](#compilazione-dal-codice-sorgente)
 
-### 🌍 Traduzioni
+## Avvio rapido
 
-| Lingua | | Lingua | | Lingua | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Scaricate `devspace-gui.exe` da [Releases](https://github.com/snakex21/devspace-go/releases) e mettetelo in una cartella dedicata, per esempio `C:\DevSpace`. `devspace.exe` è lo stesso server senza finestra, per la console.
+2. Per un indirizzo pubblico stabile, ottenete un account gratuito su [ngrok](https://ngrok.com). Mettete `ngrok.exe` in una cartella `tools` accanto a DevSpace, eseguite una volta `ngrok config add-authtoken <your token>` e copiate il vostro dominio statico gratuito (per esempio `name.ngrok-free.app`) dalla dashboard di ngrok.
+3. Fate doppio clic su `devspace-gui.exe`. Al primo avvio scrive accanto a sé un file `devspace.toml` commentato e avvia il server e il tunnel.
+4. In **Impostazioni** aggiungete le cartelle dei vostri progetti e incollate il dominio ngrok, poi fate clic su **Salva** e su **Riavvia**.
+5. Fate clic su **Copia** accanto a "Indirizzo del server MCP" e aggiungete quell'indirizzo nella vostra app AI (vedi [Collegamento](#collegare-chatgpt-claude-e-gemini)).
 
----
+Non servono né un programma di installazione né la riga di comando. Tutte le impostazioni si trovano nella finestra e in `devspace.toml`; le due sono sempre sincronizzate.
 
-## Avvio Rapido
+## La finestra
 
-### 1. Scarica
-Scegli la tua piattaforma dalla pagina [Releases](../../releases) o compila dai sorgenti:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Panoramica** mostra:
 
-### 2. Configura (GUI o testo)
-```bash
-devspace-gui                  # Configuratore desktop (GUI)
-devspace init                 # Configuratore testuale
-```
+- il **Indirizzo del server MCP**: l'indirizzo pubblico con il percorso segreto. È nascosto finché non fate clic su **Mostra**; **Copia** lo copia;
+- il **Tunnel** in uso e il suo stato;
+- il **Indirizzo locale** (`http://127.0.0.1:7676/mcp`) e il file delle impostazioni;
+- **Avvia**, **Ferma** e **Riavvia**, e **Come connettersi?**;
+- il **Registro**: una riga per ogni chiamata di strumento fatta dall'AI (cosa, dove, il risultato e l'ora), oltre ai messaggi di connessione e agli errori. Filtratelo con Tutto / Strumenti / Connessione / Errori, oppure cercatelo.
 
-### 3. Esegui
-```bash
-devspace                      # Avvia il server. Rileva automaticamente la configurazione.
-```
+![Come collegarsi](../docs/img/en-help.png)
 
-Questo avvia anche automaticamente un Tunnel Cloudflare se `cloudflared` è presente in `tools/`.
+Se un altro DevSpace è già in esecuzione sulla stessa porta (per esempio la versione da console), la finestra lo segnala e propone **Prendi il controllo** o **Solo visualizzazione**.
 
-### 4. Connetti il tuo client MCP
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-O localmente: `http://127.0.0.1:7676/mcp`
+DevSpace può avviarsi con Windows (un collegamento nella vostra cartella Esecuzione automatica) e può restare nell'area di notifica. L'icona nell'area di notifica mostra lo stato, e il suo menu contiene Mostra, Copia indirizzo, Riavvia e Esci.
 
----
+## Impostazioni
 
-## Installazione
+![Impostazioni](../docs/img/en-settings-dark.png)
 
-Niente Node.js, niente npm, niente Python. Un singolo binario.
-
-| Piattaforma | Download |
+| Sezione | Cosa impostate |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: compilare nativamente) |
-| **macOS Intel** | `devspace` (GUI: compilare nativamente) |
-| **macOS M-chip** | `devspace` (GUI: compilare nativamente) |
+| Indirizzo locale | Indirizzo di ascolto (`127.0.0.1` = solo questo computer, consigliato) e porta (predefinita `7676`). |
+| Cartelle | Cartelle dei progetti che l'AI può aprire; la prima è quella predefinita. **Accesso al di fuori del progetto**: Intero computer (predefinita), Cartelle elencate oppure Solo progetto. |
+| Aspetto e lingua | 48 lingue (o la lingua di Windows), tema Chiaro, Scuro o Di sistema, livello di dettaglio del log. |
+| Avvia | Avvio di server e tunnel all'apertura della finestra (predefinito attivo); avvio con Windows; icona nell'area di notifica. |
+| Tunnel | Ordine dei tunnel, dominio ngrok e percorso di `ngrok.exe`, indirizzo Cloudflare permanente e il suo token, percorso segreto. |
+| Aggiornamenti | Controlla aggiornamenti, e se controllare all'avvio (al massimo una volta al giorno). |
+| Ripristina | **Ripristina impostazioni predefinite**: il file attuale viene conservato come `devspace.toml.bak-<date-time>`, e il percorso segreto resta invariato a meno che non ne chiediate uno nuovo. Ogni sezione ha anche il proprio collegamento **Ripristina predefiniti**. |
 
-Richiede **Go 1.23+** solo se compili dai sorgenti.
+Le modifiche si salvano con **Salva**. Alcune (porta, tunnel) si applicano dopo **Riavvia**; la finestra vi avvisa quando serve.
 
----
+## Tunnel e il loro ordine
 
-## Cosa Può Fare l'AI
+L'app AI funziona nel cloud, quindi ha bisogno di un indirizzo HTTPS pubblico che porti al vostro computer. DevSpace prova i tunnel dall'alto dell'elenco e usa il primo che funziona:
 
-Una volta connessa, l'AI può aprire una delle tue cartelle di progetto approvate come area di lavoro:
+![Ordine dei tunnel](../docs/img/en-tunnels-dark.png)
 
-- **Leggere, scrivere e modificare** file all'interno dell'area di lavoro
-- **Cercare codice** con regex e ispezionare directory
-- **Eseguire comandi shell** (PowerShell su Windows, bash su Unix)
-- **Scoprire istruzioni di progetto** da `AGENTS.md` / `CLAUDE.md`
-- **Auto-configurazione** con `.devspace/config.json` portatile
-
-8 strumenti MCP: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Configurazione
-
-Tutta la configurazione risiede **nella stessa cartella dell'eseguibile** (portatile):
-
-```
-.devspace/
-└── config.json       ← root consentite, porta, shell, lingua
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Campo | Predefinito | Descrizione |
+| Tunnel | Indirizzo | Cosa richiede |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Rilevamento automatico dal sistema operativo. Supporta 47 lingue |
-| `toolMode` | `full` | `full` (tutti gli strumenti) o `minimal` (solo shell per la ricerca) |
-| `toolNaming` | `short` | `short` (read, write) o `legacy` (read_file, write_file) |
+| Indirizzo Cloudflare permanente | Il vostro hostname, non cambia mai | Un dominio su Cloudflare e un token del tunnel da Cloudflare Zero Trust; `cloudflared.exe` nella cartella `tools`. |
+| **ngrok (consigliato)** | Il vostro dominio statico gratuito, non cambia mai | Un account ngrok gratuito, `ngrok.exe` nella cartella `tools`, l'authtoken salvato con `ngrok config add-authtoken` e il dominio in Impostazioni. |
+| Tunnel Cloudflare rapido | Casuale, nuovo a ogni avvio | `cloudflared.exe` nella cartella `tools`. Nessun account. |
+| pinggy | Casuale, nuovo a ogni avvio | `ssh.exe` (integrato in Windows). Nessun account; le sessioni gratuite hanno una durata limitata. |
 
-Nessuna variabile d'ambiente necessaria — tutto è nel file di configurazione portatile.
+Un indirizzo stabile è importante: con uno casuale dovete incollare il nuovo indirizzo nell'app AI dopo ogni riavvio. Per questo ngrok con un dominio statico gratuito è la scelta consigliata. Deselezionate un tunnel per saltarlo, usate le frecce per cambiare l'ordine, oppure impostate `provider = 'off'` in `devspace.toml` per tenere DevSpace solo in locale.
 
----
+Quando il tunnel cade (sospensione, cambio di rete, limite del fornitore), DevSpace se ne accorge e si riconnette, passando al tunnel successivo se necessario.
 
-## Tunnel (Accesso Remoto)
+## Collegare ChatGPT, Claude e Gemini
 
-Per la versione web di ChatGPT (richiede HTTPS), Dev Space Go avvia automaticamente un tunnel:
+Copiate il **Indirizzo del server MCP** dalla finestra. Ha un aspetto simile a `https://name.ngrok-free.app/mcp/<secret>`. Aggiungetelo alla vostra app AI come server MCP remoto. DevSpace usa il trasporto Streamable HTTP e non richiede accesso (OAuth).
 
-| Tunnel | Tipo URL | Configurazione |
-|---|---|---|
-| **Cloudflare** | Casuale (auto) | Inserisci `cloudflared.exe` in `tools/` |
-| **Pinggy** | Stabile | Richiede chiave SSH (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → attivate Developer mode, poi Create → incollate l'indirizzo → Authentication: none.
+- **Claude** (claude.ai o l'app desktop): Settings → Connectors → Add custom connector → incollate l'indirizzo.
+- **Gemini**: la Gemini CLI si collega ai server MCP (`"httpUrl"` nel suo file `settings.json`). L'app web Gemini non aveva connettori personalizzati al momento della stesura.
 
-Il server rileva automaticamente quale è disponibile. Riavvia il server per un nuovo URL Cloudflare, o usa Pinggy per un URL permanente.
+I nomi dei menu nelle app AI possono variare in base alla versione e alla lingua.
 
----
+DevSpace è stato testato con ChatGPT. Claude e Gemini seguono lo stesso standard MCP, ma non sono ancora stati testati con DevSpace.
 
-## Supporto Shell
+## Cosa può fare l'AI
 
-| SO | Predefinita | Alternative |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / qualsiasi shell |
-| **macOS** | bash | `sh` / `zsh` |
+L'AI apre una delle cartelle dei vostri progetti come area di lavoro e poi usa questi strumenti:
 
-Imposta `"shell"` in config.json o scegli nella GUI.
-
----
+| Strumento | Cosa fa |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Apre una cartella di progetto (e legge il suo `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Legge i file, li scrive, modifica parti di essi. |
+| `mkdir`, `move`, `ls` | Crea cartelle, sposta o rinomina, elenca. |
+| `grep`, `glob` | Cerca nei contenuti e nei nomi dei file. |
+| `bash`, `bash_jobs` | Esegue comandi (PowerShell per impostazione predefinita; cmd, pwsh o bash se scegliete), anche quelli lunghi in background, che potete fermare dalla finestra. |
 
 ## Sicurezza
 
-- **Contenimento del percorso** — tutte le operazioni sui file sono convalidate rispetto alle root consentite
-- **Tunnel opzionale** — il Tunnel Cloudflare protegge dall'esposizione diretta
-- **Nessun caricamento a terzi** — il tuo codice non lascia mai la tua macchina
+- **Il percorso segreto.** L'indirizzo pubblico termina con `/mcp/<secret>`. Le richieste attraverso il tunnel senza di esso ricevono `404`. Tiene lontani gli estranei che trovano l'indirizzo del vostro tunnel. Trattate l'indirizzo completo come una password. Se viene divulgato, fate clic su **Genera nuovo** in Impostazioni e incollate il nuovo indirizzo nell'app AI.
+- **L'accesso a tutto il disco è predefinito.** Con "Intero computer", l'AI può leggere e scrivere in qualsiasi cartella dei vostri dischi, non solo nel progetto aperto. Gli archivi di credenziali (chiavi SSH, password del browser e simili) e le impostazioni di DevSpace stesso sono sempre bloccati. Per limitare l'accesso, scegliete **Cartelle elencate** o **Solo progetto**. Ogni accesso al di fuori del progetto viene registrato in `.devspace-state\outside-access.log`.
+- **I comandi vengono eseguiti con il vostro account.** Lo strumento `bash` esegue i comandi con i diritti del vostro account Windows. Collegate solo app AI di cui vi fidate e controllate il log.
+- **Solo locale.** Con `provider = 'off'`, nulla è raggiungibile dall'esterno; il server ascolta su `127.0.0.1`.
 
----
+## Aggiornamenti
 
-## Compilazione dai Sorgenti
+**Impostazioni → Aggiornamenti → Controlla aggiornamenti** controlla le [release GitHub](https://github.com/snakex21/devspace-go/releases) di questo repository. Con "Controlla all'avvio di DevSpace (al massimo una volta al giorno)" attivo (predefinito), controlla al massimo una volta al giorno e si limita a segnalarlo; nulla viene installato senza il vostro clic.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Scarica e installa** scarica `devspace-gui.exe`, `devspace.exe` e `SHA256SUMS`, e verifica entrambi i file rispetto alle somme. Se una somma non corrisponde, non cambia nulla. Poi DevSpace si chiude, sostituisce i propri file, conserva i precedenti come `.old` e si riavvia. **Novità** mostra le note di rilascio. **Ripristina la versione precedente** ripristina i file `.old`.
 
-# Compila tutto (tutte le piattaforme)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Il vostro `devspace.toml` e la cartella `.devspace-state` non vengono toccati da un aggiornamento.
 
-# Compila solo per la piattaforma corrente
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Risoluzione dei problemi
 
----
+| Problema | Cosa fare |
+|---|---|
+| "Port 7676 is in use" | Un altro programma usa la porta. La finestra ne indica il nome; scegliete un'altra porta in Impostazioni, oppure chiudete l'altro programma. Se si tratta di un altro DevSpace, usate Prendi il controllo. |
+| Il tunnel non si avvia | Controllate il log (filtro Connessione). Per ngrok: `ngrok.exe` è nella cartella `tools`, l'authtoken è salvato, il dominio è corretto? DevSpace proverà poi il tunnel successivo. |
+| L'app AI non riesce a collegarsi | Copiate di nuovo l'indirizzo (deve terminare con il vostro percorso segreto), verificate che lo stato sia "In esecuzione" e che il tunnel mostri "ngrok — attivo". Con un tunnel casuale l'indirizzo cambia a ogni avvio. |
+| L'indirizzo è cambiato dopo un riavvio | Usate un tunnel stabile: ngrok con un dominio statico, oppure un indirizzo Cloudflare permanente. |
+| Le impostazioni sono andate storte | Impostazioni → Ripristina → Ripristina impostazioni predefinite. Il file vecchio resta come `devspace.toml.bak-...`. |
+| DevSpace si è bloccato | Si riavvia da solo e la volta successiva mostra un breve rapporto. Il log completo è in `.devspace-state\logs`. |
 
-## Supporto Piattaforme
+## Compilazione dal codice sorgente
 
-| Piattaforma | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (compilare nativamente) |
-| **macOS Intel** | ✅ | 🔧 (compilare nativamente) |
-| **macOS M-chip** | ✅ | 🔧 (compilare nativamente) |
-
-La GUI richiede Fyne (OpenGL) — non è possibile la compilazione incrociata. Il server si compila ovunque.
-
----
-
-## Struttura del Progetto
+DevSpace 3 è scritto in [Zig](https://ziglang.org) 0.15.2 e non ha altre dipendenze.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + server MCP
-│   └── devspace-gui/       ← Configuratore GUI desktop (Fyne)
-├── internal/
-│   ├── config/             ← Sistema di configurazione portatile
-│   ├── locales/            ← Traduzioni in 47 lingue
-│   ├── logger/             ← Logging strutturato (zerolog)
-│   ├── server/             ← HTTP + MCP + orchestrazione tunnel
-│   ├── skills/             ← AGENTS.md / scoperta competenze
-│   ├── store/              ← Sessioni area di lavoro SQLite
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Area di lavoro e validazione percorso
-├── scripts/
-│   ├── windows/            ← Script di build PowerShell
-│   └── unix/               ← Script di build Bash + Makefile
-├── readme/                 ← Traduzioni di questo file (47 lingue)
-├── build/                  ← Binari compilati (tutte le piattaforme)
-├── tools/                  ← cloudflared.exe, ecc.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` esegue il compilatore fissato dalla cartella `tools\` (vedi [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). I test della GUI e di resilienza si trovano in `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) e [docs/RESILIENCE.md](../docs/RESILIENCE.md) descrivono il progetto e i risultati dei test.
 
-Realizzato in Go. Zero npm. Zero Node.js. Un binario.
+Le versioni precedenti alla 3.0 erano scritte in Go. Quel codice è nella cronologia di git (tag o commit precedente al passaggio); DevSpace 3 legge una volta il vecchio file `.devspace\config.json` e ne scrive `devspace.toml`.
+
+Per le licenze delle parti incluse vedete [NOTICE.md](../NOTICE.md).

@@ -1,224 +1,147 @@
-# Dev Space Go (Edizzjoni Go)
+# DevSpace
 
-**Agħti lil ChatGPT u Claude aċċess sigur għall-magna lokali tiegħek. Ibbiddel kwalunkwe host MCP fis-sieħeb tal-kodifikazzjoni tiegħek.**
+[English](../README.md) · [Polski](pl.md) · [lingwi oħra](../README.md)
 
-Dev Space Go huwa server MCP li jospita lilek innifsek li jippermetti lill-assistenti tal-AI jaqraw, jeditjaw, ifittxu u jmexxu kodiċi fil-proġetti lokali reali tiegħek — il-fajls tiegħek, l-għodod tiegħek, it-terminal tiegħek — mingħajr ma ttella' xejn lil parti terza. Tħaddmu fuq il-magna tiegħek, tesponih permezz ta' mina li tikkontrolla.
+**Ħalli lil ChatGPT, Claude jew app ieħor tal-AI jaħdmu fil-proġetti fuq il-kompjuter Windows tiegħek.**
 
----
+DevSpace huwa server MCP lokali żgħir għal Windows. L-app tal-AI tiegħek tgħaqqad ruħha miegħu permezz ta' taħt pubbliku u mbagħad tista' taqra, tfittex, tedita u taħdem il-kodiċi fil-folders lokali tiegħek. Il-fajls jibqgħu fuq il-kompjuter tiegħek, u xejn ma jitgħabba f'servizz addizzjonali: DevSpace jiftaħ biss it-taħt u jwieġeb it-talbiet tal-app tal-AI.
 
-## Werrej
+![Il-finestra tad-DevSpace, qed taħdem](../docs/img/en-overview-dark.png)
 
-- [Bidu Mgħaġġel](#bidu-mgħaġġel)
-- [Installazzjoni](#installazzjoni)
-- [X'Jista' Jagħmel l-AI](#x-jista-jagħmel-l-ai)
-- [Konfigurazzjoni](#konfigurazzjoni)
-- [Mina (Aċċess Remot)](#mina-aċċess-remot)
-- [Appoġġ għall-Shell](#appoġġ-għall-shell)
+## Kontenut
+
+- [Bidu rapidu](#bidu-rapidu)
+- [Il-finestra](#il-finestra)
+- [Impostazzjonijiet](#impostazzjonijiet)
+- [Tuneli u l-ordni tagħhom](#tuneli-u-l-ordni-tagħhom)
+- [Tqabbid ChatGPT, Claude u Gemini](#tqabbid-chatgpt-claude-u-gemini)
+- [X'jista' jagħmel l-AI](#xjista-jagħmel-l-ai)
 - [Sigurtà](#sigurtà)
-- [Bini mis-Sors](#bini-mis-sors)
-- [Appoġġ għall-Pjattaformi](#appoġġ-għall-pjattaformi)
-- [Struttura tal-Proġett](#struttura-tal-proġett)
+- [Aġġornamenti](#aġġornamenti)
+- [Soluzzjoni ta' problemi](#soluzzjoni-ta-problemi)
+- [Bini mill-kodiċi sors](#bini-mill-kodiċi-sors)
 
-### 🌍 Traduzzjonijiet
+## Bidu rapidu
 
-| Lingwa | | Lingwa | | Lingwa | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Niżżel `devspace-gui.exe` minn [Releases](https://github.com/snakex21/devspace-go/releases) u poġġih f'folder tiegħu stess, pereżempju `C:\DevSpace`. `devspace.exe` huwa l-istess server mingħajr finestra, għall-konsolla.
+2. Għal indirizz pubbliku stabbli, ikseb kont b'xejn ta' [ngrok](https://ngrok.com). Poġġi `ngrok.exe` f'folder `tools` ħdejn DevSpace, mexxi `ngrok config add-authtoken <your token>` darba, u ikkopja d-dominju statiku b'xejn tiegħek (pereżempju `name.ngrok-free.app`) mid-dashboard ta' ngrok.
+3. Ikklikkja darbtejn fuq `devspace-gui.exe`. Fl-ewwel bidu, jikteb fajl `devspace.toml` bil-kummenti ħdejh u jibda s-server u t-taħt.
+4. Fil-**Impostazzjonijiet**, żid il-folders tal-proġetti tiegħek u waħħal id-dominju ta' ngrok, mbagħad ikklikkja **Salva** u **Erġa' ibda**.
+5. Ikklikkja **Ikopja** ħdejn "Indirizz tas-server MCP" u żid dak l-indirizz fl-app tal-AI tiegħek (ara [Tqabbid](#tqabbid-chatgpt-claude-u-gemini)).
 
----
+Ma hemm bżonn ta' l-ebda installatur u l-ebda linja tal-kmand. Is-settings kollha jinsabu fil-finestra u fil-fajl `devspace.toml`; it-tnejn jibqgħu sinkronizzati.
 
-## Bidu Mgħaġġel
+## Il-finestra
 
-### 1. Niżżel
-Agħżel il-pjattaforma tiegħek minn [Releases](../../releases) jew ibni mis-sors:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Ħarsa ġenerali** juri:
 
-### 2. Ikkonfigura (GUI jew test)
-```bash
-devspace-gui                  # Konfiguratur tad-desktop (GUI)
-devspace init                 # Konfiguratur ibbażat fuq test
-```
+- **Indirizz tas-server MCP**: l-indirizz pubbliku bil-mogħdija sigrieta. Huwa moħbi sakemm ikklikkja **Uri**; **Ikopja** jikkopjah;
+- **Tunnel** li qed jintuża u l-istat tiegħu;
+- **Indirizz lokali** (`http://127.0.0.1:7676/mcp`) u l-fajl tas-settings;
+- **Ibda**, **Waqqaf** u **Erġa' ibda**, u **Kif nikkonnettja?**;
+- **Log**: linja waħda għal kull sejħa ta' għodda li l-AI tagħmel (x'inhu, fejn, ir-riżultat u l-ħin), flimkien ma' messaġġi ta' konnessjoni u żbalji. Iffiltrah b'Kollox / Għodod / Konnessjoni / Żbalji, jew fittex fih.
 
-### 3. Mexxi
-```bash
-devspace                      # Jibda s-server. Awtomatikament jiskopri l-konfigurazzjoni.
-```
+![Kif tgħaqqad](../docs/img/en-help.png)
 
-Dan jibda wkoll awtomatikament Mina Cloudflare jekk `cloudflared` jinstab f'`tools/`.
+Jekk DevSpace ieħor diġà qed jaħdem fuq l-istess port (pereżempju l-verżjoni tal-konsolla), il-finestra tgħid dan u toffri **Ieħu kontroll** jew **Ara biss**.
 
-### 4. Qabbad il-klijent MCP tiegħek
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-Jew lokalment: `http://127.0.0.1:7676/mcp`
+DevSpace jista' jibda ma' Windows (shortcut fil-folder Startup tiegħek) u jista' jgħix fl-area tan-notifikazzjonijiet. L-ikona fil-tray turi l-istat, u l-menu tagħha għandu Uri, Ikopja l-indirizz, Erġa’ ibda u Oħroġ.
 
----
+## Impostazzjonijiet
 
-## Installazzjoni
+![Settings](../docs/img/en-settings-dark.png)
 
-Ebda Node.js, ebda npm, ebda Python. Fajl wieħed binarju.
-
-| Pjattaforma | Tniżżil |
+| Taqsima | Dak li tistabbilixxi |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: ikkompilja b'mod nattiv) |
-| **macOS Intel** | `devspace` (GUI: ikkompilja b'mod nattiv) |
-| **macOS M-chip** | `devspace` (GUI: ikkompilja b'mod nattiv) |
+| Indirizz lokali | L-indirizz tas-smigħ (`127.0.0.1` = dan il-kompjuter biss, irrakkomandat) u l-port (default `7676`). |
+| Fowlders | Il-folders tal-proġetti li l-AI tista' tiftaħ; l-ewwel wieħed huwa d-default. **Aċċess barra mill-proġett**: Il-kompjuter kollu (default), Fowlders elenkati, jew Il-proġett biss. |
+| Dehra u lingwa | 48 lingwa (jew il-lingwa ta' Windows), it-tema Ċar, Skur jew Tas-sistema, u kemm hu dettaljat il-log. |
+| Ibda | Ibda s-server u t-taħt meta tiftaħ il-finestra (default mixgħul); ibda ma' Windows; żomm l-ikona fl-area tan-notifikazzjonijiet. |
+| Tunnel | L-ordni tat-tuneli, id-dominju ta' ngrok u l-mogħdija ta' `ngrok.exe`, indirizz Cloudflare permanenti u t-token tiegħu, il-mogħdija sigrieta. |
+| Aġġornamenti | Iċċekkja għal aġġornamenti, u jekk jiċċekkjax meta jibda (għal mill-inqas darba kuljum). |
+| Erġa' lura | **Erġa' lura l-impostazzjonijiet default**: il-fajl attwali jinżamm bħala `devspace.toml.bak-<date-time>`, u l-mogħdija sigrieta tibqa' sakemm ma titlobx waħda ġdida. Kull taqsima għandha wkoll il-link **Erġa' lura d-default** tagħha stess. |
 
-Jeħtieġ **Go 1.23+** biss jekk tibni mis-sors.
+Il-bidliet jiġu salvati b'**Salva**. Xi wħud minnhom (port, taħt) japplikaw wara **Erġa' ibda**; il-finestra tgħidlek meta.
 
----
+## Tuneli u l-ordni tagħhom
 
-## X'Jista' Jagħmel l-AI
+L-app tal-AI taħdem fuq il-cloud, għalhekk teħtieġ indirizz HTTPS pubbliku li jwassal għall-kompjuter tiegħek. DevSpace jipprova t-tuneli mill-quċċata tal-lista u juża l-ewwel wieħed li jaħdem:
 
-Ladarba tkun konnessa, l-AI tista' tiftaħ waħda mill-fowlders tal-proġett approvati tiegħek bħala spazju tax-xogħol:
+![L-ordni tat-tuneli](../docs/img/en-tunnels-dark.png)
 
-- **Taqra, tikteb u teditja** fajls ġewwa l-ispazju tax-xogħol
-- **Tfittex kodiċi** b'regex u tispezzjona direttorji
-- **Tmexxi kmandi shell** (PowerShell fuq Windows, bash fuq Unix)
-- **Tiskopri struzzjonijiet tal-proġett** minn `AGENTS.md` / `CLAUDE.md`
-- **Awtokonfigurazzjoni** b'`.devspace/config.json` portabbli
-
-8 għodod MCP: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfigurazzjoni
-
-Il-konfigurazzjoni kollha tinsab **fl-istess folder bħall-eżegwibbli** (portabbli):
-
-```
-.devspace/
-└── config.json       ← għeruq permessi, port, shell, lingwa
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Qasam | Default | Deskrizzjoni |
+| Tunnel | Indirizz | Dak li jeħtieġ |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Awtoskoperta mill-OS. Jappoġġja 47 lingwa |
-| `toolMode` | `full` | `full` (l-għodod kollha) jew `minimal` (shell biss għat-tiftix) |
-| `toolNaming` | `short` | `short` (read, write) jew `legacy` (read_file, write_file) |
+| Indirizz Cloudflare permanenti | L-hostname tiegħek stess, qatt ma jinbidel | Dominju fuq Cloudflare u token tat-tunnel minn Cloudflare Zero Trust; `cloudflared.exe` f'`tools`. |
+| **ngrok (irrakkomandat)** | Id-dominju statiku b'xejn tiegħek, qatt ma jinbidel | Kont ngrok b'xejn, `ngrok.exe` f'`tools`, l-authtoken salvat b'`ngrok config add-authtoken`, u d-dominju fil-Impostazzjonijiet. |
+| Tunnel Cloudflare mgħaġġel | Każwali, ġdid f'kull bidu | `cloudflared.exe` f'`tools`. Ebda kont. |
+| pinggy | Każwali, ġdid f'kull bidu | `ssh.exe` (mibni f'Windows). Ebda kont; is-sessjonijiet b'xejn għandhom limitu ta' ħin. |
 
-L-ebda varjabbli tal-ambjent meħtieġa — kollox jinsab fil-fajl tal-konfigurazzjoni portabbli.
+L-indirizz stabbli huwa importanti: b'wieħed każwali, trid tqiegħed l-indirizz il-ġdid fl-app tal-AI wara kull restart. Għalhekk ngrok bi dominju statiku b'xejn huwa l-għażla rrakkomandata. Neħħi l-kaxxa biex taqbeż tunnel, uża l-vleġeġ biex tbiddel l-ordni, jew issettja `provider = 'off'` fil-`devspace.toml` biex iż-żamm DevSpace lokali biss.
 
----
+Meta t-tunnel jinqata' (rqad, bidla fin-netwerk, il-limitu tal-fornitur), DevSpace jinnota dan u jerġa' jgħaqqad, u jmur għat-tunnel li jmiss jekk ikun meħtieġ.
 
-## Mina (Aċċess Remot)
+## Tqabbid ChatGPT, Claude u Gemini
 
-Għall-verżjoni web ta' ChatGPT (HTTPS meħtieġ), Dev Space Go jibda awtomatikament mina:
+Ikkopja l-**Indirizz tas-server MCP** mill-finestra. Jidher bħal `https://name.ngrok-free.app/mcp/<secret>`. Żidu mal-app tal-AI tiegħek bħala server MCP remot. DevSpace juża t-trasport Streamable HTTP u ma jeħtieġx sign-in (OAuth).
 
-| Mina | Tip ta' URL | Setup |
-|---|---|---|
-| **Cloudflare** | Każwali (awto) | Poġġi `cloudflared.exe` f'`tools/` |
-| **Pinggy** | Stabbli | Jeħtieġ ċavetta SSH (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → ixgħel Developer mode, mbagħad Create → waħħal l-indirizz → Authentication: none.
+- **Claude** (claude.ai jew l-app tad-desktop): Settings → Connectors → Add custom connector → waħħal l-indirizz.
+- **Gemini**: il-Gemini CLI jgħaqqad ma' servers tal-MCP (`"httpUrl"` fil-fajl `settings.json` tiegħu). L-app tal-web ta' Gemini ma kellhiex konnettorji personalizzati meta nkiteb dan.
 
-Is-server awtomatikament jiskopri liema waħda hija disponibbli. Ibda mill-ġdid is-server għal URL ġdid ta' Cloudflare, jew uża Pinggy għal URL permanenti.
+L-ismijiet tal-menus fl-apps tal-AI jistgħu jvarjaw skont il-verżjoni u l-lingwa.
 
----
+DevSpace ġie ttestjat ma' ChatGPT. Claude u Gemini jsegwu l-istess standard tal-MCP iżda għadhom ma ġewx ittestjati ma' DevSpace.
 
-## Appoġġ għall-Shell
+## X'jista' jagħmel l-AI
 
-| OS | Default | Alternattivi |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / kwalunkwe shell |
-| **macOS** | bash | `sh` / `zsh` |
+L-AI tiftaħ wieħed mill-folders tal-proġetti tiegħek bħala workspace, u mbagħad tuża dawn l-għodod:
 
-Issettja `"shell"` f'config.json jew agħżel fil-GUI.
-
----
+| Għodda | X'tagħmel |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Tiftaħ folder ta' proġett (u taqra l-`AGENTS.md` / `CLAUDE.md` tiegħu). |
+| `read`, `write`, `edit` | Taqra fajls, tikitibhom, tbiddel partijiet minnhom. |
+| `mkdir`, `move`, `ls` | Toħloq folders, tmexxi jew tibdel l-isem, tlisti. |
+| `grep`, `glob` | Tfittex fil-kontenut u fl-ismijiet tal-fajls. |
+| `bash`, `bash_jobs` | Tmexxi kmandi (PowerShell b'default; cmd, pwsh jew bash jekk tagħżel), anke dawk twal fil-background, li tista' twaqqaf mill-finestra. |
 
 ## Sigurtà
 
-- **Konteniment tal-passaġġ** — l-operazzjonijiet kollha tal-fajls huma vvalidati kontra l-għeruq permessi
-- **Mina fakultattiva** — Il-Mina Cloudflare tipproteġi minn espożizzjoni diretta
-- **Ebda uploads lil partijiet terzi** — il-kodiċi tiegħek qatt ma jitlaq il-magna tiegħek
+- **Il-mogħdija sigrieta.** L-indirizz pubbliku jispiċċa b'`/mcp/<secret>`. Talbiet permezz tat-tunnel mingħajrha jirċievu `404`. Din iżżomm lil barranin li jsibu l-indirizz tat-tunnel tiegħek 'il barra. Ittratta l-indirizz kollu bħala password. Jekk jitxerred, ikklikkja **Oħloq ġdid** fil-Impostazzjonijiet u waħħal l-indirizz il-ġdid fl-app tal-AI tiegħek.
+- **L-aċċess għad-disk kollu huwa d-default.** Bi "Il-kompjuter kollu", l-AI tista' taqra u tikteb kwalunkwe folder fuq id-drives tiegħek, mhux biss il-proġett miftuħ. Il-maħżen tal-kredenzjali (SSH keys, passwords tal-browser u simili) u s-settings stess ta' DevSpace dejjem huma mblukkati. Biex tillimita l-aċċess, agħżel **Fowlders elenkati** jew **Il-proġett biss**. Kull aċċess barra mill-proġett jiġi rreġistrat f'`.devspace-state\outside-access.log`.
+- **Il-kmandi jitmexxew bismek.** L-għodda `bash` tmexxi kmandi bid-drittijiet tal-kont Windows tiegħek. Ikkonnettja biss apps tal-AI li tafdahom, u ara l-log.
+- **Lokali biss.** B'`provider = 'off'`, xejn ma jintlaħaq minn barra; is-server jisma' fuq `127.0.0.1`.
 
----
+## Aġġornamenti
 
-## Bini mis-Sors
+**Impostazzjonijiet → Aġġornamenti → Iċċekkja għal aġġornamenti** iħares lejn il-[GitHub releases](https://github.com/snakex21/devspace-go/releases) ta' dan ir-repożitorju. Bi "Iċċekkja meta jibda DevSpace (l-aktar darba kuljum)" mixgħul (default), jara għal mill-inqas darba kuljum u jgħid biss; xejn ma jitqiegħed mingħajr il-klikk tiegħek.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Niżżel u installa** jniżżel `devspace-gui.exe`, `devspace.exe` u `SHA256SUMS`, u jivverifikaż-żewġ fajls kontra s-sums. Jekk sum ma jaqbilx, xejn ma jinbidel. Imbagħad DevSpace jagħlaq, jissostitwixxi l-fajls tiegħu, iżomm dawk preċedenti bħala `.old` u jerġa' jibda. **X'inhu ġdid** juri n-noti tar-rilaxx. **Erġa' lura għall-verżjoni preċedenti** iġib lura l-fajls `.old`.
 
-# Ibni kollox (il-pjattaformi kollha)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Il-`devspace.toml` tiegħek u l-folder `.devspace-state` ma jiġux ittuċċati mill-aġġornament.
 
-# Ibni biss għall-pjattaforma kurrenti
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Soluzzjoni ta' problemi
 
----
+| Problema | X'għandek tagħmel |
+|---|---|
+| "Port 7676 is in use" | Programm ieħor juża l-port. Il-finestra tismihi; agħżel port ieħor fil-Impostazzjonijiet, jew agħlaq il-programm l-ieħor. Jekk huwa DevSpace ieħor, uża Ieħu kontroll. |
+| It-taħt ma jibdiex | Iċċekkja l-log (filtru Konnessjoni). Għal ngrok: `ngrok.exe` hux f'`tools`, l-authtoken hux salvat, id-dominju hux korrett? DevSpace imbagħad jipprova t-tunnel li jmiss. |
+| L-app tal-AI ma tistax tgħaqqad | Ikkopja mill-ġdid l-indirizz (irid jispiċċa bil-mogħdija sigrieta tiegħek), iċċekkja li l-istat huwa "Qed jaħdem", u li t-tunnel juri "ngrok — qed jaħdem". B'tunnel każwali, l-indirizz jinbidel f'kull bidu. |
+| L-indirizz inbidel wara restart | Uża tunnel stabbli: ngrok b'dominju statiku, jew indirizz Cloudflare permanenti. |
+| Is-settings marru ħażin | Impostazzjonijiet → Erġa' lura → Erġa' lura l-impostazzjonijiet default. Il-fajl il-qadim jibqa' bħala `devspace.toml.bak-...`. |
+| DevSpace waqa' | Jerġa' jibda waħdu, u l-ħin li jmiss juri rapport qasir. Il-log sħiħ jinsab f'`.devspace-state\logs`. |
 
-## Appoġġ għall-Pjattaformi
+## Bini mill-kodiċi sors
 
-| Pjattaforma | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (ikkompilja b'mod nattiv) |
-| **macOS Intel** | ✅ | 🔧 (ikkompilja b'mod nattiv) |
-| **macOS M-chip** | ✅ | 🔧 (ikkompilja b'mod nattiv) |
-
-Il-GUI teħtieġ Fyne (OpenGL) — ma tistax tikkompilja bejn il-pjattaformi. Is-server jikkompila kullimkien.
-
----
-
-## Struttura tal-Proġett
+DevSpace 3 huwa miktub f'[Zig](https://ziglang.org) 0.15.2 u m'għandux dipendenzi oħra.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + server MCP
-│   └── devspace-gui/       ← Konfiguratur GUI tad-desktop (Fyne)
-├── internal/
-│   ├── config/             ← Sistema ta' konfigurazzjoni portabbli
-│   ├── locales/            ← Traduzzjonijiet f'47 lingwa
-│   ├── logger/             ← Logging strutturat (zerolog)
-│   ├── server/             ← HTTP + MCP + orkestrazzjoni tal-mini
-│   ├── skills/             ← AGENTS.md / skoperta tal-ħiliet
-│   ├── store/              ← Sessjonijiet tal-ispazju tax-xogħol SQLite
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Spazju tax-xogħol u validazzjoni tal-passaġġ
-├── scripts/
-│   ├── windows/            ← Skript tal-bini PowerShell
-│   └── unix/               ← Skripts tal-bini Bash + Makefile
-├── readme/                 ← Traduzzjonijiet ta' dan il-fajl (47 lingwa)
-├── build/                  ← Fajls binarji kkompilati (il-pjattaformi kollha)
-├── tools/                  ← cloudflared.exe, eċċ.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` imexxi l-kompilatur ippinnjat minn `tools\` (ara [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). It-testijiet tal-GUI u tar-reżiljenza jinsabu f'`tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) u [docs/RESILIENCE.md](../docs/RESILIENCE.md) jiddeskrivu d-disinn u r-riżultati tat-testijiet.
 
-Mibni f'Go. Żero npm. Żero Node.js. Fajl wieħed binarju.
+Il-verżjonijiet ta' qabel 3.0 kienu miktuba f'Go. Dak il-kodiċi jinsab fl-istorja tal-git (tag jew commit ta' qabel it-tibdil); DevSpace 3 jaqra darba l-fajl qadim `.devspace\config.json` u jikteb minnu `devspace.toml`.
+
+Ara [NOTICE.md](../NOTICE.md) għal-liċenzji tal-partijiet inklużi.

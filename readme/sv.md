@@ -1,224 +1,147 @@
-# Dev Space Go (Go-utgåvan)
+# DevSpace
 
-**Ge ChatGPT och Claude säker åtkomst till din lokala dator. Förvandla vilken MCP-värd som helst till din kodningspartner.**
+**Låt ChatGPT, Claude eller en annan AI-app arbeta i projekten på din egen Windows-dator.**
 
-Dev Space Go är en självhostad MCP-server som låter AI-assistenter läsa, redigera, söka och köra kod i dina riktiga lokala projekt — dina filer, dina verktyg, din terminal — utan att ladda upp något till tredje part. Du kör den på din dator.
+DevSpace är en liten lokal MCP-server för Windows. Din AI-app ansluter till den via en offentlig tunnel och kan sedan läsa, söka, redigera och köra kod i dina lokala mappar. Filerna stannar på din dator, och inget laddas upp till en extra tjänst: DevSpace öppnar bara tunneln och svarar på AI-appens förfrågningar.
 
----
+![DevSpace-fönstret, igång](../docs/img/en-overview-dark.png)
 
-## Innehållsförteckning
+[English](../README.md) · [Polski](pl.md) · [andra språk](../README.md)
+
+## Innehåll
 
 - [Snabbstart](#snabbstart)
-- [Installation](#installation)
-- [Vad AI Kan Göra](#vad-ai-kan-göra)
-- [Konfiguration](#konfiguration)
-- [Tunnel (Fjärråtkomst)](#tunnel-fjärråtkomst)
-- [Skalstöd](#skalstöd)
+- [Fönstret](#fönstret)
+- [Inställningar](#inställningar)
+- [Tunnlar och deras ordning](#tunnlar-och-deras-ordning)
+- [Ansluta ChatGPT, Claude och Gemini](#ansluta-chatgpt-claude-och-gemini)
+- [Vad AI:n kan göra](#vad-ain-kan-göra)
 - [Säkerhet](#säkerhet)
-- [Bygga från Källkod](#bygga-från-källkod)
-- [Plattformsstöd](#plattformsstöd)
-- [Projektstruktur](#projektstruktur)
-
-### 🌍 Översättningar
-
-| Språk | | Språk | | Språk | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
-
----
+- [Uppdateringar](#uppdateringar)
+- [Felsökning](#felsökning)
+- [Bygga från källkod](#bygga-från-källkod)
 
 ## Snabbstart
 
-### 1. Ladda ner
-Välj din plattform från [Releases](../../releases) eller bygg från källkod:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+1. Ladda ner `devspace-gui.exe` från [Releases](https://github.com/snakex21/devspace-go/releases) och lägg den i en egen mapp, till exempel `C:\DevSpace`. `devspace.exe` är samma server utan fönster, för en konsol.
+2. För en stabil offentlig adress, skaffa ett gratis konto hos [ngrok](https://ngrok.com). Lägg `ngrok.exe` i en mapp som heter `tools` bredvid DevSpace, kör `ngrok config add-authtoken <din token>` en gång och kopiera din gratis statiska domän (till exempel `name.ngrok-free.app`) från ngrok-instrumentpanelen.
+3. Dubbelklicka på `devspace-gui.exe`. Vid första start skriver den en kommenterad `devspace.toml` bredvid sig och startar servern och tunneln.
+4. Under **Inställningar** lägger du till dina projektmappar och klistrar in ngrok-domänen, klickar sedan på **Spara** och **Starta om**.
+5. Klicka på **Kopiera** bredvid "MCP-serverns adress" och lägg till adressen i din AI-app (se [Anslutning](#ansluta-chatgpt-claude-och-gemini)).
 
-### 2. Konfigurera (GUI eller text)
-```bash
-devspace-gui                  # Skrivbordskonfigurator (GUI)
-devspace init                 # Textbaserad konfigurator
-```
+Varken installationsprogram eller kommandorad behövs. Alla inställningar finns i fönstret och i `devspace.toml`; de hålls synkroniserade.
 
-### 3. Kör
-```bash
-devspace                      # Startar servern. Autoupptäcker konfig.
-```
+## Fönstret
 
-Detta startar också automatiskt en Cloudflare-tunnel om `cloudflared` finns i `tools/`.
+**Översikt** visar:
 
-### 4. Anslut din MCP-klient
-```
-https://DIN-TUNNEL.trycloudflare.com/mcp
-```
-Eller lokalt: `http://127.0.0.1:7676/mcp`
+- den **MCP-serverns adress**: den offentliga adressen med den hemliga sökvägen. Den är dold tills du klickar på **Visa**; **Kopiera** kopierar den;
+- den **Tunnel** som används och dess tillstånd;
+- den **Lokal adress** (`http://127.0.0.1:7676/mcp`) och inställningsfilen;
+- **Starta**, **Stoppa** och **Starta om**, samt **Hur ansluter jag?**;
+- **Logg**: en rad för varje verktygsanrop som AI:n gör (vad, var, resultatet och tiden), plus anslutningsmeddelanden och fel. Filtrera den med Alla / Verktyg / Anslutning / Fel, eller sök i den.
 
----
+![Så ansluter du](../docs/img/en-help.png)
 
-## Installation
+Om en annan DevSpace redan körs på samma port (till exempel konsolversionen) säger fönstret till det och erbjuder **Ta över** eller **Endast visning**.
 
-Ingen Node.js, ingen npm, ingen Python. En enda binär.
+DevSpace kan starta med Windows (en genväg i din Startup-mapp) och kan ligga i meddelandefältet. Ikonen där visar tillståndet, och dess meny har Visa, Kopiera adress, Starta om och Avsluta.
 
-| Plattform | Nedladdning |
+## Inställningar
+
+![Inställningar](../docs/img/en-settings-dark.png)
+
+| Avsnitt | Vad du ställer in |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: kompilera naturligt) |
-| **macOS Intel** | `devspace` (GUI: kompilera naturligt) |
-| **macOS M-chip** | `devspace` (GUI: kompilera naturligt) |
+| Lokal adress | Lyssningsadress (`127.0.0.1` = bara den här datorn, rekommenderas) och port (standard `7676`). |
+| Mappar | Projektmappar som AI:n får öppna; den första är standard. **Åtkomst utanför projektet**: Hela datorn (standard), Angivna mappar eller Endast projekt. |
+| Utseende och språk | 48 språk (eller Windows-språket), Ljust, Mörkt eller System-tema, hur detaljerad loggen är. |
+| Starta | Starta servern och tunneln när fönstret öppnas (standard på); starta med Windows; behåll ikonen i meddelandefältet. |
+| Tunnel | Tunnelordningen, ngrok-domänen och sökvägen till `ngrok.exe`, en permanent Cloudflare-adress och dess token, den hemliga sökvägen. |
+| Uppdateringar | Sök efter uppdateringar, och om den ska kontrollera vid start (högst en gång om dagen). |
+| Återställ | **Återställ standardinställningar**: den aktuella filen sparas som `devspace.toml.bak-<datum-tid>`, och den hemliga sökvägen finns kvar om du inte begär en ny. Varje avsnitt har också en egen länk **Återställ standardvärden**. |
 
-Kräver **Go 1.23+** endast vid bygge från källkod.
+Ändringar sparas med **Spara**. Vissa av dem (port, tunnel) träder i kraft efter **Starta om**; fönstret säger till när det gäller.
 
----
+## Tunnlar och deras ordning
 
-## Vad AI Kan Göra
+AI-appen körs i molnet, så den behöver en offentlig HTTPS-adress som leder till din dator. DevSpace provar tunnlarna från toppen av listan och använder den första som fungerar:
 
-När den är ansluten kan AI:n öppna en av dina godkända projektmappar som en arbetsyta:
+![Tunnelordningen](../docs/img/en-tunnels-dark.png)
 
-- **Läsa, skriva och redigera** filer inom arbetsytan
-- **Söka kod** med regex och inspektera kataloger
-- **Köra skalkommandon** (PowerShell på Windows, bash på Unix)
-- **Upptäcka projektinstruktioner** från `AGENTS.md` / `CLAUDE.md`
-- **Autokonfigurera** med portabel `.devspace/config.json`
-
-8 MCP-verktyg: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfiguration
-
-All konfiguration finns **i samma mapp som den körbara filen** (portabel):
-
-```
-.devspace/
-└── config.json       ← tillåtna rötter, port, skal, språk
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Fält | Standard | Beskrivning |
+| Tunnel | Adress | Vad den kräver |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Autoupptäcker från OS. Stöder 47 språk |
-| `toolMode` | `full` | `full` (alla verktyg) eller `minimal` (endast skal för sökning) |
-| `toolNaming` | `short` | `short` (read, write) eller `legacy` (read_file, write_file) |
+| Permanent Cloudflare-adress | Ditt eget värdnamn, ändras aldrig | En domän på Cloudflare och en tunneltoken från Cloudflare Zero Trust; `cloudflared.exe` i `tools`. |
+| **ngrok (rekommenderas)** | Din gratis statiska domän, ändras aldrig | Ett gratis ngrok-konto, `ngrok.exe` i `tools`, authtoken sparad med `ngrok config add-authtoken` och domänen under **Inställningar**. |
+| Snabb Cloudflare-tunnel | Slumpmässig, ny vid varje start | `cloudflared.exe` i `tools`. Inget konto. |
+| pinggy | Slumpmässig, ny vid varje start | `ssh.exe` (inbyggd i Windows). Inget konto; gratissessioner är tidsbegränsade. |
 
-Inga miljövariabler behövs — allt finns i den portabla konfigurationsfilen.
+En stabil adress spelar roll: med en slumpmässig måste du klistra in den nya adressen i AI-appen efter varje omstart. Därför är ngrok med en gratis statisk domän det rekommenderade valet. Avmarkera en tunnel för att hoppa över den, använd pilarna för att ändra ordningen, eller ange `provider = 'off'` i `devspace.toml` för att hålla DevSpace enbart lokalt.
 
----
+När tunneln bryts (viloläge, nätverksbyte, leverantörens gräns) märker DevSpace det och ansluter igen, och växlar vid behov till nästa tunnel.
 
-## Tunnel (Fjärråtkomst)
+## Ansluta ChatGPT, Claude och Gemini
 
-För webbversionen av ChatGPT (HTTPS krävs) startar Dev Space Go automatiskt en tunnel:
+Kopiera **MCP-serverns adress** från fönstret. Den ser ut så här: `https://name.ngrok-free.app/mcp/<secret>`. Lägg till den i din AI-app som en fjärr-MCP-server. DevSpace använder Streamable HTTP-transport och kräver ingen inloggning (OAuth).
 
-| Tunnel | URL-typ | Installation |
-|---|---|---|
-| **Cloudflare** | Slumpmässig (auto) | Placera `cloudflared.exe` i `tools/` |
-| **Pinggy** | Stabil | Kräver SSH-nyckel (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → slå på Developer mode, sedan Create → klistra in adressen → Authentication: none.
+- **Claude** (claude.ai eller skrivbordsappen): Settings → Connectors → Add custom connector → klistra in adressen.
+- **Gemini**: Gemini CLI ansluter till MCP-servrar (`"httpUrl"` i dess `settings.json`). Gemini-webbappen hade inga egna konnektorer när detta skrevs.
 
-Servern autoupptäcker vilken som är tillgänglig. Starta om servern för en ny Cloudflare-URL eller använd Pinggy för en permanent URL.
+DevSpace har testats med ChatGPT. Claude och Gemini följer samma MCP-standard men har ännu inte testats med DevSpace.
 
----
+Menynamnen i AI-apparna kan skilja sig åt beroende på version och språk.
 
-## Skalstöd
+## Vad AI:n kan göra
 
-| OS | Standard | Alternativ |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / valfritt skal |
-| **macOS** | bash | `sh` / `zsh` |
+AI:n öppnar en av dina projektmappar som arbetsyta och använder sedan dessa verktyg:
 
-Ställ in `"shell"` i config.json eller välj i GUI:t.
-
----
+| Verktyg | Vad det gör |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Öppnar en projektmapp (och läser dess `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Läser filer, skriver dem, ändrar delar av dem. |
+| `mkdir`, `move`, `ls` | Skapar mappar, flyttar eller byter namn, listar innehåll. |
+| `grep`, `glob` | Söker i innehåll och filnamn. |
+| `bash`, `bash_jobs` | Kör kommandon (PowerShell som standard; cmd, pwsh eller bash om du väljer det), även långa i bakgrunden, som du kan stoppa från fönstret. |
 
 ## Säkerhet
 
-- **Sökvägsbegränsning** — alla filoperationer valideras mot tillåtna rötter
-- **Valfri tunnel** — Cloudflare-tunnel skyddar mot direkt exponering
-- **Inga uppladdningar till tredje part** — din kod lämnar aldrig din dator
+- **Den hemliga sökvägen.** Den offentliga adressen slutar med `/mcp/<secret>`. Förfrågningar genom tunneln utan den får `404`. Det håller främlingar som hittar tunneladressen ute. Behandla hela adressen som ett lösenord. Om den läcker klickar du på **Skapa ny** under **Inställningar** och klistrar in den nya adressen i AI-appen.
+- **Åtkomst till hela disken är standard.** Med "Hela datorn" kan AI:n läsa och skriva i vilken mapp som helst på dina enheter, inte bara i det öppna projektet. Lagringsplatser för uppgifter (SSH-nycklar, webbläsarens lösenord och liknande) och DevSpaces egna inställningar blockeras alltid. För att begränsa åtkomsten väljer du **Angivna mappar** eller **Endast projekt**. All åtkomst utanför projektet registreras i `.devspace-state\outside-access.log`.
+- **Kommandon körs som du.** Verktyget `bash` kör kommandon med rättigheterna på ditt Windows-konto. Anslut bara AI-appar du litar på, och håll koll på loggen.
+- **Endast lokalt.** Med `provider = 'off'` går ingenting att nå utifrån; servern lyssnar på `127.0.0.1`.
 
----
+## Uppdateringar
 
-## Bygga från Källkod
+**Inställningar → Uppdateringar → Sök efter uppdateringar** tittar på [GitHub-utgåvorna](https://github.com/snakex21/devspace-go/releases) för det här förrådet. Med "Sök när DevSpace startar (högst en gång per dag)" på (standard) tittar den högst en gång om dagen och säger bara till; inget installeras utan att du klickar.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Ladda ner och installera** laddar ner `devspace-gui.exe`, `devspace.exe` och `SHA256SUMS` och kontrollerar båda filerna mot summorna. Om en summa inte stämmer ändras ingenting. Därefter stängs DevSpace, filerna ersätts, de tidigare behålls som `.old` och det startar igen. **Nyheter** visar versionsanteckningarna. **Återställ föregående version** återställer `.old`-filerna.
 
-# Bygg allt (alla plattformar)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Din `devspace.toml` och mappen `.devspace-state` berörs inte av en uppdatering.
 
-# Bygg endast för aktuell plattform
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Felsökning
 
----
+| Problem | Vad du gör |
+|---|---|
+| "Port 7676 is in use" | Ett annat program använder porten. Fönstret anger vilket; välj en annan port under **Inställningar**, eller stäng det andra programmet. Om det är en annan DevSpace, använd Ta över. |
+| Tunneln startar inte | Kontrollera loggen (filtret Anslutning). För ngrok: finns `ngrok.exe` i `tools`, är authtoken sparad, är domänen rätt? DevSpace provar då nästa tunnel. |
+| AI-appen kan inte ansluta | Kopiera adressen igen (den måste sluta med din hemliga sökväg), kontrollera att tillståndet är "Körs" och att tunneln visar "ngrok — fungerar". Med en slumpmässig tunnel ändras adressen vid varje start. |
+| Adressen ändrades efter en omstart | Använd en stabil tunnel: ngrok med statisk domän eller en permanent Cloudflare-adress. |
+| Inställningarna blev fel | **Inställningar** → **Återställ** → **Återställ standardinställningar**. Den gamla filen finns kvar som `devspace.toml.bak-...`. |
+| DevSpace kraschade | Den startar om av sig själv och visar en kort rapport nästa gång. Hela loggen finns i `.devspace-state\logs`. |
 
-## Plattformsstöd
+## Bygga från källkod
 
-| Plattform | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (kompilera naturligt) |
-| **macOS Intel** | ✅ | 🔧 (kompilera naturligt) |
-| **macOS M-chip** | ✅ | 🔧 (kompilera naturligt) |
-
-GUI kräver Fyne (OpenGL) — kan inte korskompileras. Servern kompileras överallt.
-
----
-
-## Projektstruktur
+DevSpace 3 är skrivet i [Zig](https://ziglang.org) 0.15.2 och har inga andra beroenden.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCP-server
-│   └── devspace-gui/       ← Skrivbordskonfigurator GUI (Fyne)
-├── internal/
-│   ├── config/             ← Portabelt konfigurationssystem
-│   ├── locales/            ← Översättningar till 47 språk
-│   ├── logger/             ← Strukturerad loggning (zerolog)
-│   ├── server/             ← HTTP + MCP + tunnelorkestrering
-│   ├── skills/             ← AGENTS.md / färdighetsupptäckt
-│   ├── store/              ← SQLite-arbetsytesessioner
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Arbetsyte- och sökvägsvalidering
-├── scripts/
-│   ├── windows/            ← PowerShell-byggskript
-│   └── unix/               ← Bash + Makefile-byggskript
-├── readme/                 ← Översättningar av denna fil (47 språk)
-├── build/                  ← Kompilerade binärer (alla plattformar)
-├── tools/                  ← cloudflared.exe, etc.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe och devspace.exe
+zig.cmd build test                     # enhetstester
+zig.cmd build -Doptimize=ReleaseSafe   # releasebygge
 ```
 
----
+`zig.cmd` kör den fastlåsta kompilatorn från `tools\` (se [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI- och motståndskraftstesterna finns i `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) och [docs/RESILIENCE.md](../docs/RESILIENCE.md) beskriver designen och testresultaten.
 
-Byggd i Go. Noll npm. Noll Node.js. En binär.
+Versioner före 3.0 skrevs i Go. Den koden finns i git-historiken (taggen eller commit:en före bytet); DevSpace 3 läser sin gamla `.devspace\config.json` en gång och skriver `devspace.toml` utifrån den.
+
+Se [NOTICE.md](../NOTICE.md) för licenser för medföljande delar.

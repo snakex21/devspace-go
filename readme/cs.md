@@ -1,224 +1,147 @@
-# Dev Space Go (Go Edition) - Čeština
+# DevSpace
 
-**Dejte ChatGPT a Claude bezpečný přístup k vašemu lokálnímu počítači. Proměňte jakéhokoli MCP hostitele ve svého parťáka pro programování.**
+**Nechte ChatGPT, Claude nebo jinou AI aplikaci pracovat v projektech na vašem vlastním počítači s Windows.**
 
-Dev Space Go je samo-hostovaný MCP server, který umožňuje AI asistentům číst, upravovat, vyhledávat a spouštět kód ve vašich skutečných lokálních projektech — vaše soubory, vaše nástroje, váš terminál — bez nahrávání čehokoli třetí straně. Spustíte ho na svém počítači, vystavíte ho přes tunel, který ovládáte.
+DevSpace je malý lokální MCP server pro Windows. Vaše AI aplikace se k němu připojí přes veřejný tunel a pak může číst, vyhledávat, upravovat a spouštět kód ve vašich lokálních složkách. Soubory zůstávají na vašem počítači a nic se nenahrává do žádné další služby: DevSpace pouze otevírá tunel a odpovídá na požadavky AI aplikace.
 
----
+![Okno DevSpace běžící na pozadí](../docs/img/en-overview-dark.png)
+
+[English](../README.md) · [Polski](pl.md) · [další jazyky](../README.md)
 
 ## Obsah
 
-- [Rychlý Start](#rychlý-start)
-- [Instalace](#instalace)
-- [Co AI Umí](#co-ai-umí)
-- [Konfigurace](#konfigurace)
-- [Tunel (Vzdálený Přístup)](#tunel-vzdálený-přístup)
-- [Podpora Shellu](#podpora-shellu)
+- [Rychlý start](#rychlý-start)
+- [Okno](#okno)
+- [Nastavení](#nastavení)
+- [Tunely a jejich pořadí](#tunely-a-jejich-pořadí)
+- [Připojení ChatGPT, Claude a Gemini](#připojení-chatgpt-claude-a-gemini)
+- [Co umí AI](#co-umí-ai)
 - [Zabezpečení](#zabezpečení)
-- [Sestavení ze Zdrojového Kódu](#sestavení-ze-zdrojového-kódu)
-- [Podpora Platforem](#podpora-platforem)
-- [Struktura Projektu](#struktura-projektu)
+- [Aktualizace](#aktualizace)
+- [Řešení problémů](#řešení-problémů)
+- [Sestavení ze zdrojového kódu](#sestavení-ze-zdrojového-kódu)
 
-### 🌍 Překlady
+## Rychlý start
 
-| Jazyk | | Jazyk | | Jazyk | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Stáhněte `devspace-gui.exe` ze stránky [Releases](https://github.com/snakex21/devspace-go/releases) a uložte ho do vlastní složky, například `C:\DevSpace`. `devspace.exe` je stejný server bez okna, pro konzoli.
+2. Pro stabilní veřejnou adresu si založte bezplatný účet na [ngrok](https://ngrok.com). Umístěte `ngrok.exe` do složky `tools` vedle DevSpace, jednou spusťte `ngrok config add-authtoken <váš token>` a zkopírujte si svou bezplatnou statickou doménu (například `name.ngrok-free.app`) z ovládacího panelu ngrok.
+3. Dvakrát klikněte na `devspace-gui.exe`. Při prvním spuštění vedle sebe vytvoří okomentovaný soubor `devspace.toml` a spustí server i tunel.
+4. Na kartě **Nastavení** přidejte složky svých projektů a vložte doménu ngrok, poté klikněte na **Uložit** a **Restartovat**.
+5. Klikněte na **Kopírovat** vedle „Adresa MCP serveru“ a tuto adresu přidejte do své AI aplikace (viz [Připojení](#připojení-chatgpt-claude-a-gemini)).
 
----
+Není třeba žádný instalátor ani příkazový řádek. Všechna nastavení jsou v okně a v souboru `devspace.toml`; obě místa zůstávají synchronizovaná.
 
-## Rychlý Start
+## Okno
 
-### 1. Stáhnout
-Vyberte svou platformu z [Vydání](../../releases) nebo sestavte ze zdrojového kódu:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Přehled** zobrazuje:
 
-### 2. Konfigurovat (GUI nebo text)
-```bash
-devspace-gui                  # Desktopový konfigurátor (GUI)
-devspace init                 # Textový konfigurátor
-```
+- **Adresa MCP serveru**: veřejnou adresu se skrytou cestou. Zůstává skrytá, dokud neklikněte na **Zobrazit**; **Kopírovat** ji zkopíruje;
+- použitý **Tunel** a jeho stav;
+- **Místní adresa** (`http://127.0.0.1:7676/mcp`) a soubor s nastavením;
+- **Spustit**, **Zastavit** a **Restartovat**, a také **Jak se připojit?**;
+- **Protokol**: jeden řádek pro každé volání nástroje, které AI provede (co, kde, výsledek a čas), a dále zprávy o připojení a chyby. Filtrujte jej pomocí Vše / Nástroje / Připojení / Chyby, nebo v něm vyhledávejte.
 
-### 3. Spustit
-```bash
-devspace                      # Spustí server. Automaticky detekuje konfiguraci.
-```
+![Jak se připojit](../docs/img/en-help.png)
 
-Tím se také automaticky spustí Cloudflare tunel, pokud je `cloudflared` nalezen v `tools/`.
+Pokud na stejném portu již běží jiný DevSpace (například konzolová verze), okno to oznámí a nabídne **Převzít** nebo **Jen zobrazit**.
 
-### 4. Připojte svého MCP klienta
-```
-https://VÁŠ-TUNEL.trycloudflare.com/mcp
-```
-Nebo lokálně: `http://127.0.0.1:7676/mcp`
+DevSpace se může spouštět spolu s Windows (zástupce ve složce Po spuštění) a může zůstat v oznamovací oblasti. Ikona v oznamovací oblasti zobrazuje stav a její nabídka obsahuje Zobrazit, Kopírovat adresu, Restartovat a Ukončit.
 
----
+## Nastavení
 
-## Instalace
+![Nastavení](../docs/img/en-settings-dark.png)
 
-Žádný Node.js, žádný npm, žádný Python. Jediný binární soubor.
-
-| Platforma | Stažení |
+| Sekce | Co nastavujete |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: zkompilujte nativně) |
-| **macOS Intel** | `devspace` (GUI: zkompilujte nativně) |
-| **macOS M-čip** | `devspace` (GUI: zkompilujte nativně) |
+| Místní adresa | Naslouchací adresa (`127.0.0.1` = pouze tento počítač, doporučeno) a port (výchozí `7676`). |
+| Složky | Složky projektů, které AI smí otevřít; první je výchozí. **Přístup mimo projekt**: Celý počítač (výchozí), Vybrané složky nebo Pouze projekt. |
+| Vzhled a jazyk | 48 jazyků (nebo jazyk Windows), motiv Světlý, Tmavý nebo Podle systému, podrobnost záznamu. |
+| Spustit | Spustit server a tunel při otevření okna (výchozí zapnuto); spouštět spolu s Windows; ponechat ikonu v oznamovací oblasti. |
+| Tunel | Pořadí tunelů, doména ngrok a cesta k `ngrok.exe`, trvalá adresa Cloudflare a její token, skrytá cesta. |
+| Aktualizace | Zkontrolovat aktualizace a zda kontrolovat při spuštění (nejvýše jednou denně). |
+| Obnovit | **Obnovit výchozí nastavení**: aktuální soubor se uloží jako `devspace.toml.bak-<datum-čas>`; skrytá cesta zůstane, pokud si nevyžádáte novou. Každá sekce má také vlastní odkaz **Obnovit výchozí**. |
 
-Vyžaduje **Go 1.23+** pouze při sestavování ze zdrojového kódu.
+Změny se ukládají tlačítkem **Uložit**. Některé z nich (port, tunel) se projeví až po **Restartovat**; okno vás na to upozorní.
 
----
+## Tunely a jejich pořadí
 
-## Co AI Umí
+AI aplikace běží v cloudu, potřebuje tedy veřejnou adresu HTTPS, která vede k vašemu počítači. DevSpace zkouší tunely odshora seznamu a použije první, který funguje:
 
-Po připojení může AI otevřít jednu z vašich schválených složek projektu jako pracovní prostor:
+![Pořadí tunelů](../docs/img/en-tunnels-dark.png)
 
-- **Číst, zapisovat a upravovat** soubory uvnitř pracovního prostoru
-- **Vyhledávat kód** pomocí regexu a prohlížet adresáře
-- **Spouštět příkazy shellu** (PowerShell na Windows, bash na Unixu)
-- **Objevovat instrukce projektu** z `AGENTS.md` / `CLAUDE.md`
-- **Automaticky konfigurovat** pomocí přenosného `.devspace/config.json`
-
-8 MCP nástrojů: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfigurace
-
-Veškerá konfigurace je **ve stejné složce jako spustitelný soubor** (přenosná):
-
-```
-.devspace/
-└── config.json       ← povolené kořeny, port, shell, jazyk
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Pole | Výchozí | Popis |
+| Tunel | Adresa | Co potřebuje |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Automatická detekce z OS. Podporuje 47 jazyků |
-| `toolMode` | `full` | `full` (všechny nástroje) nebo `minimal` (pouze shell pro vyhledávání) |
-| `toolNaming` | `short` | `short` (read, write) nebo `legacy` (read_file, write_file) |
+| Trvalá adresa Cloudflare | Vlastní název hostitele, nikdy se nemění | Doménu na Cloudflare a token tunelu z Cloudflare Zero Trust; `cloudflared.exe` ve složce `tools`. |
+| **ngrok (doporučeno)** | Vaše bezplatná statická doména, nikdy se nemění | Bezplatný účet ngrok, `ngrok.exe` ve složce `tools`, authtoken uložený příkazem `ngrok config add-authtoken` a doména v Nastavení. |
+| Rychlý tunel Cloudflare | Náhodná, při každém spuštění nová | `cloudflared.exe` ve složce `tools`. Bez účtu. |
+| pinggy | Náhodná, při každém spuštění nová | `ssh.exe` (součást Windows). Bez účtu; bezplatné relace jsou časově omezené. |
 
-Nejsou potřeba žádné proměnné prostředí — vše je v přenosném konfiguračním souboru.
+Stabilní adresa je důležitá: s náhodnou adresou musíte po každém restartu vložit novou adresu do AI aplikace. Proto je doporučeným řešením ngrok s bezplatnou statickou doménou. Zrušením zaškrtnutí tunel přeskočíte, šipkami změníte pořadí, nebo v `devspace.toml` nastavte `provider = 'off'`, aby DevSpace fungoval pouze lokálně.
 
----
+Když tunel výpadne (uspání, změna sítě, limit poskytovatele), DevSpace to zjistí a znovu se připojí, případně přejde na další tunel.
 
-## Tunel (Vzdálený Přístup)
+## Připojení ChatGPT, Claude a Gemini
 
-Pro webovou verzi ChatGPT (vyžaduje HTTPS), Dev Space Go automaticky spouští tunel:
+Zkopírujte **Adresa MCP serveru** z okna. Vypadá takto: `https://name.ngrok-free.app/mcp/<secret>`. Přidejte ji do své AI aplikace jako vzdálený MCP server. DevSpace používá přenos Streamable HTTP a nevyžaduje přihlášení (OAuth).
 
-| Tunel | Typ URL | Nastavení |
-|---|---|---|
-| **Cloudflare** | Náhodné (auto) | Vložte `cloudflared.exe` do `tools/` |
-| **Pinggy** | Stabilní | Potřebuje SSH klíč (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → zapněte Developer mode, pak Create → vložte adresu → Authentication: none.
+- **Claude** (claude.ai nebo desktopová aplikace): Settings → Connectors → Add custom connector → vložte adresu.
+- **Gemini**: Gemini CLI se připojuje k MCP serverům (`"httpUrl"` v jeho `settings.json`). Webová aplikace Gemini v době psaní nabízela vlastní konektory jen omezeně.
 
-Server automaticky detekuje, který je k dispozici. Restartujte server pro novou Cloudflare URL nebo použijte Pinggy pro trvalou URL.
+Názvy nabídek v AI aplikacích se mohou lišit podle verze a jazyka.
 
----
+DevSpace byl testován s ChatGPT. Claude a Gemini používají stejný standard MCP, ale s DevSpace zatím otestovány nebyly.
 
-## Podpora Shellu
+## Co umí AI
 
-| OS | Výchozí | Alternativy |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / jakýkoli shell |
-| **macOS** | bash | `sh` / `zsh` |
+AI otevře jednu z vašich složek projektů jako pracovní prostor a poté používá tyto nástroje:
 
-Nastavte `"shell"` v config.json nebo vyberte v GUI.
-
----
+| Nástroj | Co dělá |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Otevře složku projektu (a přečte její `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Čte soubory, zapisuje je, mění jejich části. |
+| `mkdir`, `move`, `ls` | Vytváří složky, přesouvá nebo přejmenovává, vypisuje obsah. |
+| `grep`, `glob` | Vyhledává v obsahu a v názvech souborů. |
+| `bash`, `bash_jobs` | Spouští příkazy (výchozí PowerShell; cmd, pwsh nebo bash podle volby), i dlouhé na pozadí, které lze zastavit z okna. |
 
 ## Zabezpečení
 
-- **Omezení cesty** — všechny souborové operace jsou validovány proti povoleným kořenům
-- **Volitelný tunel** — Cloudflare tunel chrání před přímým vystavením
-- **Žádná nahrávání třetím stranám** — váš kód nikdy neopouští váš počítač
+- **Skrytá cesta.** Veřejná adresa končí na `/mcp/<secret>`. Požadavky přes tunel bez ní dostanou `404`. Odradí to cizí osoby, které by adresu tunelu našly. Celou adresu berte jako heslo. Pokud unikne, klikněte v Nastavení na **Vygenerovat novou** a novou adresu vložte do AI aplikace.
+- **Plný přístup k disku je výchozí.** V režimu „Celý počítač“ může AI číst a zapisovat v libovolné složce na vašich discích, ne jen v otevřeném projektu. Úložiště přihlašovacích údajů (klíče SSH, hesla z prohlížeče a podobně) a vlastní nastavení DevSpace jsou vždy blokována. Přístup omezíte volbou **Vybrané složky** nebo **Pouze projekt**. Každý přístup mimo projekt se zaznamená do souboru `.devspace-state\outside-access.log`.
+- **Příkazy běží pod vaším účtem.** Nástroj `bash` spouští příkazy s oprávněními vašeho účtu ve Windows. Připojujte pouze AI aplikace, kterým důvěřujete, a sledujte záznam.
+- **Pouze lokálně.** Při `provider = 'off'` nelze nic zvenku dosáhnout; server naslouchá na `127.0.0.1`.
 
----
+## Aktualizace
 
-## Sestavení ze Zdrojového Kódu
+**Nastavení → Aktualizace → Zkontrolovat aktualizace** kontroluje [vydání na GitHubu](https://github.com/snakex21/devspace-go/releases) tohoto repozitáře. Při zapnutém „Kontrolovat při spuštění DevSpace (nejvýše jednou denně)“ (výchozí) kontroluje nejvýše jednou denně a pouze vás informuje; bez vašeho kliknutí se nic nainstaluje.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Stáhnout a nainstalovat** stáhne `devspace-gui.exe`, `devspace.exe` a `SHA256SUMS` a ověří oba soubory podle kontrolních součtů. Pokud součet nesouhlasí, nic se nezmění. Jinak se DevSpace ukončí, nahradí své soubory, předchozí ponechá jako `.old` a znovu se spustí. **Co je nového** zobrazí poznámky k vydání. **Obnovit předchozí verzi** obnoví soubory `.old`.
 
-# Sestavit vše (všechny platformy)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Váš soubor `devspace.toml` ani složka `.devspace-state` aktualizací nejsou dotčeny.
 
-# Sestavit pouze pro aktuální platformu
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Řešení problémů
 
----
+| Problém | Co dělat |
+|---|---|
+| „Port 7676 is in use“ | Port používá jiný program. Okno jej uvede; zvolte jiný port v Nastavení, nebo druhý program zavřete. Pokud jde o jiný DevSpace, použijte Převzít. |
+| Tunel se nespustí | Zkontrolujte záznam (filtr Připojení). U ngrok: je `ngrok.exe` ve složce `tools`, je uložen authtoken, je doména správná? DevSpace pak zkusí další tunel. |
+| AI aplikace se nemůže připojit | Zkopírujte adresu znovu (musí končit vaší skrytou cestou), ověřte, že stav je „Běží“ a tunel zobrazuje „ngrok — funguje“. U náhodného tunelu se adresa při každém spuštění změní. |
+| Adresa se po restartu změnila | Použijte stabilní tunel: ngrok se statickou doménou nebo trvalou adresu Cloudflare. |
+| Nastavení se rozbilo | Nastavení → Obnovit → Obnovit výchozí nastavení. Starý soubor zůstane jako `devspace.toml.bak-...`. |
+| DevSpace spadl | Sám se znovu spustí a při dalším spuštění zobrazí krátkou zprávu. Úplný záznam je ve složce `.devspace-state\logs`. |
 
-## Podpora Platforem
+## Sestavení ze zdrojového kódu
 
-| Platforma | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (zkompilujte nativně) |
-| **macOS Intel** | ✅ | 🔧 (zkompilujte nativně) |
-| **macOS M-čip** | ✅ | 🔧 (zkompilujte nativně) |
-
-GUI vyžaduje Fyne (OpenGL) — nelze křížově kompilovat. Server se zkompiluje všude.
-
----
-
-## Struktura Projektu
+DevSpace 3 je napsán v jazyce [Zig](https://ziglang.org) 0.15.2 a nemá žádné další závislosti.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCP server
-│   └── devspace-gui/       ← Desktopový GUI konfigurátor (Fyne)
-├── internal/
-│   ├── config/             ← Přenosný konfigurační systém
-│   ├── locales/            ← Překlady do 47 jazyků
-│   ├── logger/             ← Strukturované logování (zerolog)
-│   ├── server/             ← HTTP + MCP + orchestrace tunelu
-│   ├── skills/             ← AGENTS.md / objevování dovedností
-│   ├── store/              ← SQLite relace pracovního prostoru
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Pracovní prostor a validace cesty
-├── scripts/
-│   ├── windows/            ← PowerShell skript pro sestavení
-│   └── unix/               ← Bash + Makefile skripty pro sestavení
-├── readme/                 ← Překlady tohoto souboru (47 jazyků)
-├── build/                  ← Zkompilované binární soubory (všechny platformy)
-├── tools/                  ← cloudflared.exe, atd.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` spouští připnutý kompilátor z `tools\` (viz [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Testy grafického rozhraní a odolnosti jsou v `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) a [docs/RESILIENCE.md](../docs/RESILIENCE.md) popisují návrh a výsledky testů.
 
-Postaveno v Go. Nula npm. Nula Node.js. Jeden binární soubor.
+Verze před 3.0 byly napsány v jazyce Go. Tento kód je v historii gitu (tag nebo commit před přechodem); DevSpace 3 jednou přečte starý soubor `.devspace\config.json` a podle něj vytvoří `devspace.toml`.
+
+Licence přibalených částí najdete v souboru [NOTICE.md](../NOTICE.md).

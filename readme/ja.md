@@ -1,224 +1,147 @@
-# Dev Space Go (Go版)
+# DevSpace
 
-**ChatGPTとClaudeにあなたのローカルマシンへの安全なアクセスを提供します。任意のMCPホストをコーディングパートナーに変えましょう。**
+[English](../README.md) · [Polski](pl.md) · [他の言語](../README.md)
 
-Dev Space Goは自己ホスト型のMCPサーバーで、AIアシスタントが実際のローカルプロジェクト内でファイルの読み取り、編集、検索、コードの実行を行えるようにします — あなたのファイル、あなたのツール、あなたのターミナル — サードパーティに何もアップロードすることなく。あなたのマシン上で実行し、あなたが制御するトンネルを通じて公開し.
+**ChatGPT、Claude、その他のAIアプリに、お使いのWindowsパソコン上のプロジェクトで作業させましょう。**
 
----
+DevSpaceはWindows向けの小さなローカルMCPサーバーです。AIアプリは公開トンネルを経由してこれに接続し、ローカルフォルダー内のコードを読み取り、検索し、編集し、実行できます。ファイルはお使いのパソコンに残り、追加のサービスにアップロードされることはありません。DevSpaceはトンネルを開き、AIアプリのリクエストに応答するだけです。
+
+![DevSpaceのウィンドウ（実行中）](../docs/img/en-overview-dark.png)
 
 ## 目次
 
 - [クイックスタート](#クイックスタート)
-- [インストール](#インストール)
-- [AIができること](#aiができること)
+- [ウィンドウ](#ウィンドウ)
 - [設定](#設定)
-- [トンネル（リモートアクセス）](#トンネルリモートアクセス)
-- [シェルサポート](#シェルサポート)
+- [トンネルとその順序](#トンネルとその順序)
+- [ChatGPT、Claude、Geminiへの接続](#chatgptclaudegeminiへの接続)
+- [AIができること](#aiができること)
 - [セキュリティ](#セキュリティ)
+- [アップデート](#アップデート)
+- [トラブルシューティング](#トラブルシューティング)
 - [ソースからのビルド](#ソースからのビルド)
-- [プラットフォームサポート](#プラットフォームサポート)
-- [プロジェクト構造](#プロジェクト構造)
-
-### 🌍 翻訳
-
-| 言語 | | 言語 | | 言語 | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
-
----
 
 ## クイックスタート
 
-### 1. ダウンロード
-[Releases](../../releases)からお使いのプラットフォームを選択するか、ソースからビルドします：
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+1. [Releases](https://github.com/snakex21/devspace-go/releases)から`devspace-gui.exe`をダウンロードし、専用のフォルダー（例: `C:\DevSpace`）に置きます。`devspace.exe`は、コンソール用のウィンドウのない同じサーバーです。
+2. 固定の公開アドレスを得るには、無料の[ngrok](https://ngrok.com)アカウントを取得します。`ngrok.exe`をDevSpaceの隣にある`tools`フォルダーに置き、`ngrok config add-authtoken <your token>`を一度実行して、ngrokのダッシュボードから無料の固定ドメイン（例: `name.ngrok-free.app`）をコピーします。
+3. `devspace-gui.exe`をダブルクリックします。初回起動時に、隣にコメント付きの`devspace.toml`を書き出し、サーバーとトンネルを起動します。
+4. **設定**で、プロジェクトのフォルダーを追加し、ngrokのドメインを貼り付けてから、**保存**と**再起動**をクリックします。
+5. "MCP サーバーのアドレス"の横にある**コピー**をクリックし、そのアドレスをAIアプリに追加します（[接続](#chatgptclaudegeminiへの接続)を参照）。
 
-### 2. 設定（GUIまたはテキスト）
-```bash
-devspace-gui                  # デスクトップ設定ツール（GUI）
-devspace init                 # テキストベース設定ツール
-```
+インストーラーもコマンドラインも必要ありません。すべての設定はウィンドウと`devspace.toml`にあり、両者は同期されています。
 
-### 3. 実行
-```bash
-devspace                      # サーバーを起動。設定を自動検出します。
-```
+## ウィンドウ
 
-`tools/`に`cloudflared`が見つかった場合、Cloudflareトンネルも自動的に開始します。
+**概要**には次の内容が表示されます。
 
-### 4. MCPクライアントを接続
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-またはローカル：`http://127.0.0.1:7676/mcp`
+- **MCP サーバーのアドレス**: 秘密のパスを含む公開アドレス。**表示**をクリックするまで隠れています。**コピー**でコピーできます。
+- 使用中の**トンネル**とその状態。
+- **ローカルアドレス**（`http://127.0.0.1:7676/mcp`）と設定ファイル。
+- **開始**、**停止**、**再起動**、および**接続方法は？**。
+- **ログ**: AIが行ったツール呼び出しごとに1行（何を、どこで、結果、時刻）と、接続メッセージやエラー。すべて / ツール / 接続 / エラーで絞り込んだり、検索したりできます。
 
----
+![接続方法](../docs/img/en-help.png)
 
-## インストール
+同じポートで別のDevSpace（コンソール版など）がすでに動いている場合、ウィンドウがそれを知らせ、**引き継ぐ**または**表示のみ**を提示します。
 
-Node.js不要、npm不要、Python不要。シングルバイナリです。
-
-| プラットフォーム | ダウンロード |
-|---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace`（GUI：ネイティブコンパイル） |
-| **macOS Intel** | `devspace`（GUI：ネイティブコンパイル） |
-| **macOS M-chip** | `devspace`（GUI：ネイティブコンパイル） |
-
-ソースからビルドする場合のみ **Go 1.23以上** が必要です。
-
----
-
-## AIができること
-
-接続後、AIは承認されたプロジェクトフォルダの1つをワークスペースとして開くことができます：
-
-- ワークスペース内のファイルの **読み取り、書き込み、編集**
-- 正規表現による **コード検索** とディレクトリの検査
-- **シェルコマンドの実行**（WindowsではPowerShell、Unixではbash）
-- `AGENTS.md` / `CLAUDE.md`からの **プロジェクト指示の発見**
-- ポータブルな `.devspace/config.json` による **自動設定**
-
-8つのMCPツール：`open_workspace`、`read`、`write`、`edit`、`grep`、`glob`、`ls`、`bash`
-
----
+DevSpaceはWindowsと一緒に起動するよう設定でき（スタートアップフォルダーのショートカット）、通知領域に常駐させることもできます。トレイアイコンは状態を表示し、そのメニューには表示、アドレスをコピー、再起動、終了があります。
 
 ## 設定
 
-すべての設定は **実行ファイルと同じフォルダ** に保存されます（ポータブル）：
+![設定](../docs/img/en-settings-dark.png)
 
-```
-.devspace/
-└── config.json       ← 許可されたルート、ポート、シェル、言語、認証
-```
+| セクション | 設定内容 |
+|---|---|
+| ローカルアドレス | 待ち受けアドレス（`127.0.0.1` = このパソコンのみ、推奨）とポート（既定は`7676`）。 |
+| フォルダー | AIが開いてよいプロジェクトフォルダー。最初のものが既定です。**プロジェクト外のアクセス**: コンピューター全体（既定）、指定したフォルダー、またはプロジェクトのみ。 |
+| 外観と言語 | 48言語（またはWindowsの言語）、ライト、ダーク、システムのテーマ、ログの詳しさ。 |
+| 開始 | ウィンドウを開いたときにサーバーとトンネルを起動（既定はオン）。Windowsと一緒に起動。アイコンを通知領域に残す。 |
+| トンネル | トンネルの順序、ngrokのドメインと`ngrok.exe`のパス、固定のCloudflareアドレスとそのトークン、秘密のパス。 |
+| アップデート | アップデートを確認、および起動時に確認するかどうか（最大で1日1回）。 |
+| 復元 | **既定の設定に戻す**: 現在のファイルは`devspace.toml.bak-<date-time>`として残され、秘密のパスは新しいものを求めない限り維持されます。各セクションにも個別の**既定値に戻す**リンクがあります。 |
 
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
+変更は**保存**で保存されます。一部（ポート、トンネル）は**再起動**後に反映されます。ウィンドウがその旨を知らせます。
 
-| フィールド | デフォルト | 説明 |
+## トンネルとその順序
+
+AIアプリはクラウド上で動くため、お使いのパソコンに届く公開HTTPSアドレスが必要です。DevSpaceはリストの上から順にトンネルを試し、最初に動作したものを使います。
+
+![トンネルの順序](../docs/img/en-tunnels-dark.png)
+
+| トンネル | アドレス | 必要なもの |
 |---|---|---|
-| `shell` | `auto` | `auto`、`powershell`、`cmd`、`bash`、`sh` |
-| `lang` | `auto` | OSから自動検出。47言語をサポート |
-| `toolMode` | `full` | `full`（すべてのツール）または `minimal`（検索用シェルのみ） |
-| `toolNaming` | `short` | `short`（read, write）または `legacy`（read_file, write_file） |
+| 固定のCloudflareアドレス | 自分のホスト名、変わりません | Cloudflareのドメインと、Cloudflare Zero Trustのトンネルトークン。`tools`フォルダーの`cloudflared.exe`。 |
+| **ngrok（推奨）** | 無料の固定ドメイン、変わりません | 無料のngrokアカウント、`tools`フォルダーの`ngrok.exe`、`ngrok config add-authtoken`で保存したauthtoken、および設定のドメイン。 |
+| 簡易Cloudflareトンネル | ランダム、起動のたびに新しくなります | `tools`フォルダーの`cloudflared.exe`。アカウントは不要。 |
+| pinggy | ランダム、起動のたびに新しくなります | `ssh.exe`（Windowsに組み込み）。アカウントは不要。無料のセッションは時間制限があります。 |
 
-環境変数は不要 — すべてがポータブルな設定ファイルに含まれています。
+安定したアドレスは重要です。ランダムなアドレスだと、再起動のたびにAIアプリへ新しいアドレスを貼り直す必要があります。そのため、無料の固定ドメインを使うngrokが推奨の選択肢です。トンネルを使わない場合はチェックを外し、矢印で順序を変えられます。DevSpaceをローカルのみで動かすには、`devspace.toml`で`provider = 'off'`を設定します。
 
----
+トンネルが切れた場合（スリープ、ネットワークの変更、提供元の制限など）、DevSpaceはそれを検知して再接続し、必要に応じて次のトンネルに切り替えます。
 
-## トンネル（リモートアクセス）
+## ChatGPT、Claude、Geminiへの接続
 
-ChatGPT Web版（HTTPS必須）向けに、Dev Space Goは自動的にトンネルを開始します：
+ウィンドウから**MCP サーバーのアドレス**をコピーします。形式は`https://name.ngrok-free.app/mcp/<secret>`です。これをAIアプリにリモートMCPサーバーとして追加します。DevSpaceはStreamable HTTPトランスポートを使い、サインイン（OAuth）は不要です。
 
-| トンネル | URLタイプ | セットアップ |
-|---|---|---|
-| **Cloudflare** | ランダム（自動） | `cloudflared.exe` を `tools/` に配置 |
-| **Pinggy** | 安定 | SSHキーが必要（`ssh-keygen`） |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → Developer modeをオンにし、次にCreate → アドレスを貼り付け → Authentication: none。
+- **Claude**（claude.aiまたはデスクトップアプリ）: Settings → Connectors → Add custom connector → アドレスを貼り付け。
+- **Gemini**: Gemini CLIはMCPサーバーに接続します（`settings.json`の`"httpUrl"`）。この文章の執筆時点では、Geminiのウェブアプリにはカスタムコネクターがありませんでした。
 
-サーバーは利用可能なものを自動検出します。新しいCloudflare URLが必要な場合はサーバーを再起動するか、固定URLにはPinggyを使用してください。
+AIアプリのメニュー名は、バージョンや言語によって異なる場合があります。
 
----
+DevSpaceはChatGPTで動作確認済みです。ClaudeとGeminiも同じMCP標準に従いますが、DevSpaceとの動作確認はまだ行っていません。
 
-## シェルサポート
+## AIができること
 
-| OS | デフォルト | 代替 |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / 任意のシェル |
-| **macOS** | bash | `sh` / `zsh` |
+AIはプロジェクトフォルダーの1つをワークスペースとして開き、次のツールを使います。
 
-config.jsonで `"shell"` を設定するか、GUIで選択してください。
-
----
+| ツール | 機能 |
+|---|---|
+| `open_workspace`、`open_default_workspace` | プロジェクトフォルダーを開く（その`AGENTS.md` / `CLAUDE.md`も読み込む）。 |
+| `read`、`write`、`edit` | ファイルの読み取り、書き込み、一部の変更。 |
+| `mkdir`、`move`、`ls` | フォルダーの作成、移動または名前変更、一覧表示。 |
+| `grep`、`glob` | 内容とファイル名の検索。 |
+| `bash`、`bash_jobs` | コマンドの実行（既定はPowerShell。cmd、pwsh、bashも選択可能）。長時間かかるコマンドはバックグラウンドで実行でき、ウィンドウから停止できます。 |
 
 ## セキュリティ
 
-- **パス制限** — すべてのファイル操作が許可されたルートに対して検証されます
-- **オプショナルトンネル** — Cloudflareトンネルが直接の露出から保護
-- **サードパーティへのアップロードなし** — コードがマシンから出ることはありません
+- **秘密のパス。** 公開アドレスは`/mcp/<secret>`で終わります。これなしでトンネル経由のリクエストを送ると`404`が返ります。トンネルのアドレスを見つけた第三者を防ぎます。アドレス全体をパスワードと同じように扱ってください。もし漏えいした場合は、設定で**新規生成**をクリックし、新しいアドレスをAIアプリに貼り付けてください。
+- **ディスク全体へのアクセスが既定です。** "コンピューター全体"では、AIは開いているプロジェクトだけでなく、ドライブ上のどのフォルダーでも読み書きできます。認証情報の保管場所（SSH鍵、ブラウザのパスワードなど）とDevSpace自身の設定は常にブロックされます。アクセスを制限するには、**指定したフォルダー**または**プロジェクトのみ**を選んでください。プロジェクトの外へのアクセスはすべて`.devspace-state\outside-access.log`に記録されます。
+- **コマンドはあなたとして実行されます。** `bash`ツールは、お使いのWindowsアカウントの権限でコマンドを実行します。信頼できるAIアプリだけを接続し、ログを確認してください。
+- **ローカルのみ。** `provider = 'off'`にすると、外部から到達できるものはなくなります。サーバーは`127.0.0.1`で待ち受けます。
 
----
+## アップデート
+
+**設定 → アップデート → アップデートを確認**は、このリポジトリの[GitHubのリリース](https://github.com/snakex21/devspace-go/releases)を確認します。"DevSpace の起動時に確認（1 日に最大 1 回）"がオン（既定）の場合、確認は最大で1日1回であり、通知するだけです。お使いがクリックしない限り、何もインストールされません。
+
+**ダウンロードしてインストール**は`devspace-gui.exe`、`devspace.exe`、`SHA256SUMS`をダウンロードし、2つのファイルをチェックサムと照合します。チェックサムが一致しなければ、何も変わりません。一致すると、DevSpaceは終了し、ファイルを置き換え、以前のファイルを`.old`として残して再起動します。**新機能**はリリースノートを表示します。**以前のバージョンに戻す**は`.old`ファイルを元に戻します。
+
+`devspace.toml`と`.devspace-state`フォルダーは、アップデートでは変更されません。
+
+## トラブルシューティング
+
+| 問題 | 対処法 |
+|---|---|
+| "Port 7676 is in use" | 別のプログラムがそのポートを使用しています。ウィンドウにその名前が表示されます。設定で別のポートを選ぶか、そのプログラムを終了してください。別のDevSpaceであれば、引き継ぐを使ってください。 |
+| トンネルが起動しない | ログを確認してください（接続で絞り込み）。ngrokの場合: `ngrok.exe`は`tools`にありますか、authtokenは保存されていますか、ドメインは正しいですか？ DevSpaceは次のトンネルを試します。 |
+| AIアプリが接続できない | アドレスを改めてコピーし直してください（秘密のパスで終わっている必要があります）。状態が"実行中"であること、トンネルに"ngrok — 動作中"と表示されていることを確認してください。ランダムなトンネルでは、起動のたびにアドレスが変わります。 |
+| 再起動後にアドレスが変わった | 安定したトンネルを使ってください。固定ドメインのngrok、または固定のCloudflareアドレスです。 |
+| 設定がおかしくなった | 設定 → 復元 → 既定の設定に戻す。古いファイルは`devspace.toml.bak-...`として残ります。 |
+| DevSpaceがクラッシュした | 自動的に再起動し、次回に短いレポートを表示します。完全なログは`.devspace-state\logs`にあります。 |
 
 ## ソースからのビルド
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
-
-# すべてをビルド（全プラットフォーム）
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
-
-# 現在のプラットフォーム向けのみビルド
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
-
----
-
-## プラットフォームサポート
-
-| プラットフォーム | サーバー | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧（ネイティブコンパイル） |
-| **macOS Intel** | ✅ | 🔧（ネイティブコンパイル） |
-| **macOS M-chip** | ✅ | 🔧（ネイティブコンパイル） |
-
-GUIはFyne（OpenGL）が必要 — クロスコンパイル不可。サーバーはどこでもコンパイル可能です。
-
----
-
-## プロジェクト構造
+DevSpace 3は[Zig](https://ziglang.org) 0.15.2で書かれており、他の依存関係はありません。
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCPサーバー
-│   └── devspace-gui/       ← デスクトップGUI設定ツール（Fyne）
-├── internal/
-│   ├── config/             ← ポータブル設定システム
-│   ├── locales/            ← 47言語の翻訳
-│   ├── logger/             ← 構造化ログ（zerolog）
-│   ├── server/             ← HTTP + MCP + トンネルオーケストレーション
-│   ├── skills/             ← AGENTS.md / スキル発見
-│   ├── store/              ← SQLite ワークスペースセッション
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← ワークスペースとパス検証
-├── scripts/
-│   ├── windows/            ← PowerShellビルドスクリプト
-│   └── unix/               ← Bash + Makefile ビルドスクリプト
-├── readme/                 ← このファイルの翻訳（47言語）
-├── build/                  ← コンパイル済みバイナリ（全プラットフォーム）
-├── tools/                  ← cloudflared.exe など
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd`は`tools\`から固定バージョンのコンパイラを実行します（[tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)を参照）。GUIと耐障害性のテストは`tests\`にあります。設計とテスト結果は[docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)、[docs/DESIGN.md](../docs/DESIGN.md)、[docs/RESILIENCE.md](../docs/RESILIENCE.md)に記載されています。
 
-Goで構築。npmゼロ。Node.jsゼロ。1つのバイナリ。
+3.0より前のバージョンはGoで書かれていました。そのコードはgitの履歴にあります（切り替え前のタグまたはコミット）。DevSpace 3は古い`.devspace\config.json`を一度読み込み、そこから`devspace.toml`を書き出します。
+
+同梱部分のライセンスについては[NOTICE.md](../NOTICE.md)を参照してください。

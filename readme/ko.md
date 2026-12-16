@@ -1,224 +1,147 @@
-# Dev Space Go (Go 에디션)
+# DevSpace
 
-**ChatGPT와 Claude에게 로컬 머신에 대한 안전한 액세스를 제공하세요. 모든 MCP 호스트를 코딩 파트너로 만드세요.**
+[English](../README.md) · [Polski](pl.md) · [다른 언어](../README.md)
 
-Dev Space Go는 AI 어시스턴트가 실제 로컬 프로젝트에서 파일을 읽고, 편집하고, 검색하고, 코드를 실행할 수 있게 해주는 자체 호스팅 MCP 서버입니다 — 여러분의 파일, 여러분의 도구, 여러분의 터미널 — 서드파티에 아무것도 업로드하지 않고요. 여러분의 머신에서 실행하고, 여러분이 제어하는 터널을 통해 노출하며.
+**ChatGPT, Claude 또는 다른 AI 앱이 여러분의 Windows 컴퓨터에 있는 프로젝트에서 작업하도록 하세요.**
 
----
+DevSpace는 Windows용 작은 로컬 MCP 서버입니다. AI 앱은 공개 터널을 통해 이 서버에 연결한 뒤, 여러분의 로컬 폴더에 있는 코드를 읽고, 검색하고, 편집하고, 실행할 수 있습니다. 파일은 여러분의 컴퓨터에 그대로 남으며, 추가 서비스에 아무것도 업로드되지 않습니다. DevSpace는 터널을 열고 AI 앱의 요청에 응답할 뿐입니다.
+
+![실행 중인 DevSpace 창](../docs/img/en-overview-dark.png)
 
 ## 목차
 
 - [빠른 시작](#빠른-시작)
-- [설치](#설치)
+- [창](#창)
+- [설정](#설정)
+- [터널과 그 순서](#터널과-그-순서)
+- [ChatGPT, Claude, Gemini 연결](#chatgpt-claude-gemini-연결)
 - [AI가 할 수 있는 일](#ai가-할-수-있는-일)
-- [구성](#구성)
-- [터널 (원격 액세스)](#터널-원격-액세스)
-- [셸 지원](#셸-지원)
 - [보안](#보안)
+- [업데이트](#업데이트)
+- [문제 해결](#문제-해결)
 - [소스에서 빌드하기](#소스에서-빌드하기)
-- [플랫폼 지원](#플랫폼-지원)
-- [프로젝트 구조](#프로젝트-구조)
-
-### 🌍 번역
-
-| 언어 | | 언어 | | 언어 | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
-
----
 
 ## 빠른 시작
 
-### 1. 다운로드
-[Releases](../../releases)에서 플랫폼을 선택하거나 소스에서 빌드하세요:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+1. [Releases](https://github.com/snakex21/devspace-go/releases)에서 `devspace-gui.exe`를 다운로드하여 별도의 폴더(예: `C:\DevSpace`)에 넣으세요. `devspace.exe`는 창 없이 콘솔에서 쓰는 같은 서버입니다.
+2. 고정된 공개 주소가 필요하면 무료 [ngrok](https://ngrok.com) 계정을 만드세요. `ngrok.exe`를 DevSpace 옆의 `tools` 폴더에 넣고, `ngrok config add-authtoken <your token>`을 한 번 실행한 뒤, ngrok 대시보드에서 무료 고정 도메인(예: `name.ngrok-free.app`)을 복사하세요.
+3. `devspace-gui.exe`를 더블 클릭하세요. 처음 시작하면 옆에 주석이 달린 `devspace.toml`을 만들고, 서버와 터널을 시작합니다.
+4. **설정**에서 프로젝트 폴더를 추가하고 ngrok 도메인을 붙여 넣은 다음, **저장**와 **다시 시작**를 클릭하세요.
+5. "MCP 서버 주소" 옆의 **복사**를 클릭하고, 그 주소를 AI 앱에 추가하세요([연결](#chatgpt-claude-gemini-연결) 참고).
 
-### 2. 구성 (GUI 또는 텍스트)
-```bash
-devspace-gui                  # 데스크톱 구성 도구 (GUI)
-devspace init                 # 텍스트 기반 구성 도구
-```
+설치 프로그램이나 명령줄은 필요 없습니다. 모든 설정은 창과 `devspace.toml`에 있으며, 둘은 항상 동기화됩니다.
 
-### 3. 실행
-```bash
-devspace                      # 서버 시작. 구성을 자동 감지합니다.
-```
+## 창
 
-`tools/`에 `cloudflared`가 있으면 Cloudflare 터널도 자동으로 시작됩니다.
+**개요**에는 다음이 표시됩니다.
 
-### 4. MCP 클라이언트 연결
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-또는 로컬에서: `http://127.0.0.1:7676/mcp`
+- **MCP 서버 주소**: 비밀 경로가 포함된 공개 주소. **표시**를 클릭하기 전까지 숨겨져 있으며, **복사**로 복사할 수 있습니다.
+- 사용 중인 **터널**과 그 상태.
+- **로컬 주소**(`http://127.0.0.1:7676/mcp`)과 설정 파일.
+- **시작**, **중지**, **다시 시작**, 그리고 **연결 방법은?**.
+- **로그**: AI가 호출한 도구마다 한 줄씩(무엇을, 어디서, 결과, 시간), 그리고 연결 메시지와 오류. 전체 / 도구 / 연결 / 오류로 걸러 보거나 검색할 수 있습니다.
 
----
+![연결 방법](../docs/img/en-help.png)
 
-## 설치
+같은 포트에서 다른 DevSpace(예: 콘솔 버전)가 이미 실행 중이면 창이 이를 알리고 **가져오기** 또는 **보기 전용**를 제안합니다.
 
-Node.js 불필요, npm 불필요, Python 불필요. 단일 바이너리.
+DevSpace는 Windows와 함께 시작할 수 있고(시작 프로그램 폴더의 바로 가기), 알림 영역에 상주할 수 있습니다. 트레이 아이콘은 상태를 보여 주며, 그 메뉴에는 표시, 주소 복사, 다시 시작, 종료가 있습니다.
 
-| 플랫폼 | 다운로드 |
+## 설정
+
+![설정](../docs/img/en-settings-dark.png)
+
+| 섹션 | 설정 내용 |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: 네이티브 컴파일) |
-| **macOS Intel** | `devspace` (GUI: 네이티브 컴파일) |
-| **macOS M-chip** | `devspace` (GUI: 네이티브 컴파일) |
+| 로컬 주소 | 수신 주소(`127.0.0.1` = 이 컴퓨터만, 권장)와 포트(기본값 `7676`). |
+| 폴더 | AI가 열 수 있는 프로젝트 폴더. 첫 번째가 기본값입니다. **프로젝트 외부 액세스**: 컴퓨터 전체(기본값), 나열된 폴더, 또는 프로젝트만. |
+| 모양 및 언어 | 48개 언어(또는 Windows 언어), 밝게, 어둡게 또는 시스템 테마, 로그의 상세 수준. |
+| 시작 | 창을 열 때 서버와 터널 시작(기본값 켜짐), Windows와 함께 시작, 알림 영역에 아이콘 유지. |
+| 터널 | 터널 순서, ngrok 도메인과 `ngrok.exe` 경로, 고정 Cloudflare 주소와 그 토큰, 비밀 경로. |
+| 업데이트 | 업데이트 확인, 그리고 시작할 때 확인할지 여부(하루에 최대 한 번). |
+| 복원 | **기본 설정 복원**: 현재 파일은 `devspace.toml.bak-<date-time>`으로 보관되며, 새 것을 요청하지 않는 한 비밀 경로는 유지됩니다. 각 섹션에는 개별 **기본값 복원** 링크도 있습니다. |
 
-소스에서 빌드할 때만 **Go 1.23+** 가 필요합니다.
+변경 사항은 **저장**로 저장합니다. 일부(포트, 터널)는 **다시 시작** 후에 적용되며, 창이 그때를 알려 줍니다.
 
----
+## 터널과 그 순서
+
+AI 앱은 클라우드에서 실행되므로, 여러분의 컴퓨터로 연결되는 공개 HTTPS 주소가 필요합니다. DevSpace는 목록 위에서부터 터널을 시도하고, 처음으로 작동하는 터널을 사용합니다.
+
+![터널 순서](../docs/img/en-tunnels-dark.png)
+
+| 터널 | 주소 | 필요한 것 |
+|---|---|---|
+| 고정 Cloudflare 주소 | 여러분의 호스트 이름, 절대 바뀌지 않음 | Cloudflare의 도메인과 Cloudflare Zero Trust의 터널 토큰; `tools` 폴더의 `cloudflared.exe`. |
+| **ngrok (권장)** | 무료 고정 도메인, 절대 바뀌지 않음 | 무료 ngrok 계정, `tools` 폴더의 `ngrok.exe`, `ngrok config add-authtoken`으로 저장한 authtoken, 그리고 설정의 도메인. |
+| 빠른 Cloudflare 터널 | 무작위, 시작할 때마다 새로 생성 | `tools` 폴더의 `cloudflared.exe`. 계정 불필요. |
+| pinggy | 무작위, 시작할 때마다 새로 생성 | `ssh.exe`(Windows에 기본 포함). 계정 불필요; 무료 세션은 시간 제한이 있습니다. |
+
+안정적인 주소는 중요합니다. 무작위 주소를 쓰면 재시작할 때마다 새 주소를 AI 앱에 다시 붙여 넣어야 합니다. 그래서 무료 고정 도메인을 쓰는 ngrok을 권장합니다. 터널을 건너뛰려면 체크를 해제하고, 화살표로 순서를 바꾸거나, `devspace.toml`에서 `provider = 'off'`로 설정하면 DevSpace를 로컬에서만 실행합니다.
+
+터널이 끊어지면(절전, 네트워크 변경, 제공업체 제한 등) DevSpace가 이를 감지하고 다시 연결하며, 필요하면 다음 터널로 넘어갑니다.
+
+## ChatGPT, Claude, Gemini 연결
+
+창에서 **MCP 서버 주소**을 복사하세요. 모양은 `https://name.ngrok-free.app/mcp/<secret>`과 비슷합니다. 이를 AI 앱에 원격 MCP 서버로 추가하세요. DevSpace는 Streamable HTTP 전송 방식을 사용하며 로그인(OAuth)이 필요 없습니다.
+
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → Developer mode 켜기, 그다음 Create → 주소 붙여 넣기 → Authentication: none.
+- **Claude** (claude.ai 또는 데스크톱 앱): Settings → Connectors → Add custom connector → 주소 붙여 넣기.
+- **Gemini**: Gemini CLI는 MCP 서버에 연결합니다(`settings.json`의 `"httpUrl"`). 이 글을 쓸 당시 Gemini 웹 앱에는 사용자 지정 커넥터가 없었습니다.
+
+AI 앱의 메뉴 이름은 버전과 언어에 따라 다를 수 있습니다.
+
+DevSpace는 ChatGPT로 테스트되었습니다. Claude와 Gemini도 같은 MCP 표준을 따르지만, 아직 DevSpace로 테스트되지는 않았습니다.
 
 ## AI가 할 수 있는 일
 
-연결되면 AI가 승인된 프로젝트 폴더 중 하나를 작업 공간으로 열 수 있습니다:
+AI는 프로젝트 폴더 하나를 작업 공간으로 열고, 다음 도구를 사용합니다.
 
-- 작업 공간 내 파일 **읽기, 쓰기 및 편집**
-- 정규 표현식으로 **코드 검색** 및 디렉터리 검사
-- **셸 명령 실행** (Windows에서는 PowerShell, Unix에서는 bash)
-- `AGENTS.md` / `CLAUDE.md`에서 **프로젝트 지침 발견**
-- 휴대용 `.devspace/config.json`으로 **자동 구성**
-
-8개의 MCP 도구: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## 구성
-
-모든 구성은 **실행 파일과 동일한 폴더**에 저장됩니다 (휴대용):
-
-```
-.devspace/
-└── config.json       ← 허용된 루트, 포트, 셸, 언어
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| 필드 | 기본값 | 설명 |
-|---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | OS에서 자동 감지. 47개 언어 지원 |
-| `toolMode` | `full` | `full` (모든 도구) 또는 `minimal` (검색용 셸만) |
-| `toolNaming` | `short` | `short` (read, write) 또는 `legacy` (read_file, write_file) |
-
-환경 변수가 필요하지 않습니다 — 모든 것이 휴대용 구성 파일에 있습니다.
-
----
-
-## 터널 (원격 액세스)
-
-ChatGPT 웹 버전(HTTPS 필요)을 위해 Dev Space Go는 자동으로 터널을 시작합니다:
-
-| 터널 | URL 유형 | 설정 |
-|---|---|---|
-| **Cloudflare** | 무작위 (자동) | `cloudflared.exe`를 `tools/`에 배치 |
-| **Pinggy** | 안정적 | SSH 키 필요 (`ssh-keygen`) |
-
-서버가 사용 가능한 것을 자동으로 감지합니다. 새로운 Cloudflare URL을 위해 서버를 다시 시작하거나, 영구 URL을 위해 Pinggy를 사용하세요.
-
----
-
-## 셸 지원
-
-| OS | 기본값 | 대안 |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / 모든 셸 |
-| **macOS** | bash | `sh` / `zsh` |
-
-config.json에서 `"shell"`을 설정하거나 GUI에서 선택하세요.
-
----
+| 도구 | 기능 |
+|---|---|
+| `open_workspace`, `open_default_workspace` | 프로젝트 폴더를 열기(그리고 그 `AGENTS.md` / `CLAUDE.md`를 읽기). |
+| `read`, `write`, `edit` | 파일 읽기, 쓰기, 일부 내용 변경. |
+| `mkdir`, `move`, `ls` | 폴더 만들기, 이동 또는 이름 바꾸기, 목록 보기. |
+| `grep`, `glob` | 내용과 파일 이름 검색. |
+| `bash`, `bash_jobs` | 명령 실행(기본은 PowerShell, 원하면 cmd, pwsh 또는 bash), 긴 명령은 백그라운드에서도 실행할 수 있으며 창에서 중지할 수 있습니다. |
 
 ## 보안
 
-- **경로 제한** — 모든 파일 작업이 허용된 루트에 대해 검증됨
-- **선택적 터널** — Cloudflare 터널이 직접 노출로부터 보호
-- **서드파티 업로드 없음** — 코드가 머신을 떠나지 않음
+- **비밀 경로.** 공개 주소는 `/mcp/<secret>`으로 끝납니다. 이것 없이 터널을 통해 보낸 요청은 `404`를 받습니다. 터널 주소를 알아낸 낯선 사람을 막아 줍니다. 전체 주소를 비밀번호처럼 다루세요. 유출되면 설정에서 **새로 생성**를 클릭하고, 새 주소를 AI 앱에 붙여 넣으세요.
+- **전체 디스크 접근이 기본값입니다.** "컴퓨터 전체"에서는 AI가 열린 프로젝트뿐 아니라 드라이브의 어떤 폴더든 읽고 쓸 수 있습니다. 자격 증명 저장소(SSH 키, 브라우저 비밀번호 등)와 DevSpace 자체 설정은 항상 차단됩니다. 접근을 제한하려면 **나열된 폴더** 또는 **프로젝트만**를 선택하세요. 프로젝트 밖의 모든 접근은 `.devspace-state\outside-access.log`에 기록됩니다.
+- **명령은 여러분의 권한으로 실행됩니다.** `bash` 도구는 Windows 계정의 권한으로 명령을 실행합니다. 신뢰하는 AI 앱만 연결하고, 로그를 지켜보세요.
+- **로컬 전용.** `provider = 'off'`이면 외부에서 아무것도 접근할 수 없습니다. 서버는 `127.0.0.1`에서 수신합니다.
 
----
+## 업데이트
+
+**설정 → 업데이트 → 업데이트 확인**은 이 저장소의 [GitHub 릴리스](https://github.com/snakex21/devspace-go/releases)를 확인합니다. "DevSpace 시작 시 확인 (하루에 최대 한 번)"가 켜져 있으면(기본값), 확인은 하루에 최대 한 번이며 알려 주기만 합니다. 여러분이 클릭하지 않으면 아무것도 설치되지 않습니다.
+
+**다운로드 및 설치**은 `devspace-gui.exe`, `devspace.exe`, `SHA256SUMS`를 다운로드하고, 두 파일을 체크섬과 대조합니다. 체크섬이 맞지 않으면 아무것도 바뀌지 않습니다. 맞으면 DevSpace가 종료되고, 파일을 교체하며, 이전 파일을 `.old`로 남긴 뒤 다시 시작합니다. **새로운 기능**는 릴리스 노트를 보여 줍니다. **이전 버전 복원**은 `.old` 파일을 되돌립니다.
+
+`devspace.toml`과 `.devspace-state` 폴더는 업데이트로 변경되지 않습니다.
+
+## 문제 해결
+
+| 문제 | 할 일 |
+|---|---|
+| "Port 7676 is in use" | 다른 프로그램이 포트를 사용 중입니다. 창에 그 이름이 표시됩니다. 설정에서 다른 포트를 고르거나 그 프로그램을 종료하세요. 다른 DevSpace라면 가져오기를 사용하세요. |
+| 터널이 시작되지 않음 | 로그를 확인하세요(연결 필터). ngrok의 경우: `ngrok.exe`가 `tools`에 있는지, authtoken이 저장되었는지, 도메인이 맞는지 확인하세요. 그러면 DevSpace가 다음 터널을 시도합니다. |
+| AI 앱이 연결되지 않음 | 주소를 다시 복사하세요(비밀 경로로 끝나야 합니다). 상태가 "실행 중"인지, 터널에 "ngrok — 작동 중"가 표시되는지 확인하세요. 무작위 터널은 시작할 때마다 주소가 바뀝니다. |
+| 재시작 후 주소가 바뀜 | 안정적인 터널을 사용하세요: 고정 도메인의 ngrok 또는 고정 Cloudflare 주소. |
+| 설정이 잘못됨 | 설정 → 복원 → 기본 설정 복원. 이전 파일은 `devspace.toml.bak-...`로 남습니다. |
+| DevSpace가 충돌함 | 스스로 다시 시작하며, 다음번에는 짧은 보고서를 보여 줍니다. 전체 로그는 `.devspace-state\logs`에 있습니다. |
 
 ## 소스에서 빌드하기
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
-
-# 모두 빌드 (모든 플랫폼)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
-
-# 현재 플랫폼만 빌드
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
-
----
-
-## 플랫폼 지원
-
-| 플랫폼 | 서버 | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (네이티브 컴파일) |
-| **macOS Intel** | ✅ | 🔧 (네이티브 컴파일) |
-| **macOS M-chip** | ✅ | 🔧 (네이티브 컴파일) |
-
-GUI는 Fyne(OpenGL)이 필요 — 크로스 컴파일 불가. 서버는 어디서나 컴파일 가능합니다.
-
----
-
-## 프로젝트 구조
+DevSpace 3는 [Zig](https://ziglang.org) 0.15.2로 작성되었으며 다른 의존성은 없습니다.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCP 서버
-│   └── devspace-gui/       ← 데스크톱 GUI 구성 도구 (Fyne)
-├── internal/
-│   ├── config/             ← 휴대용 구성 시스템
-│   ├── locales/            ← 47개 언어 번역
-│   ├── logger/             ← 구조화된 로깅 (zerolog)
-│   ├── server/             ← HTTP + MCP + 터널 오케스트레이션
-│   ├── skills/             ← AGENTS.md / 스킬 발견
-│   ├── store/              ← SQLite 작업 공간 세션
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← 작업 공간 및 경로 검증
-├── scripts/
-│   ├── windows/            ← PowerShell 빌드 스크립트
-│   └── unix/               ← Bash + Makefile 빌드 스크립트
-├── readme/                 ← 이 파일의 번역 (47개 언어)
-├── build/                  ← 컴파일된 바이너리 (모든 플랫폼)
-├── tools/                  ← cloudflared.exe 등
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd`는 `tools\`에 있는 고정된 컴파일러를 실행합니다([tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md) 참고). GUI와 복원력 테스트는 `tests\`에 있으며, [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md), [docs/RESILIENCE.md](../docs/RESILIENCE.md)에 설계와 테스트 결과가 설명되어 있습니다.
 
-Go로 제작. npm 제로. Node.js 제로. 하나의 바이너리.
+3.0 이전 버전은 Go로 작성되었습니다. 그 코드는 git 기록(전환 전의 태그나 커밋)에 있습니다. DevSpace 3는 예전 `.devspace\config.json`을 한 번 읽고, 그것으로 `devspace.toml`을 작성합니다.
+
+포함된 부분의 라이선스는 [NOTICE.md](../NOTICE.md)를 참고하세요.

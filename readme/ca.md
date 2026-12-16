@@ -1,224 +1,147 @@
-# Dev Space Go (Go Edition) - Català
+# DevSpace
 
-**Doneu a ChatGPT i Claude accés segur al vostre ordinador local. Convertiu qualsevol amfitrió MCP en el vostre company de codificació.**
+**Deixeu que ChatGPT, Claude o una altra aplicació d'IA treballi en els projectes del vostre propi ordinador amb Windows.**
 
-Dev Space Go és un servidor MCP autoallotjat que permet als assistents d'IA llegir, editar, buscar i executar codi als vostres projectes locals reals — els vostres fitxers, les vostres eines, el vostre terminal — sense penjar res a un tercer. L'executeu a la vostra màquina, l'exposeu a través d'un túnel que controleu i, opcionalment.
+DevSpace és un petit servidor MCP local per a Windows. La vostra aplicació d'IA hi connecta a través d'un túnel públic i després pot llegir, cercar, editar i executar codi a les vostres carpetes locals. Els fitxers es queden al vostre ordinador i no es puja res a cap servei addicional: DevSpace només obre el túnel i respon a les peticions de l'aplicació d'IA.
 
----
+![Finestra de DevSpace en funcionament](../docs/img/en-overview-dark.png)
 
-## Taula de Continguts
+[English](../README.md) · [Polski](pl.md) · [altres idiomes](../README.md)
 
-- [Inici Ràpid](#inici-ràpid)
-- [Instal·lació](#instal·lació)
-- [Què Pot Fer la IA](#què-pot-fer-la-ia)
+## Contingut
+
+- [Inici ràpid](#inici-ràpid)
+- [La finestra](#la-finestra)
 - [Configuració](#configuració)
-- [Túnel (Accés Remot)](#túnel-accés-remot)
-- [Suport d'Intèrpret d'Ordres](#suport-dintèrpret-dordres)
+- [Túnels i el seu ordre](#túnels-i-el-seu-ordre)
+- [Connectar ChatGPT, Claude i Gemini](#connectar-chatgpt-claude-i-gemini)
+- [Què pot fer la IA](#què-pot-fer-la-ia)
 - [Seguretat](#seguretat)
-- [Compilació des del Codi Font](#compilació-des-del-codi-font)
-- [Suport de Plataformes](#suport-de-plataformes)
-- [Estructura del Projecte](#estructura-del-projecte)
+- [Actualitzacions](#actualitzacions)
+- [Resolució de problemes](#resolució-de-problemes)
+- [Compilar des del codi font](#compilar-des-del-codi-font)
 
-### 🌍 Traduccions
+## Inici ràpid
 
-| Idioma | | Idioma | | Idioma | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Descarregueu `devspace-gui.exe` des de [Releases](https://github.com/snakex21/devspace-go/releases) i poseu-lo a la seva pròpia carpeta, per exemple `C:\DevSpace`. `devspace.exe` és el mateix servidor sense finestra, per a una consola.
+2. Per a una adreça pública estable, obteniu un compte gratuït de [ngrok](https://ngrok.com). Poseu `ngrok.exe` en una carpeta `tools` al costat de DevSpace, executeu `ngrok config add-authtoken <el vostre token>` una vegada i copieu el vostre domini estàtic gratuït (per exemple `name.ngrok-free.app`) des del tauler de ngrok.
+3. Feu doble clic a `devspace-gui.exe`. En la primera execució escriu un `devspace.toml` comentat al seu costat i inicia el servidor i el túnel.
+4. A la pestanya **Configuració**, afegiu les carpetes dels vostres projectes i enganxeu el domini de ngrok; després feu clic a **Desa** i **Reinicia**.
+5. Feu clic a **Copia** al costat de «Adreça del servidor MCP» i afegiu aquesta adreça a la vostra aplicació d'IA (vegeu [Connexió](#connectar-chatgpt-claude-i-gemini)).
 
----
+No cal cap instal·lador ni línia d'ordres. Tots els ajustos són a la finestra i a `devspace.toml`; tots dos estan sincronitzats.
 
-## Inici Ràpid
+## La finestra
 
-### 1. Descarregar
-Trieu la vostra plataforma des de [Llançaments](../../releases) o compileu des del codi font:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Resum** mostra:
 
-### 2. Configurar (GUI o text)
-```bash
-devspace-gui                  # Configurador d'escriptori (GUI)
-devspace init                 # Configurador basat en text
-```
+- la **Adreça del servidor MCP**: l'adreça pública amb la ruta secreta. S'amaga fins que feu clic a **Mostra**; **Copia** la copia;
+- el **Túnel** en ús i el seu estat;
+- el **Adreça local** (`http://127.0.0.1:7676/mcp`) i el fitxer de configuració;
+- **Inicia**, **Atura** i **Reinicia**, i **Com em connecto?**;
+- el **Registre**: una línia per a cada crida d'eina que fa la IA (què, on, el resultat i l'hora), més els missatges de connexió i els errors. Filtreu-lo amb Tot / Eines / Connexió / Errors, o cerqueu-hi.
 
-### 3. Executar
-```bash
-devspace                      # Inicia el servidor. Detecta la configuració automàticament.
-```
+![Com connectar](../docs/img/en-help.png)
 
-Això també inicia automàticament un túnel de Cloudflare si es troba `cloudflared` a `tools/`.
+Si ja hi ha un altre DevSpace en marxa al mateix port (per exemple, la versió de consola), la finestra ho indica i ofereix **Assumeix el control** o **Només visualitza**.
 
-### 4. Connecteu el vostre client MCP
-```
-https://EL-VOSTRE-TÚNEL.trycloudflare.com/mcp
-```
-O localment: `http://127.0.0.1:7676/mcp`
-
----
-
-## Instal·lació
-
-Sense Node.js, sense npm, sense Python. Un sol binari.
-
-| Plataforma | Descàrrega |
-|---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: compileu de manera nativa) |
-| **macOS Intel** | `devspace` (GUI: compileu de manera nativa) |
-| **macOS M-chip** | `devspace` (GUI: compileu de manera nativa) |
-
-Requereix **Go 1.23+** només si es compila des del codi font.
-
----
-
-## Què Pot Fer la IA
-
-Un cop connectat, la IA pot obrir una de les vostres carpetes de projecte aprovades com a espai de treball:
-
-- **Llegir, escriure i editar** fitxers dins de l'espai de treball
-- **Buscar codi** amb regex i inspeccionar directoris
-- **Executar ordres d'intèrpret** (PowerShell a Windows, bash a Unix)
-- **Descobrir instruccions del projecte** des de `AGENTS.md` / `CLAUDE.md`
-- **Autoconfigurar** amb `.devspace/config.json` portàtil
-
-8 eines MCP: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
+DevSpace pot iniciar-se amb Windows (una drecera a la carpeta Inici) i pot quedar-se a l'àrea de notificacions. La icona de la safata mostra l'estat, i el seu menú té Mostra, Copia l’adreça, Reinicia i Surt.
 
 ## Configuració
 
-Tota la configuració resideix **a la mateixa carpeta que l'executable** (portàtil):
+![Configuració](../docs/img/en-settings-dark.png)
 
-```
-.devspace/
-└── config.json       ← arrels permeses, port, intèrpret, idioma
-```
+| Secció | Què configureu |
+|---|---|
+| Adreça local | Adreça d'escolta (`127.0.0.1` = només aquest ordinador, recomanat) i port (per defecte `7676`). |
+| Carpetes | Carpetes de projectes que la IA pot obrir; la primera és la predeterminada. **Accés fora del projecte**: Tot l'ordinador (per defecte), Carpetes indicades o Només el projecte. |
+| Aspecte i idioma | 48 idiomes (o l'idioma de Windows), tema Clar, Fosc o Del sistema, nivell de detall del registre. |
+| Inicia | Inicia el servidor i el túnel en obrir la finestra (activat per defecte); inicia amb Windows; manté la icona a l'àrea de notificacions. |
+| Túnel | L'ordre dels túnels, el domini de ngrok i la ruta de `ngrok.exe`, una adreça permanent de Cloudflare i el seu token, la ruta secreta. |
+| Actualitzacions | Comprova si hi ha actualitzacions, i si es comprova en iniciar (com a màxim una vegada al dia). |
+| Restaura | **Restaura la configuració predeterminada**: el fitxer actual es guarda com a `devspace.toml.bak-<data-hora>`; la ruta secreta es conserva, tret que en demaneu una de nova. Cada secció també té el seu enllaç **Restaura els valors predeterminats**. |
 
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
+Els canvis es desen amb **Desa**. Alguns (port, túnel) s'apliquen després de **Reinicia**; la finestra us ho indica.
 
-| Camp | Per defecte | Descripció |
+## Túnels i el seu ordre
+
+L'aplicació d'IA funciona al núvol, per això necessita una adreça HTTPS pública que porti al vostre ordinador. DevSpace prova els túnels començant pel primer de la llista i utilitza el primer que funcioni:
+
+![Ordre dels túnels](../docs/img/en-tunnels-dark.png)
+
+| Túnel | Adreça | Què necessita |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Detecció automàtica des del SO. Admet 47 idiomes |
-| `toolMode` | `full` | `full` (totes les eines) o `minimal` (només intèrpret per cercar) |
-| `toolNaming` | `short` | `short` (read, write) o `legacy` (read_file, write_file) |
+| Adreça permanent de Cloudflare | El vostre propi nom d'amfitrió, no canvia mai | Un domini a Cloudflare i un token de túnel de Cloudflare Zero Trust; `cloudflared.exe` a `tools`. |
+| **ngrok (recomanat)** | El vostre domini estàtic gratuït, no canvia mai | Un compte gratuït de ngrok, `ngrok.exe` a `tools`, l'authtoken desat amb `ngrok config add-authtoken`, i el domini a Configuració. |
+| Túnel ràpid de Cloudflare | Aleatòria, nova a cada inici | `cloudflared.exe` a `tools`. Sense compte. |
+| pinggy | Aleatòria, nova a cada inici | `ssh.exe` (integrat a Windows). Sense compte; les sessions gratuïtes tenen temps limitat. |
 
-No calen variables d'entorn — tot és al fitxer de configuració portàtil.
+Una adreça estable és important: amb una d'aleatòria, cal enganxar la nova adreça a l'aplicació d'IA després de cada reinici. Per això ngrok amb un domini estàtic gratuït és l'opció recomanada. Desmarqueu un túnel per saltar-lo, utilitzeu les fletxes per canviar l'ordre, o definiu `provider = 'off'` a `devspace.toml` perquè DevSpace sigui només local.
 
----
+Quan el túnel cau (suspensió, canvi de xarxa, límit del proveïdor), DevSpace ho detecta i es torna a connectar, passant al següent túnel si cal.
 
-## Túnel (Accés Remot)
+## Connectar ChatGPT, Claude i Gemini
 
-Per a la versió web de ChatGPT (requereix HTTPS), Dev Space Go inicia automàticament un túnel:
+Copieu la **Adreça del servidor MCP** des de la finestra. Té aquest aspecte: `https://name.ngrok-free.app/mcp/<secret>`. Afegiu-la a la vostra aplicació d'IA com a servidor MCP remot. DevSpace utilitza el transport Streamable HTTP i no necessita inici de sessió (OAuth).
 
-| Túnel | Tipus d'URL | Configuració |
-|---|---|---|
-| **Cloudflare** | Aleatori (auto) | Poseu `cloudflared.exe` a `tools/` |
-| **Pinggy** | Estable | Necessita clau SSH (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → activeu Developer mode, després Create → enganxeu l'adreça → Authentication: none.
+- **Claude** (claude.ai o l'aplicació d'escriptori): Settings → Connectors → Add custom connector → enganxeu l'adreça.
+- **Gemini**: la Gemini CLI es connecta a servidors MCP (`"httpUrl"` al seu `settings.json`). L'aplicació web de Gemini no tenia connectors personalitzats quan es va escriure això.
 
-El servidor detecta automàticament quin està disponible. Reinicieu el servidor per a una nova URL de Cloudflare o utilitzeu Pinggy per a una URL permanent.
+Els noms dels menús de les aplicacions d'IA poden variar segons la versió i l'idioma.
 
----
+DevSpace s'ha provat amb ChatGPT. Claude i Gemini segueixen el mateix estàndard MCP, però encara no s'han provat amb DevSpace.
 
-## Suport d'Intèrpret d'Ordres
+## Què pot fer la IA
 
-| SO | Per defecte | Alternatives |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / qualsevol intèrpret |
-| **macOS** | bash | `sh` / `zsh` |
+La IA obre una de les vostres carpetes de projecte com a espai de treball i després utilitza aquestes eines:
 
-Establiu `"shell"` a config.json o trieu a la GUI.
-
----
+| Eina | Què fa |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Obrir una carpeta de projecte (i llegir-ne el `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Llegir fitxers, escriure'ls, canviar-ne parts. |
+| `mkdir`, `move`, `ls` | Crear carpetes, moure o reanomenar, llistar. |
+| `grep`, `glob` | Cercar continguts i noms de fitxers. |
+| `bash`, `bash_jobs` | Executar ordres (PowerShell per defecte; cmd, pwsh o bash si ho trieu), també les llargues en segon pla, que podeu aturar des de la finestra. |
 
 ## Seguretat
 
-- **Contenció de ruta** — totes les operacions de fitxers es validen contra les arrels permeses
-- **Túnel opcional** — El túnel de Cloudflare protegeix de l'exposició directa
-- **Sense càrregues a tercers** — el vostre codi mai no surt de la vostra màquina
+- **La ruta secreta.** L'adreça pública acaba en `/mcp/<secret>`. Les peticions pel túnel sense ella reben `404`. Així es mantenen allunyats els desconeguts que trobin l'adreça del túnel. Tracteu l'adreça completa com una contrasenya. Si es filtra, feu clic a **Genera'n una de nova** a Configuració i enganxeu la nova adreça a l'aplicació d'IA.
+- **L'accés complet al disc és el predeterminat.** Amb «Tot l'ordinador», la IA pot llegir i escriure a qualsevol carpeta de les vostres unitats, no només al projecte obert. Els magatzems de credencials (claus SSH, contrasenyes del navegador i similars) i la configuració pròpia de DevSpace sempre estan bloquejats. Per limitar l'accés, trieu **Carpetes indicades** o **Només el projecte**. Cada accés fora del projecte es registra a `.devspace-state\outside-access.log`.
+- **Les ordres s'executen com a vosaltres.** L'eina `bash` executa ordres amb els drets del vostre compte de Windows. Connecteu només aplicacions d'IA de les quals us fieu, i vigileu el registre.
+- **Només local.** Amb `provider = 'off'` no hi ha res accessible des de fora; el servidor escolta a `127.0.0.1`.
 
----
+## Actualitzacions
 
-## Compilació des del Codi Font
+**Configuració → Actualitzacions → Comprova si hi ha actualitzacions** consulta les [releases de GitHub](https://github.com/snakex21/devspace-go/releases) d'aquest repositori. Amb «Comprova en iniciar DevSpace (com a màxim un cop al dia)» activat (per defecte), comprova com a màxim una vegada al dia i només ho notifica; no s'instal·la res sense el vostre clic.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Descarrega i instal·la** descarrega `devspace-gui.exe`, `devspace.exe` i `SHA256SUMS`, i verifica els dos fitxers amb les sumes. Si una suma no coincideix, no canvia res. Si no, DevSpace es tanca, substitueix els seus fitxers, guarda els anteriors com a `.old` i es torna a iniciar. **Novetats** mostra les notes de la versió. **Restaura la versió anterior** restaura els fitxers `.old`.
 
-# Compilar tot (totes les plataformes)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+El vostre `devspace.toml` i la carpeta `.devspace-state` no es modifiquen en una actualització.
 
-# Compilar només per a la plataforma actual
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Resolució de problemes
 
----
+| Problema | Què fer |
+|---|---|
+| «Port 7676 is in use» | Un altre programa utilitza el port. La finestra n'indica el nom; trieu un altre port a Configuració, o tanqueu l'altre programa. Si és un altre DevSpace, utilitzeu Assumeix el control. |
+| El túnel no s'inicia | Mireu el registre (filtre Connexió). Per a ngrok: hi ha `ngrok.exe` a `tools`, s'ha desat l'authtoken, és correcte el domini? DevSpace després prova el túnel següent. |
+| L'aplicació d'IA no es pot connectar | Torneu a copiar l'adreça (ha d'acabar amb la vostra ruta secreta), comproveu que l'estat sigui «En marxa» i que el túnel mostri «ngrok — funcionant». Amb un túnel aleatori, l'adreça canvia a cada inici. |
+| L'adreça ha canviat després d'un reinici | Utilitzeu un túnel estable: ngrok amb domini estàtic o una adreça permanent de Cloudflare. |
+| La configuració s'ha espatllat | Configuració → Restaura → Restaura la configuració predeterminada. El fitxer antic es conserva com a `devspace.toml.bak-...`. |
+| DevSpace s'ha bloquejat | Es torna a iniciar sol i la següent vegada mostra un informe breu. El registre complet és a `.devspace-state\logs`. |
 
-## Suport de Plataformes
+## Compilar des del codi font
 
-| Plataforma | Servidor | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (compileu de manera nativa) |
-| **macOS Intel** | ✅ | 🔧 (compileu de manera nativa) |
-| **macOS M-chip** | ✅ | 🔧 (compileu de manera nativa) |
-
-La GUI requereix Fyne (OpenGL) — no es pot compilar de manera creuada. El servidor es compila a tot arreu.
-
----
-
-## Estructura del Projecte
+DevSpace 3 està escrit en [Zig](https://ziglang.org) 0.15.2 i no té altres dependències.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + servidor MCP
-│   └── devspace-gui/       ← Configurador d'escriptori GUI (Fyne)
-├── internal/
-│   ├── config/             ← Sistema de configuració portàtil
-│   ├── locales/            ← Traduccions a 47 idiomes
-│   ├── logger/             ← Registre estructurat (zerolog)
-│   ├── server/             ← HTTP + MCP + orquestració de túnel
-│   ├── skills/             ← AGENTS.md / descobriment d'habilitats
-│   ├── store/              ← Sessions d'espai de treball SQLite
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Espai de treball i validació de ruta
-├── scripts/
-│   ├── windows/            ← Script de compilació PowerShell
-│   └── unix/               ← Scripts de compilació Bash + Makefile
-├── readme/                 ← Traduccions d'aquest fitxer (47 idiomes)
-├── build/                  ← Binaris compilats (totes les plataformes)
-├── tools/                  ← cloudflared.exe, etc.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` executa el compilador fixat de `tools\` (vegeu [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Les proves de la interfície i de resiliència són a `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) i [docs/RESILIENCE.md](../docs/RESILIENCE.md) descriuen el disseny i els resultats de les proves.
 
-Construït en Go. Zero npm. Zero Node.js. Un binari.
+Les versions anteriors a la 3.0 estaven escrites en Go. Aquest codi és a l'historial de git (una etiqueta o commit anterior al canvi); DevSpace 3 llegeix una vegada l'antic `.devspace\config.json` i en genera `devspace.toml`.
+
+Vegeu [NOTICE.md](../NOTICE.md) per a les llicències de les parts incloses.

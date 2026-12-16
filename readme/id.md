@@ -1,224 +1,147 @@
-# Dev Space Go (Edisi Go)
+# DevSpace
 
-**Berikan ChatGPT & Claude akses aman ke mesin lokal Anda. Ubah host MCP mana pun menjadi mitra koding Anda.**
+[English](../README.md) · [Polski](pl.md) · [bahasa lain](../README.md)
 
-Dev Space Go adalah server MCP yang di-host sendiri yang memungkinkan asisten AI membaca, mengedit, mencari, dan menjalankan kode di proyek lokal nyata Anda — file Anda, alat Anda, terminal Anda — tanpa mengunggah apa pun ke pihak ketiga. Anda menjalankannya di mesin Anda, mengeksposnya melalui terowongan yang Anda kendalikan.
+**Biarkan ChatGPT, Claude, atau aplikasi AI lain bekerja di proyek-proyek di komputer Windows Anda sendiri.**
 
----
+DevSpace adalah server MCP lokal kecil untuk Windows. Aplikasi AI Anda terhubung ke sana melalui terowongan publik, lalu dapat membaca, mencari, mengedit, dan menjalankan kode di folder lokal Anda. File tetap berada di komputer Anda, dan tidak ada yang diunggah ke layanan tambahan: DevSpace hanya membuka terowongan dan menjawab permintaan aplikasi AI.
 
-## Daftar Isi
+![Jendela DevSpace, sedang berjalan](../docs/img/en-overview-dark.png)
 
-- [Mulai Cepat](#mulai-cepat)
-- [Instalasi](#instalasi)
-- [Apa yang Dapat Dilakukan AI](#apa-yang-dapat-dilakukan-ai)
-- [Konfigurasi](#konfigurasi)
-- [Terowongan (Akses Jarak Jauh)](#terowongan-akses-jarak-jauh)
-- [Dukungan Shell](#dukungan-shell)
+## Daftar isi
+
+- [Mulai cepat](#mulai-cepat)
+- [Jendela](#jendela)
+- [Pengaturan](#pengaturan)
+- [Terowongan dan urutannya](#terowongan-dan-urutannya)
+- [Menghubungkan ChatGPT, Claude, dan Gemini](#menghubungkan-chatgpt-claude-dan-gemini)
+- [Yang dapat dilakukan AI](#yang-dapat-dilakukan-ai)
 - [Keamanan](#keamanan)
-- [Membangun dari Sumber](#membangun-dari-sumber)
-- [Dukungan Platform](#dukungan-platform)
-- [Struktur Proyek](#struktur-proyek)
+- [Pembaruan](#pembaruan)
+- [Pemecahan masalah](#pemecahan-masalah)
+- [Membangun dari kode sumber](#membangun-dari-kode-sumber)
 
-### 🌍 Terjemahan
+## Mulai cepat
 
-| Bahasa | | Bahasa | | Bahasa | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Unduh `devspace-gui.exe` dari [Releases](https://github.com/snakex21/devspace-go/releases) dan letakkan di folder tersendiri, misalnya `C:\DevSpace`. `devspace.exe` adalah server yang sama tanpa jendela, untuk konsol.
+2. Untuk alamat publik yang stabil, dapatkan akun [ngrok](https://ngrok.com) gratis. Letakkan `ngrok.exe` di folder `tools` di sebelah DevSpace, jalankan `ngrok config add-authtoken <your token>` sekali, dan salin domain statis gratis Anda (misalnya `name.ngrok-free.app`) dari dasbor ngrok.
+3. Klik dua kali `devspace-gui.exe`. Pada saat pertama dijalankan, file `devspace.toml` berkomentar akan ditulis di sebelahnya, lalu server dan terowongan dijalankan.
+4. Di **Pengaturan**, tambahkan folder proyek Anda dan tempelkan domain ngrok, lalu klik **Simpan** dan **Mulai ulang**.
+5. Klik **Salin** di samping "Alamat server MCP" dan tambahkan alamat itu di aplikasi AI Anda (lihat [Menghubungkan](#menghubungkan-chatgpt-claude-dan-gemini)).
 
----
+Tidak perlu penginstal dan tidak perlu baris perintah. Semua pengaturan ada di jendela dan di `devspace.toml`; keduanya tetap sinkron.
 
-## Mulai Cepat
+## Jendela
 
-### 1. Unduh
-Pilih platform Anda dari [Releases](../../releases) atau bangun dari sumber:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Ringkasan** menampilkan:
 
-### 2. Konfigurasi (GUI atau teks)
-```bash
-devspace-gui                  # Konfigurator desktop (GUI)
-devspace init                 # Konfigurator berbasis teks
-```
+- **Alamat server MCP**: alamat publik dengan jalur rahasia. Alamat ini disembunyikan sampai Anda mengklik **Tampilkan**; **Salin** menyalinnya;
+- **Tunnel** yang sedang digunakan dan statusnya;
+- **Alamat lokal** (`http://127.0.0.1:7676/mcp`) dan file pengaturan;
+- **Mulai**, **Hentikan**, dan **Mulai ulang**, serta **Cara menghubungkan?**;
+- **Log**: satu baris untuk setiap panggilan alat yang dilakukan AI (apa, di mana, hasil, dan waktunya), ditambah pesan koneksi dan galat. Saring dengan Semua / Alat / Koneksi / Galat, atau cari di dalamnya.
 
-### 3. Jalankan
-```bash
-devspace                      # Memulai server. Otomatis mendeteksi konfigurasi.
-```
+![Cara menghubungkan](../docs/img/en-help.png)
 
-Ini juga otomatis memulai Terowongan Cloudflare jika `cloudflared` ditemukan di `tools/`.
+Jika DevSpace lain sudah berjalan di port yang sama (misalnya versi konsol), jendela akan memberi tahu dan menawarkan **Ambil alih** atau **Hanya lihat**.
 
-### 4. Hubungkan klien MCP Anda
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-Atau secara lokal: `http://127.0.0.1:7676/mcp`
+DevSpace dapat dimulai bersama Windows (pintasan di folder Startup Anda) dan dapat berada di area notifikasi. Ikon baki menampilkan status, dan menunya memiliki Tampilkan, Salin alamat, Mulai ulang, dan Keluar.
 
----
+## Pengaturan
 
-## Instalasi
+![Pengaturan](../docs/img/en-settings-dark.png)
 
-Tanpa Node.js, tanpa npm, tanpa Python. Biner tunggal.
-
-| Platform | Unduhan |
+| Bagian | Yang Anda atur |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: kompilasi native) |
-| **macOS Intel** | `devspace` (GUI: kompilasi native) |
-| **macOS M-chip** | `devspace` (GUI: kompilasi native) |
+| Alamat lokal | Alamat dengar (`127.0.0.1` = hanya komputer ini, direkomendasikan) dan port (default `7676`). |
+| Folder | Folder proyek yang boleh dibuka AI; yang pertama adalah default. **Akses di luar proyek**: Seluruh komputer (default), Folder yang tercantum, atau Hanya proyek. |
+| Tampilan dan bahasa | 48 bahasa (atau bahasa Windows), tema Terang, Gelap, atau Sistem, dan seberapa rinci log. |
+| Mulai | Mulai server dan terowongan saat jendela dibuka (default aktif); mulai bersama Windows; simpan ikon di area notifikasi. |
+| Tunnel | Urutan terowongan, domain ngrok dan jalur `ngrok.exe`, alamat Cloudflare permanen dan tokennya, jalur rahasia. |
+| Pembaruan | Periksa pembaruan, dan apakah memeriksa saat dimulai (paling banyak sekali sehari). |
+| Pulihkan | **Pulihkan pengaturan default**: file saat ini disimpan sebagai `devspace.toml.bak-<date-time>`, dan jalur rahasia tetap kecuali Anda meminta yang baru. Setiap bagian juga memiliki tautan **Pulihkan default** sendiri. |
 
-Memerlukan **Go 1.23+** hanya jika membangun dari sumber.
+Perubahan disimpan dengan **Simpan**. Beberapa di antaranya (port, terowongan) berlaku setelah **Mulai ulang**; jendela akan memberi tahu Anda.
 
----
+## Terowongan dan urutannya
 
-## Apa yang Dapat Dilakukan AI
+Aplikasi AI berjalan di cloud, jadi ia memerlukan alamat HTTPS publik yang mengarah ke komputer Anda. DevSpace mencoba terowongan dari atas daftar dan menggunakan yang pertama berfungsi:
 
-Setelah terhubung, AI dapat membuka salah satu folder proyek yang disetujui sebagai ruang kerja:
+![Urutan terowongan](../docs/img/en-tunnels-dark.png)
 
-- **Membaca, menulis, dan mengedit** file di dalam ruang kerja
-- **Mencari kode** dengan regex dan memeriksa direktori
-- **Menjalankan perintah shell** (PowerShell di Windows, bash di Unix)
-- **Menemukan instruksi proyek** dari `AGENTS.md` / `CLAUDE.md`
-- **Konfigurasi otomatis** dengan `.devspace/config.json` portabel
-
-8 alat MCP: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfigurasi
-
-Semua konfigurasi berada **di folder yang sama dengan file executable** (portabel):
-
-```
-.devspace/
-└── config.json       ← root yang diizinkan, port, shell, bahasa
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Kolom | Default | Deskripsi |
+| Terowongan | Alamat | Yang dibutuhkan |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Deteksi otomatis dari OS. Mendukung 47 bahasa |
-| `toolMode` | `full` | `full` (semua alat) atau `minimal` (hanya shell untuk pencarian) |
-| `toolNaming` | `short` | `short` (read, write) atau `legacy` (read_file, write_file) |
+| Alamat Cloudflare permanen | Hostname Anda sendiri, tidak pernah berubah | Domain di Cloudflare dan token terowongan dari Cloudflare Zero Trust; `cloudflared.exe` di folder `tools`. |
+| **ngrok (direkomendasikan)** | Domain statis gratis Anda, tidak pernah berubah | Akun ngrok gratis, `ngrok.exe` di folder `tools`, authtoken yang disimpan dengan `ngrok config add-authtoken`, dan domain di Pengaturan. |
+| Terowongan Cloudflare cepat | Acak, baru setiap kali dimulai | `cloudflared.exe` di folder `tools`. Tanpa akun. |
+| pinggy | Acak, baru setiap kali dimulai | `ssh.exe` (bawaan Windows). Tanpa akun; sesi gratis dibatasi waktu. |
 
-Tidak perlu variabel lingkungan — semuanya ada dalam file konfigurasi portabel.
+Alamat yang stabil itu penting: dengan alamat acak, Anda harus menempelkan alamat baru ke aplikasi AI setelah setiap kali dimulai ulang. Itulah sebabnya ngrok dengan domain statis gratis adalah pilihan yang direkomendasikan. Hilangkan centang pada terowongan untuk melewatinya, gunakan panah untuk mengubah urutan, atau atur `provider = 'off'` di `devspace.toml` agar DevSpace hanya berjalan lokal.
 
----
+Ketika terowongan terputus (tidur, perubahan jaringan, batas penyedia), DevSpace menyadarinya dan terhubung lagi, beralih ke terowongan berikutnya jika perlu.
 
-## Terowongan (Akses Jarak Jauh)
+## Menghubungkan ChatGPT, Claude, dan Gemini
 
-Untuk ChatGPT versi web (memerlukan HTTPS), Dev Space Go otomatis memulai terowongan:
+Salin **Alamat server MCP** dari jendela. Bentuknya seperti `https://name.ngrok-free.app/mcp/<secret>`. Tambahkan ke aplikasi AI Anda sebagai server MCP jarak jauh. DevSpace menggunakan transport Streamable HTTP dan tidak memerlukan masuk (OAuth).
 
-| Terowongan | Tipe URL | Pengaturan |
-|---|---|---|
-| **Cloudflare** | Acak (otomatis) | Letakkan `cloudflared.exe` di `tools/` |
-| **Pinggy** | Stabil | Memerlukan kunci SSH (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → aktifkan Developer mode, lalu Create → tempel alamatnya → Authentication: none.
+- **Claude** (claude.ai atau aplikasi desktop): Settings → Connectors → Add custom connector → tempel alamatnya.
+- **Gemini**: Gemini CLI terhubung ke server MCP (`"httpUrl"` di file `settings.json`-nya). Aplikasi web Gemini belum memiliki konektor kustom saat ini ditulis.
 
-Server otomatis mendeteksi mana yang tersedia. Mulai ulang server untuk URL Cloudflare baru, atau gunakan Pinggy untuk URL permanen.
+Nama menu di aplikasi AI dapat berbeda menurut versi dan bahasa.
 
----
+DevSpace telah diuji dengan ChatGPT. Claude dan Gemini mengikuti standar MCP yang sama, tetapi belum diuji dengan DevSpace.
 
-## Dukungan Shell
+## Yang dapat dilakukan AI
 
-| OS | Default | Alternatif |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / shell apa pun |
-| **macOS** | bash | `sh` / `zsh` |
+AI membuka salah satu folder proyek Anda sebagai ruang kerja, lalu menggunakan alat-alat ini:
 
-Atur `"shell"` di config.json atau pilih di GUI.
-
----
+| Alat | Fungsinya |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Membuka folder proyek (dan membaca `AGENTS.md` / `CLAUDE.md`-nya). |
+| `read`, `write`, `edit` | Membaca file, menulisnya, dan mengubah bagian-bagiannya. |
+| `mkdir`, `move`, `ls` | Membuat folder, memindahkan atau mengganti nama, dan membuat daftar. |
+| `grep`, `glob` | Mencari isi dan nama file. |
+| `bash`, `bash_jobs` | Menjalankan perintah (PowerShell secara default; cmd, pwsh, atau bash jika Anda memilih), juga perintah panjang di latar belakang, yang dapat dihentikan dari jendela. |
 
 ## Keamanan
 
-- **Pembatasan jalur** — semua operasi file divalidasi terhadap root yang diizinkan
-- **Terowongan opsional** — Terowongan Cloudflare melindungi dari paparan langsung
-- **Tanpa unggahan pihak ketiga** — kode Anda tidak pernah meninggalkan mesin Anda
+- **Jalur rahasia.** Alamat publik berakhir dengan `/mcp/<secret>`. Permintaan melalui terowongan tanpanya menerima `404`. Ini menjaga orang asing yang menemukan alamat terowongan Anda. Perlakukan seluruh alamat seperti kata sandi. Jika bocor, klik **Buat baru** di Pengaturan dan tempel alamat baru ke aplikasi AI Anda.
+- **Akses ke seluruh disk adalah default.** Dengan "Seluruh komputer", AI dapat membaca dan menulis folder mana pun di drive Anda, tidak hanya proyek yang terbuka. Penyimpanan kredensial (kunci SSH, kata sandi peramban, dan sejenisnya) serta pengaturan DevSpace sendiri selalu diblokir. Untuk membatasi akses, pilih **Folder yang tercantum** atau **Hanya proyek**. Setiap akses di luar proyek dicatat di `.devspace-state\outside-access.log`.
+- **Perintah berjalan atas nama Anda.** Alat `bash` menjalankan perintah dengan hak akun Windows Anda. Hanya hubungkan aplikasi AI yang Anda percayai, dan awasi log.
+- **Hanya lokal.** Dengan `provider = 'off'`, tidak ada yang dapat dijangkau dari luar; server mendengarkan di `127.0.0.1`.
 
----
+## Pembaruan
 
-## Membangun dari Sumber
+**Pengaturan → Pembaruan → Periksa pembaruan** memeriksa [rilis GitHub](https://github.com/snakex21/devspace-go/releases) repositori ini. Dengan "Periksa saat DevSpace dimulai (paling banyak sekali sehari)" aktif (default), pemeriksaan dilakukan paling banyak sekali sehari dan hanya memberi tahu; tidak ada yang diinstal tanpa klik Anda.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Unduh dan pasang** mengunduh `devspace-gui.exe`, `devspace.exe`, dan `SHA256SUMS`, lalu memeriksa kedua file terhadap sum-nya. Jika sum tidak cocok, tidak ada yang berubah. Setelah itu DevSpace ditutup, mengganti file-filenya, menyimpan file sebelumnya sebagai `.old`, dan dimulai lagi. **Yang baru** menampilkan catatan rilis. **Pulihkan versi sebelumnya** mengembalikan file `.old`.
 
-# Bangun semuanya (semua platform)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+`devspace.toml` dan folder `.devspace-state` Anda tidak tersentuh oleh pembaruan.
 
-# Bangun hanya untuk platform saat ini
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Pemecahan masalah
 
----
+| Masalah | Yang harus dilakukan |
+|---|---|
+| "Port 7676 is in use" | Program lain menggunakan port tersebut. Jendela menyebutkan namanya; pilih port lain di Pengaturan, atau tutup program lain. Jika itu DevSpace lain, gunakan Ambil alih. |
+| Terowongan tidak mulai | Periksa log (filter Koneksi). Untuk ngrok: apakah `ngrok.exe` ada di `tools`, apakah authtoken sudah disimpan, apakah domainnya benar? DevSpace kemudian mencoba terowongan berikutnya. |
+| Aplikasi AI tidak dapat terhubung | Salin ulang alamatnya (harus berakhir dengan jalur rahasia Anda), pastikan statusnya "Berjalan", dan terowongan menampilkan "ngrok — berjalan". Dengan terowongan acak, alamatnya berubah setiap kali dimulai. |
+| Alamat berubah setelah dimulai ulang | Gunakan terowongan yang stabil: ngrok dengan domain statis, atau alamat Cloudflare permanen. |
+| Pengaturan kacau | Pengaturan → Pulihkan → Pulihkan pengaturan default. File lama tetap tersimpan sebagai `devspace.toml.bak-...`. |
+| DevSpace crash | Ia akan dimulai ulang sendiri, dan pada kesempatan berikutnya menampilkan laporan singkat. Log lengkapnya ada di `.devspace-state\logs`. |
 
-## Dukungan Platform
+## Membangun dari kode sumber
 
-| Platform | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (kompilasi native) |
-| **macOS Intel** | ✅ | 🔧 (kompilasi native) |
-| **macOS M-chip** | ✅ | 🔧 (kompilasi native) |
-
-GUI memerlukan Fyne (OpenGL) — tidak dapat kompilasi silang. Server dapat dikompilasi di mana saja.
-
----
-
-## Struktur Proyek
+DevSpace 3 ditulis dalam [Zig](https://ziglang.org) 0.15.2 dan tidak memiliki dependensi lain.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + server MCP
-│   └── devspace-gui/       ← Konfigurator GUI desktop (Fyne)
-├── internal/
-│   ├── config/             ← Sistem konfigurasi portabel
-│   ├── locales/            ← Terjemahan 47 bahasa
-│   ├── logger/             ← Pencatatan terstruktur (zerolog)
-│   ├── server/             ← HTTP + MCP + orkestrasi terowongan
-│   ├── skills/             ← AGENTS.md / penemuan skill
-│   ├── store/              ← Sesi ruang kerja SQLite
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Ruang kerja & validasi jalur
-├── scripts/
-│   ├── windows/            ← Skrip build PowerShell
-│   └── unix/               ← Skrip build Bash + Makefile
-├── readme/                 ← Terjemahan file ini (47 bahasa)
-├── build/                  ← Biner yang dikompilasi (semua platform)
-├── tools/                  ← cloudflared.exe, dll.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` menjalankan kompilator tetap dari `tools\` (lihat [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Pengujian GUI dan ketahanan ada di `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md), dan [docs/RESILIENCE.md](../docs/RESILIENCE.md) menjelaskan desain dan hasil pengujian.
 
-Dibangun dengan Go. Nol npm. Nol Node.js. Satu biner.
+Versi sebelum 3.0 ditulis dalam Go. Kode itu ada di riwayat git (tag atau commit sebelum peralihan); DevSpace 3 membaca file `.devspace\config.json` lama sekali dan menulis `devspace.toml` darinya.
+
+Lihat [NOTICE.md](../NOTICE.md) untuk lisensi bagian yang disertakan.

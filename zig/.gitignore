@@ -1,5 +1,0 @@
-zig-out/
-.zig-cache/
-*.pdb
-devspace.toml
-tools/zig-*/

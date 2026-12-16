@@ -1,19 +1,21 @@
-# Binaries (only in root; WebCoder names are legacy compatibility)
-/mcp-webcoder
-/mcp-webcoder-gui
-/devspace
-/devspace-gui
+# Build output
+zig-out/
+.zig-cache/
+*.pdb
+build/
+
+# The pinned Zig toolchain (see tools/TOOLCHAIN.md) and tool binaries
+tools/zig-*/
 *.exe
 !tools/cloudflared.exe
 
-# Build output
-build/
-
-# Runtime config/state (user-specific)
-.webcoder/
-.webcoder-state/
+# Runtime config and state (user-specific)
+devspace.toml
+devspace.toml.bak-*
 .devspace/
 .devspace-state/
+.webcoder/
+.webcoder-state/
 .codex/
 auth.json
 

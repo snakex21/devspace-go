@@ -1,224 +1,147 @@
-# Dev Space Go (Go Edition) - Eesti
+# DevSpace
 
-**Andke ChatGPT-le ja Claude'ile turvaline juurdepääs oma kohalikule masinale. Muutke iga MCP host oma kodeerimispartneriks.**
+**Laske ChatGPT-l, Claude'il või mõnel muul tehisintellekti rakendusel töötada oma Windowsi arvuti projektides.**
 
-Dev Space Go on isemajutatud MCP-server, mis võimaldab AI-assistentidel lugeda, redigeerida, otsida ja käivitada koodi teie päris kohalikes projektides — teie failid, teie tööriistad, teie terminal — ilma midagi kolmandale osapoolele üles laadimata. Käivitate selle oma masinas.
+DevSpace on väike kohalik MCP-server Windowsi jaoks. Teie tehisintellekti rakendus ühendub sellega avaliku tunneli kaudu ja saab seejärel lugeda, otsida, muuta ja käivitada koodi teie kohalikes kaustades. Failid jäävad teie arvutisse ning midagi ei laadita üles lisateenusesse: DevSpace avab ainult tunneli ja vastab tehisintellekti rakenduse päringutele.
 
----
+![DevSpace'i aken töös](../docs/img/en-overview-dark.png)
+
+[English](../README.md) · [Polski](pl.md) · [muud keeled](../README.md)
 
 ## Sisukord
 
-- [Kiirkäivitus](#kiirkäivitus)
-- [Paigaldamine](#paigaldamine)
-- [Mida AI Suudab Teha](#mida-ai-suudab-teha)
-- [Konfiguratsioon](#konfiguratsioon)
-- [Tunnel (Kaugjuurdepääs)](#tunnel-kaugjuurdepääs)
-- [Kesta Tugi](#kesta-tugi)
+- [Kiire algus](#kiire-algus)
+- [Aken](#aken)
+- [Seaded](#seaded)
+- [Tunnelid ja nende järjekord](#tunnelid-ja-nende-järjekord)
+- [ChatGPT, Claude ja Gemini ühendamine](#chatgpt-claude-ja-gemini-ühendamine)
+- [Mida tehisintellekt teha saab](#mida-tehisintellekt-teha-saab)
 - [Turvalisus](#turvalisus)
-- [Lähtekoodist Ehitamine](#lähtekoodist-ehitamine)
-- [Platvormi Tugi](#platvormi-tugi)
-- [Projekti Struktuur](#projekti-struktuur)
+- [Uuendused](#uuendused)
+- [Tõrkeotsing](#tõrkeotsing)
+- [Ehitamine lähtekoodist](#ehitamine-lähtekoodist)
 
-### 🌍 Tõlked
+## Kiire algus
 
-| Keel | | Keel | | Keel | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Laadige `devspace-gui.exe` alla lehelt [Releases](https://github.com/snakex21/devspace-go/releases) ja paigutage see oma kausta, näiteks `C:\DevSpace`. `devspace.exe` on sama server ilma aknata, konsooli jaoks.
+2. Püsiva avaliku aadressi saamiseks looge tasuta [ngrok](https://ngrok.com) konto. Paigutage `ngrok.exe` DevSpace'i kõrval asuvasse kausta `tools`, käivitage üks kord käsk `ngrok config add-authtoken <teie tunnus>` ning kopeerige oma tasuta staatiline domeen (näiteks `name.ngrok-free.app`) ngrok-i juhtpaneelilt.
+3. Topeltklõpsake `devspace-gui.exe`. Esimesel käivitamisel kirjutab see enda kõrvale kommenteeritud faili `devspace.toml` ning käivitab serveri ja tunneli.
+4. Vahekaardil **Seaded** lisage oma projektikaustad ja kleepige ngrok-i domeen, seejärel klõpsake **Salvesta** ja **Taaskäivita**.
+5. Klõpsake "MCP serveri aadress" kõrval nupul **Kopeeri** ja lisage see aadress oma tehisintellekti rakendusse (vt [Ühendamine](#chatgpt-claude-ja-gemini-ühendamine)).
 
----
+Installiprogrammi ega käsurida pole vaja. Kõik seaded asuvad aknas ja failis `devspace.toml`; mõlemad jäävad sünkroonituks.
 
-## Kiirkäivitus
+## Aken
 
-### 1. Lae Alla
-Valige oma platvorm [Väljalasetest](../../releases) või ehitage lähtekoodist:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Ülevaade** näitab:
 
-### 2. Seadistage (GUI või tekst)
-```bash
-devspace-gui                  # Töölaua seadistaja (GUI)
-devspace init                 # Tekstipõhine seadistaja
-```
+- **MCP serveri aadress**: avalikku aadressi koos salajase teega. See on peidetud, kuni klõpsate **Näita**; **Kopeeri** kopeerib selle;
+- kasutatavat **Tunnel** ja selle olekut;
+- **Kohalik aadress** (`http://127.0.0.1:7676/mcp`) ja seadete faili;
+- **Käivita**, **Peata** ja **Taaskäivita**, ning **Kuidas ühendada?**;
+- **Logi**: üks rida iga tehisintellekti tööriistakutse kohta (mida, kus, tulemus ja aeg), lisaks ühendumise teated ja vead. Filtreerige seda valikutega Kõik / Tööriistad / Ühendus / Vead või otsige selles.
 
-### 3. Käivitage
-```bash
-devspace                      # Käivitab serveri. Tuvastab seadistuse automaatselt.
-```
+![Kuidas ühendada](../docs/img/en-help.png)
 
-See käivitab automaatselt ka Cloudflare'i tunneli, kui `cloudflared` leitakse kaustast `tools/`.
+Kui samal pordil töötab juba mõni teine DevSpace (näiteks konsooliversioon), teatab aken sellest ja pakub **Võta üle** või **Ainult vaatamine**.
 
-### 4. Ühendage oma MCP klient
-```
-https://TEIE-TUNNEL.trycloudflare.com/mcp
-```
-Või lokaalselt: `http://127.0.0.1:7676/mcp`
+DevSpace võib käivituda koos Windowsiga (otsetee kaustas Startup) ja jääda teavituspiirkonda. Salve ikoon näitab olekut ning selle menüüs on Näita, Kopeeri aadress, Taaskäivita ja Välju.
 
----
+## Seaded
 
-## Paigaldamine
+![Seaded](../docs/img/en-settings-dark.png)
 
-Ei Node.js, ei npm, ei Python. Üks binaarfail.
-
-| Platvorm | Allalaadimine |
+| Jaotis | Mida seadistate |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: kompileerige natiivselt) |
-| **macOS Intel** | `devspace` (GUI: kompileerige natiivselt) |
-| **macOS M-kiip** | `devspace` (GUI: kompileerige natiivselt) |
+| Kohalik aadress | Kuulamisaadress (`127.0.0.1` = ainult see arvuti, soovitatav) ja port (vaikimisi `7676`). |
+| Kaustad | Projektikaustad, mida tehisintellekt tohib avada; esimene on vaikimisi. **Juurdepääs väljaspool projekti**: Kogu arvuti (vaikimisi), Loetletud kaustad või Ainult projekt. |
+| Välimus ja keel | 48 keelt (või Windowsi keel), teema Hele, Tume või Süsteemi, logi üksikasjalikkus. |
+| Käivita | Serveri ja tunneli käivitamine akna avamisel (vaikimisi sees); käivitamine koos Windowsiga; ikooni hoidmine teavituspiirkonnas. |
+| Tunnel | Tunnelite järjekord, ngrok-i domeen ja `ngrok.exe` asukoht, püsiv Cloudflare'i aadress ja selle tunnus, salajane tee. |
+| Värskendused | Otsi värskendusi ja kas kontrollida käivitamisel (kuni üks kord päevas). |
+| Taasta | **Taasta vaikeseaded**: praegune fail salvestatakse nimega `devspace.toml.bak-<kuupäev-kellaaeg>`; salajane tee jääb alles, kui just uut ei palu. Igal jaotisel on ka oma link **Taasta vaikeväärtused**. |
 
-Nõuab **Go 1.23+** ainult lähtekoodist ehitamisel.
+Muudatused salvestatakse nupuga **Salvesta**. Mõned neist (port, tunnel) rakenduvad pärast **Taaskäivita**; aken teatab sellest.
 
----
+## Tunnelid ja nende järjekord
 
-## Mida AI Suudab Teha
+Tehisintellekti rakendus töötab pilves, seega vajab see avalikku HTTPS-aadressi, mis viib teie arvutisse. DevSpace proovib tunneleid nimekirja algusest ja kasutab esimest töötavat:
 
-Kui ühendus on loodud, saab AI avada ühe teie kinnitatud projektikaustadest tööruumina:
+![Tunnelite järjekord](../docs/img/en-tunnels-dark.png)
 
-- Tööruumis faile **lugeda, kirjutada ja redigeerida**
-- **Koodi otsida** regexiga ja katalooge inspekteerida
-- **Kesta käske käivitada** (PowerShell Windowsis, bash Unixis)
-- **Projekti juhiseid avastada** failidest `AGENTS.md` / `CLAUDE.md`
-- **Automaatselt seadistada** kaasaskantava `.devspace/config.json` abil
-
-8 MCP tööriista: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfiguratsioon
-
-Kogu seadistus asub **käivitatava failiga samas kaustas** (kaasaskantav):
-
-```
-.devspace/
-└── config.json       ← lubatud juured, port, kest, keel
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Väli | Vaikimisi | Kirjeldus |
+| Tunnel | Aadress | Mida see vajab |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Automaatne tuvastus OS-ist. Toetab 47 keelt |
-| `toolMode` | `full` | `full` (kõik tööriistad) või `minimal` (ainult kest otsinguks) |
-| `toolNaming` | `short` | `short` (read, write) või `legacy` (read_file, write_file) |
+| Püsiv Cloudflare'i aadress | Teie enda hostinimi, ei muutu kunagi | Domeen Cloudflare'is ja tunnelitunnus Cloudflare Zero Trustist; `cloudflared.exe` kaustas `tools`. |
+| **ngrok (soovitatav)** | Teie tasuta staatiline domeen, ei muutu kunagi | Tasuta ngrok-i konto, `ngrok.exe` kaustas `tools`, käsuga `ngrok config add-authtoken` salvestatud authtoken ja domeen seadistuses Seaded. |
+| Kiire Cloudflare'i tunnel | Juhuslik, iga käivitamisega uus | `cloudflared.exe` kaustas `tools`. Kontot pole vaja. |
+| pinggy | Juhuslik, iga käivitamisega uus | `ssh.exe` (Windowsi sisseehitatud). Kontot pole vaja; tasuta seansid on ajaliselt piiratud. |
 
-Keskkonnamuutujaid pole vaja — kõik on kaasaskantavas seadistusfailis.
+Stabiilne aadress on oluline: juhusliku aadressi korral tuleb pärast iga taaskäivitamist uus aadress tehisintellekti rakendusse kleepida. Seetõttu on soovitatav valik ngrok koos tasuta staatilise domeeniga. Tunneli vahelejätmiseks eemaldage selle märkeruut, järjekorra muutmiseks kasutage nooli või määrake failis `devspace.toml` `provider = 'off'`, et DevSpace töötaks ainult kohalikult.
 
----
+Kui tunnel katkeb (uinumine, võrgu vahetus, teenusepakkuja piirang), märkab DevSpace seda ja ühendub uuesti, vajadusel minnes järgmisele tunnelile.
 
-## Tunnel (Kaugjuurdepääs)
+## ChatGPT, Claude ja Gemini ühendamine
 
-ChatGPT veebiversiooni jaoks (nõuab HTTPS) käivitab Dev Space Go automaatselt tunneli:
+Kopeerige aknast **MCP serveri aadress**. See näeb välja nii: `https://name.ngrok-free.app/mcp/<secret>`. Lisage see oma tehisintellekti rakendusse kaugserverina MCP. DevSpace kasutab edastusviisi Streamable HTTP ega vaja sisselogimist (OAuth).
 
-| Tunnel | URL-i tüüp | Seadistamine |
-|---|---|---|
-| **Cloudflare** | Juhuslik (auto) | Pange `cloudflared.exe` kausta `tools/` |
-| **Pinggy** | Stabiilne | Vajab SSH võtit (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → lülitage sisse Developer mode, seejärel Create → kleepige aadress → Authentication: none.
+- **Claude** (claude.ai või töölauarakendus): Settings → Connectors → Add custom connector → kleepige aadress.
+- **Gemini**: Gemini CLI ühendub MCP-serveritega (`"httpUrl"` selle failis `settings.json`). Gemini veebirakendusel ei olnud selle kirjutamise ajal kohandatud ühendusi.
 
-Server tuvastab automaatselt, kumb on saadaval. Taaskäivitage server uue Cloudflare'i URL-i saamiseks või kasutage Pinggyt püsiva URL-i jaoks.
+Tehisintellekti rakenduste menüüde nimed võivad versiooni ja keele järgi erineda.
 
----
+DevSpace on testitud ChatGPT-ga. Claude ja Gemini järgivad sama MCP-standardit, kuid pole DevSpace'iga veel testitud.
 
-## Kesta Tugi
+## Mida tehisintellekt teha saab
 
-| OS | Vaikimisi | Alternatiivid |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / mis tahes kest |
-| **macOS** | bash | `sh` / `zsh` |
+Tehisintellekt avab ühe teie projektikaustadest töökeskkonnana ja kasutab seejärel neid tööriistu:
 
-Määrake `"shell"` failis config.json või valige GUI-s.
-
----
+| Tööriist | Mida see teeb |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Avab projektikausta (ja loeb selle `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Loeb faile, kirjutab neid, muudab nende osi. |
+| `mkdir`, `move`, `ls` | Loob kaustu, teisaldab või nimetab ümber, loetleb sisu. |
+| `grep`, `glob` | Otsib sisust ja failinimedest. |
+| `bash`, `bash_jobs` | Käivitab käske (vaikimisi PowerShell; cmd, pwsh või bash, kui valite), ka pikki taustal, mida saate aknast peatada. |
 
 ## Turvalisus
 
-- **Tee piiramine** — kõik failitoimingud valideeritakse lubatud juurte suhtes
-- **Valikuline tunnel** — Cloudflare'i tunnel kaitseb otsese eksponeerimise eest
-- **Pole kolmanda osapoole üleslaadimisi** — teie kood ei lahku kunagi teie masinast
+- **Salajane tee.** Avalik aadress lõpeb `/mcp/<secret>`-ga. Tunneli kaudu tulevad päringud ilma selleta saavad vastuseks `404`. See hoiab eemal võõrad, kes leiavad teie tunneliaadressi. Käsitlege kogu aadressi nagu parooli. Kui see lekib, klõpsake Seaded all nuppu **Genereeri uus** ja kleepige uus aadress tehisintellekti rakendusse.
+- **Täielik ketta juurdepääs on vaikimisi.** Režiimis "Kogu arvuti" saab tehisintellekt lugeda ja kirjutada mistahes kausta teie ketastel, mitte ainult avatud projektis. Mandaatide hoidlad (SSH-võtmed, brauseri paroolid ja sarnased) ning DevSpace'i enda seaded on alati blokeeritud. Juurdepääsu piiramiseks valige **Loetletud kaustad** või **Ainult projekt**. Iga juurdepääs väljaspool projekti salvestatakse faili `.devspace-state\outside-access.log`.
+- **Käsud töötavad teie nimel.** Tööriist `bash` käivitab käske teie Windowsi konto õigustega. Ühendage ainult usaldusväärsed tehisintellekti rakendused ja jälgige logi.
+- **Ainult kohalik.** Kui `provider = 'off'`, ei ole väljastpoolt midagi kättesaadav; server kuulab aadressil `127.0.0.1`.
 
----
+## Uuendused
 
-## Lähtekoodist Ehitamine
+**Seaded → Värskendused → Otsi värskendusi** vaatab selle hoidla [GitHubi väljaandeid](https://github.com/snakex21/devspace-go/releases). Kui "Kontrolli DevSpace'i käivitumisel (kuni üks kord päevas)" on sisse lülitatud (vaikimisi), kontrollib see kuni üks kord päevas ja ainult teatab; midagi ei paigaldata ilma teie klõpsuta.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Laadi alla ja paigalda** laadib alla `devspace-gui.exe`, `devspace.exe` ja `SHA256SUMS` ning kontrollib mõlemat faili kontrollsummade järgi. Kui summa ei klapi, ei muutu midagi. Muidu DevSpace sulgub, asendab oma failid, jätab eelmised alles nimega `.old` ja käivitub uuesti. **Mis on uut** näitab väljalaske märkmeid. **Taasta eelmine versioon** taastab `.old`-failid.
 
-# Ehita kõik (kõik platvormid)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Teie `devspace.toml` ja kaust `.devspace-state` uuendus ei mõjuta.
 
-# Ehita ainult praeguse platvormi jaoks
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Tõrkeotsing
 
----
+| Probleem | Mida teha |
+|---|---|
+| "Port 7676 is in use" | Port on hõivatud mõne muu programmi poolt. Aken ütleb, milline; valige Seaded all teine port või sulgege teine programm. Kui see on teine DevSpace, kasutage Võta üle. |
+| Tunnel ei käivitu | Vaadake logi (filter Ühendus). ngrok-i puhul: kas `ngrok.exe` on kaustas `tools`, kas authtoken on salvestatud, kas domeen on õige? DevSpace proovib siis järgmist tunnelit. |
+| Tehisintellekti rakendus ei saa ühenduda | Kopeerige aadress uuesti (see peab lõppema teie salajase teega), kontrollige, et olek on "Töötab" ja tunnel näitab "ngrok — töötab". Juhusliku tunneli korral muutub aadress iga käivitamisega. |
+| Aadress muutus pärast taaskäivitamist | Kasutage stabiilset tunnelit: ngrok koos staatilise domeeniga või püsiv Cloudflare'i aadress. |
+| Seaded läksid valesti | Seaded → Taasta → Taasta vaikeseaded. Vana fail jääb alles nimega `devspace.toml.bak-...`. |
+| DevSpace jooksis kokku | See käivitub ise uuesti ja näitab järgmisel korral lühikest aruannet. Täielik logi on kaustas `.devspace-state\logs`. |
 
-## Platvormi Tugi
+## Ehitamine lähtekoodist
 
-| Platvorm | Server | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (kompileerige natiivselt) |
-| **macOS Intel** | ✅ | 🔧 (kompileerige natiivselt) |
-| **macOS M-kiip** | ✅ | 🔧 (kompileerige natiivselt) |
-
-GUI nõuab Fyne'i (OpenGL) — ei saa ristkompileerida. Server kompileerub igal pool.
-
----
-
-## Projekti Struktuur
+DevSpace 3 on kirjutatud keeles [Zig](https://ziglang.org) 0.15.2 ja tal ei ole teisi sõltuvusi.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCP server
-│   └── devspace-gui/       ← Töölaua GUI seadistaja (Fyne)
-├── internal/
-│   ├── config/             ← Kaasaskantav seadistussüsteem
-│   ├── locales/            ← 47 keeletõlget
-│   ├── logger/             ← Struktureeritud logimine (zerolog)
-│   ├── server/             ← HTTP + MCP + tunneli orkestreerimine
-│   ├── skills/             ← AGENTS.md / oskuste avastamine
-│   ├── store/              ← SQLite tööruumi seansid
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Tööruum ja tee valideerimine
-├── scripts/
-│   ├── windows/            ← PowerShell ehitusskript
-│   └── unix/               ← Bash + Makefile ehitusskriptid
-├── readme/                 ← Selle faili tõlked (47 keeles)
-├── build/                  ← Kompileeritud binaarfailid (kõik platvormid)
-├── tools/                  ← cloudflared.exe, jne.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` käivitab kaustast `tools\` kinnitatud kompilaatori (vt [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI- ja vastupidavustestid asuvad kaustas `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) ja [docs/RESILIENCE.md](../docs/RESILIENCE.md) kirjeldavad disaini ja testide tulemusi.
 
-Ehitatud Go-s. Null npm. Null Node.js. Üks binaarfail.
+Versioonid enne 3.0 olid kirjutatud keeles Go. See kood on git-i ajaloos (silt või commit enne üleminekut); DevSpace 3 loeb vana faili `.devspace\config.json` ühe korra ja loob sellest faili `devspace.toml`.
+
+Kaasasolevate osade litsentsid leiate failist [NOTICE.md](../NOTICE.md).

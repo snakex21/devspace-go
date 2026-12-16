@@ -1,224 +1,147 @@
-# Dev Space Go (Go versija)
+# DevSpace
 
-**Suteikite ChatGPT ir Claude saugią prieigą prie savo vietinio kompiuterio. Paverskite bet kurį MCP serverį savo programavimo partneriu.**
+[English](../README.md) · [Polski](pl.md) · [kitos kalbos](../README.md)
 
-Dev Space Go yra savarankiškai talpinamas MCP serveris, leidžiantis AI asistentams skaityti, redaguoti, ieškoti ir vykdyti kodą jūsų tikruose vietiniuose projektuose — jūsų failai, jūsų įrankiai, jūsų terminalas — nieko neįkeliant į trečiųjų šalių serverius. Jūs paleidžiate jį savo kompiuteryje.
+**Leiskite ChatGPT, Claude ar kitai AI programai dirbti jūsų kompiuteryje su Windows esančiuose projektuose.**
 
----
+DevSpace yra nedidelis vietinis MCP serveris, skirtas Windows. Jūsų AI programa prisijungia prie jo per viešą tunelį ir tuomet gali skaityti, ieškoti, redaguoti ir vykdyti kodą jūsų vietiniuose aplankuose. Failai lieka jūsų kompiuteryje, o į jokią papildomą paslaugą nieko neįkeliama: DevSpace tik atidaro tunelį ir atsako į AI programos užklausas.
+
+![DevSpace langas, veikiantis](../docs/img/en-overview-dark.png)
 
 ## Turinys
 
-- [Greita pradžia](#greita-pradžia)
-- [Diegimas](#diegimas)
+- [Greitas startas](#greitas-startas)
+- [Langas](#langas)
+- [Nustatymai](#nustatymai)
+- [Tuneliai ir jų tvarka](#tuneliai-ir-jų-tvarka)
+- [ChatGPT, Claude ir Gemini prijungimas](#chatgpt-claude-ir-gemini-prijungimas)
 - [Ką gali AI](#ką-gali-ai)
-- [Konfigūracija](#konfigūracija)
-- [Tunelis (nuotolinė prieiga)](#tunelis-nuotolinė-prieiga)
-- [Apvalkalo palaikymas](#apvalkalo-palaikymas)
-- [Saugumas](#saugumas)
-- [Kompiliavimas iš šaltinio](#kompiliavimas-iš-šaltinio)
-- [Platformų palaikymas](#platformų-palaikymas)
-- [Projekto struktūra](#projekto-struktūra)
+- [Sauga](#sauga)
+- [Atnaujinimai](#atnaujinimai)
+- [Trikčių šalinimas](#trikčių-šalinimas)
+- [Kūrimas iš šaltinio kodo](#kūrimas-iš-šaltinio-kodo)
 
-### 🌍 Vertimai
+## Greitas startas
 
-| Kalba | | Kalba | | Kalba | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Atsisiųskite `devspace-gui.exe` iš [Releases](https://github.com/snakex21/devspace-go/releases) ir įdėkite jį į atskirą aplanką, pavyzdžiui `C:\DevSpace`. `devspace.exe` yra tas pats serveris be lango, skirtas konsolei.
+2. Norėdami gauti pastovų viešą adresą, susikurkite nemokamą [ngrok](https://ngrok.com) paskyrą. Įdėkite `ngrok.exe` į aplanką `tools`, esantį šalia DevSpace, vieną kartą paleiskite `ngrok config add-authtoken <your token>` ir iš ngrok valdymo skydelio nukopijuokite savo nemokamą statinį domeną (pavyzdžiui, `name.ngrok-free.app`).
+3. Du kartus spustelėkite `devspace-gui.exe`. Pirmą kartą paleidus, šalia jo įrašomas komentarais pažymėtas `devspace.toml` failas, o serveris ir tunelis paleidžiami.
+4. Skirtuke **Nustatymai** pridėkite savo projektų aplankus ir įklijuokite ngrok domeną, tada spustelėkite **Išsaugoti** ir **Paleisti iš naujo**.
+5. Spustelėkite **Kopijuoti** šalia "MCP serverio adresas" ir įtraukite tą adresą į savo AI programą (žr. [Prijungimas](#chatgpt-claude-ir-gemini-prijungimas)).
 
----
+Diegimo programos ir komandinės eilutės nereikia. Visi nustatymai yra lange ir `devspace.toml` faile; jie visada sinchronizuojami.
 
-## Greita pradžia
+## Langas
 
-### 1. Atsisiųskite
-Pasirinkite savo platformą iš [Releases](../../releases) arba kompiliuokite iš šaltinio:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Apžvalga** rodo:
 
-### 2. Konfigūruokite (GUI arba tekstu)
-```bash
-devspace-gui                  # Darbalaukio konfigūratorius (GUI)
-devspace init                 # Tekstinis konfigūratorius
-```
+- **MCP serverio adresas**: viešą adresą su slaptu keliu. Jis paslėptas, kol nespustelėsite **Rodyti**; **Kopijuoti** jį nukopijuoja;
+- naudojamą **Tunelis** ir jo būseną;
+- **Vietinis adresas** (`http://127.0.0.1:7676/mcp`) ir nustatymų failą;
+- **Paleisti**, **Sustabdyti** ir **Paleisti iš naujo**, bei **Kaip prisijungti?**;
+- **Žurnalas**: po vieną eilutę kiekvienam AI atliktam įrankio iškvietimui (kas, kur, rezultatas ir laikas), taip pat ryšio pranešimus ir klaidas. Filtruokite jį su Visi / Įrankiai / Ryšys / Klaidos arba ieškokite jame.
 
-### 3. Paleiskite
-```bash
-devspace                      # Paleidžia serverį. Automatiškai aptinka konfigūraciją.
-```
+![Kaip prisijungti](../docs/img/en-help.png)
 
-Tai taip pat automatiškai paleidžia Cloudflare tunelį, jei `cloudflared` randamas kataloge `tools/`.
+Jei tame pačiame prievade jau veikia kitas DevSpace (pavyzdžiui, konsolės versija), langas tai praneša ir siūlo **Perimti** arba **Tik peržiūra**.
 
-### 4. Prijunkite savo MCP klientą
-```
-https://YOUR-TUNNEL.trycloudflare.com/mcp
-```
-Arba vietiškai: `http://127.0.0.1:7676/mcp`
+DevSpace gali startuoti kartu su Windows (nuoroda jūsų Startup aplanke) ir gali būti pranešimų srityje. Dėklo piktograma rodo būseną, o jos meniu yra Rodyti, Kopijuoti adresą, Paleisti iš naujo ir Išeiti.
 
----
+## Nustatymai
 
-## Diegimas
+![Nustatymai](../docs/img/en-settings-dark.png)
 
-Jokio Node.js, jokio npm, jokio Python. Vienas vykdomasis failas.
-
-| Platforma | Atsisiuntimas |
+| Skyrius | Ką nustatote |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: kompiliuoti natūraliai) |
-| **macOS Intel** | `devspace` (GUI: kompiliuoti natūraliai) |
-| **macOS M-chip** | `devspace` (GUI: kompiliuoti natūraliai) |
+| Vietinis adresas | Klausymosi adresas (`127.0.0.1` = tik šis kompiuteris, rekomenduojama) ir prievadas (numatytasis `7676`). |
+| Aplankai | Projektų aplankai, kuriuos AI gali atidaryti; pirmasis yra numatytasis. **Prieiga už projekto ribų**: Visas kompiuteris (numatytasis), Nurodyti aplankai arba Tik projektas. |
+| Išvaizda ir kalba | 48 kalbos (arba Windows kalba), Šviesi, Tamsi arba Sistemos tema, žurnalo išsamumas. |
+| Paleisti | Serverio ir tunelio paleidimas atidarius langą (numatytai įjungta); paleidimas kartu su Windows; piktogramos laikymas pranešimų srityje. |
+| Tunelis | Tunelių tvarka, ngrok domenas ir `ngrok.exe` kelias, pastovus Cloudflare adresas ir jo žetonas, slaptas kelias. |
+| Naujinimai | Tikrinti, ar yra naujinimų ir ar tikrinti paleidžiant (ne daugiau kaip kartą per dieną). |
+| Atkurti | **Atkurti numatytuosius nustatymus**: dabartinis failas išsaugomas kaip `devspace.toml.bak-<date-time>`, o slaptas kelias lieka, nebent paprašysite naujo. Kiekviena skiltis taip pat turi savo nuorodą **Atkurti numatytuosius**. |
 
-Reikalauja **Go 1.23+** tik jei kompiliuojate iš šaltinio.
+Pakeitimai išsaugomi su **Išsaugoti**. Kai kurie iš jų (prievadas, tunelis) įsigalioja po **Paleisti iš naujo**; langas praneš, kada tai reikia.
 
----
+## Tuneliai ir jų tvarka
+
+AI programa veikia debesyje, todėl jai reikia viešo HTTPS adreso, vedančio į jūsų kompiuterį. DevSpace bando tunelius nuo sąrašo viršaus ir naudoja pirmąjį veikiantį:
+
+![Tunelių tvarka](../docs/img/en-tunnels-dark.png)
+
+| Tunelis | Adresas | Ko reikia |
+|---|---|---|
+| Pastovus Cloudflare adresas | Jūsų pačių serverio vardas, niekada nesikeičia | Domenas Cloudflare ir tunelio žetonas iš Cloudflare Zero Trust; `cloudflared.exe` aplanke `tools`. |
+| **ngrok (rekomenduojama)** | Jūsų nemokamas statinis domenas, niekada nesikeičia | Nemokama ngrok paskyra, `ngrok.exe` aplanke `tools`, authtoken, išsaugotas su `ngrok config add-authtoken`, ir domenas skiltyje Nustatymai. |
+| Greitas Cloudflare tunelis | Atsitiktinis, kiekvieną kartą paleidus naujas | `cloudflared.exe` aplanke `tools`. Paskyros nereikia. |
+| pinggy | Atsitiktinis, kiekvieną kartą paleidus naujas | `ssh.exe` (įdiegtas Windows). Paskyros nereikia; nemokamos sesijos ribojamos laiku. |
+
+Stabilus adresas yra svarbus: su atsitiktiniu reikia po kiekvieno perkrovimo įklijuoti naują adresą į AI programą. Todėl rekomenduojamas ngrok su nemokamu statiniu domenu. Norėdami praleisti tunelį, nuimkite jo žymėjimą, rodyklėmis pakeiskite tvarką arba `devspace.toml` faile nustatykite `provider = 'off'`, kad DevSpace veiktų tik vietoje.
+
+Kai tunelis nutrūksta (miegas, tinklo pakeitimas, paslaugos teikėjo riba), DevSpace tai pastebi ir prisijungia iš naujo, prireikus persijungdamas į kitą tunelį.
+
+## ChatGPT, Claude ir Gemini prijungimas
+
+Nukopijuokite **MCP serverio adresas** iš lango. Jis atrodo kaip `https://name.ngrok-free.app/mcp/<secret>`. Įtraukite jį į savo AI programą kaip nuotolinį MCP serverį. DevSpace naudoja Streamable HTTP transportą ir prisijungimo (OAuth) nereikalauja.
+
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → įjunkite Developer mode, tada Create → įklijuokite adresą → Authentication: none.
+- **Claude** (claude.ai arba darbalaukio programa): Settings → Connectors → Add custom connector → įklijuokite adresą.
+- **Gemini**: Gemini CLI jungiasi prie MCP serverių (`"httpUrl"` jo `settings.json` faile). Gemini žiniatinklio programoje šio aprašymo rašymo metu pasirinktinių jungiklių nebuvo.
+
+Meniu pavadinimai AI programose gali skirtis priklausomai nuo versijos ir kalbos.
+
+DevSpace išbandytas su ChatGPT. Claude ir Gemini laikosi to paties MCP standarto, bet su DevSpace dar nebuvo išbandyti.
 
 ## Ką gali AI
 
-Prisijungęs AI gali atidaryti vieną iš jūsų patvirtintų projektų katalogų kaip darbo sritį:
+AI atidaro vieną iš jūsų projektų aplankų kaip darbo sritį, tada naudoja šiuos įrankius:
 
-- **Skaityti, rašyti ir redaguoti** failus darbo srityje
-- **Ieškoti kodo** su reguliariosiomis išraiškomis ir tikrinti katalogus
-- **Vykdyti apvalkalo komandas** (PowerShell Windows, bash Unix)
-- **Atrasti projekto instrukcijas** iš `AGENTS.md` / `CLAUDE.md`
-- **Automatiškai konfigūruoti** su nešiojama `.devspace/config.json`
+| Įrankis | Ką daro |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Atidaro projekto aplanką (ir perskaito jo `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Skaito failus, rašo juos, keičia jų dalis. |
+| `mkdir`, `move`, `ls` | Kuria aplankus, perkelia ar pervadina, išvardija. |
+| `grep`, `glob` | Ieško turinyje ir failų pavadinimuose. |
+| `bash`, `bash_jobs` | Vykdo komandas (pagal numatytuosius PowerShell; cmd, pwsh arba bash, jei pasirenkate), taip pat ilgas komandas fone, kurias galite sustabdyti iš lango. |
 
-8 MCP įrankiai: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
+## Sauga
 
----
+- **Slaptas kelias.** Viešas adresas baigiasi `/mcp/<secret>`. Užklausos per tunelį be jo gauna `404`. Tai apsaugo nuo svetimų žmonių, radusių jūsų tunelio adresą. Visą adresą laikykite slaptažodžiu. Jei jis nutekėjo, spustelėkite **Generuoti naują** skiltyje Nustatymai ir įklijuokite naują adresą į AI programą.
+- **Visos disko prieigos numatytasis nustatymas.** Su "Visas kompiuteris" AI gali skaityti ir rašyti bet kuriame jūsų diskų aplanke, o ne tik atidarytame projekte. Prisijungimo duomenų saugyklos (SSH raktai, naršyklės slaptažodžiai ir panašūs) bei pačios DevSpace nustatymai visada užblokuoti. Norėdami apriboti prieigą, pasirinkite **Nurodyti aplankai** arba **Tik projektas**. Kiekviena prieiga už projekto ribų įrašoma į `.devspace-state\outside-access.log`.
+- **Komandos vykdomos jūsų vardu.** Įrankis `bash` vykdo komandas su jūsų Windows paskyros teisėmis. Jungkite tik pasitikimas AI programas ir stebėkite žurnalą.
+- **Tik vietoje.** Su `provider = 'off'` iš išorės nieko nepasiekiama; serveris klauso `127.0.0.1`.
 
-## Konfigūracija
+## Atnaujinimai
 
-Visa konfigūracija yra **tame pačiame kataloge kaip ir vykdomasis failas** (nešiojama):
+**Nustatymai → Naujinimai → Tikrinti, ar yra naujinimų** tikrina šio saugyklos [GitHub leidimus](https://github.com/snakex21/devspace-go/releases). Įjungus "Tikrinti paleidžiant DevSpace (ne dažniau kaip kartą per dieną)" (numatytasis), tikrinama ne daugiau kaip kartą per dieną ir tik pranešama; be jūsų paspaudimo nieko neįdiegiama.
 
-```
-.devspace/
-└── config.json       ← leidžiami šakniniai katalogai, prievadas, apvalkalas, kalba
-```
+**Atsisiųsti ir įdiegti** atsisiunčia `devspace-gui.exe`, `devspace.exe` ir `SHA256SUMS` ir patikrina abu failus pagal sumas. Jei suma nesutampa, niekas nekeičiama. Kitu atveju DevSpace užsidaro, pakeičia savo failus, ankstesnius išsaugo kaip `.old` ir paleidžiamas iš naujo. **Kas naujo** rodo leidimo pastabas. **Atkurti ankstesnę versiją** grąžina `.old` failus.
 
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
+Jūsų `devspace.toml` ir `.devspace-state` aplankas atnaujinimo metu nekeičiami.
 
-| Laukas | Numatyta | Aprašymas |
-|---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Automatiškai aptinkama iš OS. Palaiko 47 kalbas |
-| `toolMode` | `full` | `full` (visi įrankiai) arba `minimal` (tik apvalkalas paieškai) |
-| `toolNaming` | `short` | `short` (read, write) arba `legacy` (read_file, write_file) |
+## Trikčių šalinimas
 
-Nereikia aplinkos kintamųjų — viskas yra nešiojamame konfigūracijos faile.
+| Problema | Ką daryti |
+|---|---|
+| "Port 7676 is in use" | Prievadą naudoja kita programa. Langas nurodo jos pavadinimą; pasirinkite kitą prievadą skiltyje Nustatymai arba uždarykite kitą programą. Jei tai kitas DevSpace, naudokite Perimti. |
+| Tunelis nesipaleidžia | Patikrinkite žurnalą (filtras Ryšys). ngrok atveju: ar `ngrok.exe` yra aplanke `tools`, ar authtoken išsaugotas, ar domenas teisingas? Tuomet DevSpace bandys kitą tunelį. |
+| AI programa negali prisijungti | Nukopijuokite adresą iš naujo (jis turi baigtis jūsų slaptu keliu), patikrinkite, ar būsena "Veikia", ir ar tunelis rodo "ngrok — veikia". Su atsitiktiniu tuneliu adresas keičiasi kiekvieną kartą paleidus. |
+| Po perkrovimo adresas pasikeitė | Naudokite stabilų tunelį: ngrok su statiniu domenu arba pastovų Cloudflare adresą. |
+| Nustatymai sugadinti | Nustatymai → Atkurti → Atkurti numatytuosius nustatymus. Senas failas lieka kaip `devspace.toml.bak-...`. |
+| DevSpace užstrigo | Jis pats paleidžiamas iš naujo ir kitą kartą parodo trumpą ataskaitą. Pilnas žurnalas yra `.devspace-state\logs`. |
 
----
+## Kūrimas iš šaltinio kodo
 
-## Tunelis (nuotolinė prieiga)
-
-ChatGPT žiniatinklio versijai (reikalingas HTTPS), Dev Space Go automatiškai paleidžia tunelį:
-
-| Tunelis | URL tipas | Nustatymas |
-|---|---|---|
-| **Cloudflare** | Atsitiktinis (auto) | Įdėkite `cloudflared.exe` į `tools/` |
-| **Pinggy** | Stabilus | Reikia SSH rakto (`ssh-keygen`) |
-
-Serveris automatiškai aptinka, kuris iš jų prieinamas. Perkraukite serverį naujam Cloudflare URL arba naudokite Pinggy nuolatiniam URL.
-
----
-
-## Apvalkalo palaikymas
-
-| OS | Numatyta | Alternatyvos |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / bet koks apvalkalas |
-| **macOS** | bash | `sh` / `zsh` |
-
-Nustatykite `"shell"` config.json arba pasirinkite GUI.
-
----
-
-## Saugumas
-
-- **Kelio apribojimas** — visos failų operacijos tikrinamos pagal leidžiamus šakninius katalogus
-- **Pasirenkamas tunelis** — Cloudflare tunelis apsaugo nuo tiesioginio poveikio
-- **Jokių įkėlimų į trečiųjų šalių serverius** — jūsų kodas niekada nepalieka jūsų kompiuterio
-
----
-
-## Kompiliavimas iš šaltinio
-
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
-
-# Kompiliuoti viską (visos platformos)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
-
-# Kompiliuoti tik dabartinei platformai
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
-
----
-
-## Platformų palaikymas
-
-| Platforma | Serveris | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (kompiliuoti natūraliai) |
-| **macOS Intel** | ✅ | 🔧 (kompiliuoti natūraliai) |
-| **macOS M-chip** | ✅ | 🔧 (kompiliuoti natūraliai) |
-
-GUI reikalauja Fyne (OpenGL) — negalima kryžminio kompiliavimo. Serveris kompiliuojasi visur.
-
----
-
-## Projekto struktūra
+DevSpace 3 parašytas [Zig](https://ziglang.org) 0.15.2 kalba ir neturi kitų priklausomybių.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + MCP serveris
-│   └── devspace-gui/       ← Darbalaukio GUI konfigūratorius (Fyne)
-├── internal/
-│   ├── config/             ← Nešiojama konfigūracijos sistema
-│   ├── locales/            ← Vertimai į 47 kalbas
-│   ├── logger/             ← Struktūrizuotas registravimas (zerolog)
-│   ├── server/             ← HTTP + MCP + tunelio orkestravimas
-│   ├── skills/             ← AGENTS.md / įgūdžių atradimas
-│   ├── store/              ← SQLite darbo srities sesijos
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Darbo sritis ir kelio tikrinimas
-├── scripts/
-│   ├── windows/            ← PowerShell kompiliavimo scenarijus
-│   └── unix/               ← Bash + Makefile kompiliavimo scenarijai
-├── readme/                 ← Šio failo vertimai (47 kalbos)
-├── build/                  ← Sukompiliuoti vykdomieji failai (visos platformos)
-├── tools/                  ← cloudflared.exe ir kt.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe and devspace.exe
+zig.cmd build test                     # unit tests
+zig.cmd build -Doptimize=ReleaseSafe   # release build
 ```
 
----
+`zig.cmd` paleidžia prisegtą kompiliatorių iš `tools\` (žr. [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). GUI ir atsparumo testai yra `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) ir [docs/RESILIENCE.md](../docs/RESILIENCE.md) aprašo dizainą ir testų rezultatus.
 
-Sukurta Go kalba. Nulis npm. Nulis Node.js. Vienas vykdomasis failas.
+Versijos iki 3.0 buvo parašytos Go kalba. Tas kodas yra git istorijoje (žymoje arba commit prieš perėjimą); DevSpace 3 vieną kartą perskaito seną `.devspace\config.json` ir iš jo parašo `devspace.toml`.
+
+Įtrauktų dalių licencijas rasite [NOTICE.md](../NOTICE.md).

@@ -1,224 +1,147 @@
-# Dev Space Go (Go izdaja)
+# DevSpace
 
-**Omogočite ChatGPT in Claude varen dostop do vašega lokalnega računalnika. Spremenite katerega koli gostitelja MCP v svojega programerskega partnerja.**
+**Naj ChatGPT, Claude ali druga aplikacija UI dela v projektih na vašem računalniku z Windows.**
 
-Dev Space Go je samo-gostujoč strežnik MCP, ki omogoča pomočnikom AI branje, urejanje, iskanje in zagon kode v vaših resničnih lokalnih projektih — vaše datoteke, vaša orodja, vaš terminal — brez nalaganja česarkoli tretjim osebam. Zaženete ga na svojem računalniku, izpostavite ga prek tunela, ki ga nadzorujete.
+DevSpace je majhen lokalni strežnik MCP za Windows. Vaša aplikacija UI se nanj poveže prek javnega tunela in nato lahko bere, išče, ureja in zaganja kodo v vaših lokalnih mapah. Datoteke ostanejo na vašem računalniku, nič se ne naloži v dodatno storitev: DevSpace le odpre tunel in odgovarja na zahteve aplikacije UI.
 
----
+![Okno DevSpace, zagnano](../docs/img/en-overview-dark.png)
 
-## Kazalo
+[English](../README.md) · [Polski](pl.md) · [drugi jeziki](../README.md)
 
-- [Hitri Začetek](#hitri-začetek)
-- [Namestitev](#namestitev)
-- [Kaj Zmore AI](#kaj-zmore-ai)
-- [Konfiguracija](#konfiguracija)
-- [Tunel (Oddaljeni Dostop)](#tunel-oddaljeni-dostop)
-- [Podpora Lupine](#podpora-lupine)
+## Vsebina
+
+- [Hitri začetek](#hitri-začetek)
+- [Okno](#okno)
+- [Nastavitve](#nastavitve)
+- [Tuneli in njihov vrstni red](#tuneli-in-njihov-vrstni-red)
+- [Povezovanje ChatGPT, Claude in Gemini](#povezovanje-chatgpt-claude-in-gemini)
+- [Kaj zmore UI](#kaj-zmore-ui)
 - [Varnost](#varnost)
-- [Gradnja iz Izvorne Kode](#gradnja-iz-izvorne-kode)
-- [Podpora Platform](#podpora-platform)
-- [Struktura Projekta](#struktura-projekta)
+- [Posodobitve](#posodobitve)
+- [Odpravljanje težav](#odpravljanje-težav)
+- [Gradnja iz izvorne kode](#gradnja-iz-izvorne-kode)
 
-### 🌍 Prevodi
+## Hitri začetek
 
-| Jezik | | Jezik | | Jezik | |
-|---|---|---|---|---|---|
-| [Afrikaans](readme/af.md) | [العربية](readme/ar.md) | [Български](readme/bg.md) | [বাংলা](readme/bn.md) | [Català](readme/ca.md) |
-| [Čeština](readme/cs.md) | [Dansk](readme/da.md) | [Deutsch](readme/de.md) | [Ελληνικά](readme/el.md) | [English](readme/en.md) |
-| [Español](readme/es.md) | [Eesti](readme/et.md) | [فارسی](readme/fa.md) | [Suomi](readme/fi.md) | [Français](readme/fr.md) |
-| [Gaeilge](readme/ga.md) | [עברית](readme/he.md) | [हिन्दी](readme/hi.md) | [Hrvatski](readme/hr.md) | [Magyar](readme/hu.md) |
-| [Bahasa](readme/id.md) | [Italiano](readme/it.md) | [日本語](readme/ja.md) | [한국어](readme/ko.md) | [Lietuvių](readme/lt.md) |
-| [Latviešu](readme/lv.md) | [Melayu](readme/ms.md) | [Malti](readme/mt.md) | [Nederlands](readme/nl.md) | [Norsk](readme/no.md) |
-| [Polski](readme/pl.md) | [Português](readme/pt.md) | [Română](readme/ro.md) | [Русский](readme/ru.md) | [Slovenčina](readme/sk.md) |
-| [Slovenščina](readme/sl.md) | [Српски](readme/sr.md) | [Svenska](readme/sv.md) | [Kiswahili](readme/sw.md) | [தமிழ்](readme/ta.md) |
-| [ไทย](readme/th.md) | [Türkçe](readme/tr.md) | [Українська](readme/uk.md) | [اردو](readme/ur.md) | [Tiếng Việt](readme/vi.md) |
-| [简体中文](readme/zh.md) | [isiZulu](readme/zu.md) |
+1. Prenesite `devspace-gui.exe` iz [Releases](https://github.com/snakex21/devspace-go/releases) in ga shranite v svojo mapo, na primer `C:\DevSpace`. `devspace.exe` je isti strežnik brez okna, za konzolo.
+2. Za stabilen javni naslov si ustvarite brezplačen račun na [ngrok](https://ngrok.com). Datoteko `ngrok.exe` shranite v mapo `tools` poleg DevSpace, enkrat zaženite `ngrok config add-authtoken <vaš žeton>` in iz nadzorne plošče ngrok skopirajte svojo brezplačno statično domeno (na primer `name.ngrok-free.app`).
+3. Dvokliknite `devspace-gui.exe`. Ob prvem zagonu poleg sebe zapiše komentirano datoteko `devspace.toml` ter zažene strežnik in tunel.
+4. V **Nastavitve** dodajte mape svojih projektov in prilepite domeno ngrok, nato kliknite **Shrani** in **Znova zaženi**.
+5. Kliknite **Kopiraj** poleg »Naslov strežnika MCP« in ta naslov dodajte v svojo aplikacijo UI (glejte [Povezovanje](#povezovanje-chatgpt-claude-in-gemini)).
 
----
+Namestitveni program in ukazna vrstica nista potrebna. Vse nastavitve so v oknu in v datoteki `devspace.toml`; obe ostaneta usklajeni.
 
-## Hitri Začetek
+## Okno
 
-### 1. Prenos
-Izberite svojo platformo v [Releases](../../releases) ali zgradite iz izvorne kode:
-```bash
-./scripts/unix/build.sh      # Linux / Mac
-.\scripts\windows\build.ps1   # Windows
-```
+**Pregled** prikazuje:
 
-### 2. Konfiguracija (GUI ali besedilo)
-```bash
-devspace-gui                  # Namizni konfigurator (GUI)
-devspace init                 # Besedilni konfigurator
-```
+- **Naslov strežnika MCP**: javni naslov s skrito potjo. Skrit je, dokler ne kliknete **Prikaži**; **Kopiraj** ga kopira;
+- **Tunel** v uporabi in njegovo stanje;
+- **Lokalni naslov** (`http://127.0.0.1:7676/mcp`) in datoteko z nastavitvami;
+- **Zaženi**, **Ustavi** in **Znova zaženi**, ter **Kako se povezati?**;
+- **Dnevnik**: po eno vrstico za vsak klic orodja, ki ga naredi UI (kaj, kje, rezultat in čas), ter sporočila o povezavi in napake. Filtrirate ga z Vse / Orodja / Povezava / Napake ali ga iščete.
 
-### 3. Zagon
-```bash
-devspace                      # Zažene strežnik. Samodejno zazna konfig.
-```
+![Kako se povezati](../docs/img/en-help.png)
 
-To tudi samodejno zažene tunel Cloudflare, če je `cloudflared` najden v `tools/`.
+Če na istih vratih že teče drug DevSpace (na primer konzolna različica), okno to sporoči in ponudi **Prevzemi** ali **Samo ogled**.
 
-### 4. Povežite svojega odjemalca MCP
-```
-https://VAŠ-TUNEL.trycloudflare.com/mcp
-```
-Ali lokalno: `http://127.0.0.1:7676/mcp`
+DevSpace se lahko zažene skupaj z Windows (bližnjica v mapi Startup) in lahko ostane v obvestilnem območju. Ikona v njem prikazuje stanje, njen meni pa ima Pokaži, Kopiraj naslov, Ponovno zaženi in Izhod.
 
----
+## Nastavitve
 
-## Namestitev
+![Nastavitve](../docs/img/en-settings-dark.png)
 
-Brez Node.js, brez npm, brez Pythona. Ena binarna datoteka.
-
-| Platforma | Prenos |
+| Razdelek | Kaj nastavite |
 |---|---|
-| **Windows** | `devspace.exe` + `devspace-gui.exe` |
-| **Linux** | `devspace` (GUI: prevedite domorodno) |
-| **macOS Intel** | `devspace` (GUI: prevedite domorodno) |
-| **macOS M-chip** | `devspace` (GUI: prevedite domorodno) |
+| Lokalni naslov | Naslov poslušanja (`127.0.0.1` = samo ta računalnik, priporočeno) in vrata (privzeto `7676`). |
+| Mape | Mape projektov, ki jih UI sme odpreti; prva je privzeta. **Dostop izven projekta**: Ves računalnik (privzeto), Navedene mape ali Samo projekt. |
+| Videz in jezik | 48 jezikov (ali jezik Windows), tema Svetla, Temna ali Sistemska, podrobnost dnevnika. |
+| Zaženi | Zagon strežnika in tunela ob odprtju okna (privzeto vklopljeno); zagon s Windows; ikona ostane v obvestilnem območju. |
+| Tunel | Vrstni red tunelov, domena ngrok in pot do `ngrok.exe`, trajni naslov Cloudflare in njegov žeton, skrita pot. |
+| Posodobitve | Preveri posodobitve in ali preverja ob zagonu (največ enkrat na dan). |
+| Obnovi | **Obnovi privzete nastavitve**: trenutna datoteka se ohrani kot `devspace.toml.bak-<datum-čas>`, skrita pot pa ostane, razen če zahtevate novo. Vsak razdelek ima tudi svojo povezavo **Obnovi privzeto**. |
 
-Zahteva **Go 1.23+** samo pri gradnji iz izvorne kode.
+Spremembe shranite s **Shrani**. Nekatere (vrata, tunel) začnejo veljati po **Znova zaženi**; okno vas o tem obvesti.
 
----
+## Tuneli in njihov vrstni red
 
-## Kaj Zmore AI
+Aplikacija UI teče v oblaku, zato potrebuje javni naslov HTTPS, ki vodi do vašega računalnika. DevSpace preizkuša tunele od vrha seznama navzdol in uporabi prvega, ki deluje:
 
-Ko je povezan, lahko AI odpre eno od vaših odobrenih map projekta kot delovni prostor:
+![Vrstni red tunelov](../docs/img/en-tunnels-dark.png)
 
-- **Bere, piše in ureja** datoteke znotraj delovnega prostora
-- **Išče kodo** z regularnimi izrazi in pregleduje imenike
-- **Zaganja ukaze lupine** (PowerShell na Windows, bash na Unix)
-- **Odkriva navodila projekta** iz `AGENTS.md` / `CLAUDE.md`
-- **Samodejno konfigurira** s prenosnim `.devspace/config.json`
-
-8 orodij MCP: `open_workspace`, `read`, `write`, `edit`, `grep`, `glob`, `ls`, `bash`
-
----
-
-## Konfiguracija
-
-Vsa konfiguracija je **v isti mapi kot izvedljiva datoteka** (prenosna):
-
-```
-.devspace/
-└── config.json       ← dovoljeni koreni, vrata, lupina, jezik
-```
-
-### config.json
-```json
-{
-  "host": "127.0.0.1",
-  "port": 7676,
-  "allowedRoots": ["C:/projects"],
-  "publicBaseUrl": "http://127.0.0.1:7676",
-  "shell": "auto",
-  "lang": "auto",
-  "toolMode": "full",
-  "toolNaming": "short"
-}
-```
-
-| Polje | Privzeto | Opis |
+| Tunel | Naslov | Kaj potrebuje |
 |---|---|---|
-| `shell` | `auto` | `auto`, `powershell`, `cmd`, `bash`, `sh` |
-| `lang` | `auto` | Samodejno zaznavanje iz OS. Podpira 47 jezikov |
-| `toolMode` | `full` | `full` (vsa orodja) ali `minimal` (samo lupina za iskanje) |
-| `toolNaming` | `short` | `short` (read, write) ali `legacy` (read_file, write_file) |
+| Trajni naslov Cloudflare | Vaše lastno ime gostitelja, se nikoli ne spremeni | Domena na Cloudflare in žeton tunela iz Cloudflare Zero Trust; `cloudflared.exe` v `tools`. |
+| **ngrok (priporočeno)** | Vaša brezplačna statična domena, se nikoli ne spremeni | Brezplačen račun ngrok, `ngrok.exe` v `tools`, avtorizacijski žeton, shranjen z `ngrok config add-authtoken`, in domena v **Nastavitve**. |
+| Hitri tunel Cloudflare | Naključen, ob vsakem zagonu nov | `cloudflared.exe` v `tools`. Brez računa. |
+| pinggy | Naključen, ob vsakem zagonu nov | `ssh.exe` (vgrajen v Windows). Brez računa; brezplačne seje so časovno omejene. |
 
-Spremenljivke okolja niso potrebne — vse je v prenosni konfiguracijski datoteki.
+Stabilen naslov je pomemben: pri naključnem morate po vsakem ponovnem zagonu v aplikacijo UI prilepiti nov naslov. Zato je priporočen ngrok z brezplačno statično domeno. Tunel izključite z odstranitvijo kljukice, vrstni red spremenite s puščicami ali v `devspace.toml` nastavite `provider = 'off'`, če naj DevSpace deluje samo lokalno.
 
----
+Ko se tunel prekine (spanje, sprememba omrežja, omejitev ponudnika), DevSpace to opazi in se znova poveže, po potrebi pa preklopi na naslednji tunel.
 
-## Tunel (Oddaljeni Dostop)
+## Povezovanje ChatGPT, Claude in Gemini
 
-Za spletno različico ChatGPT (potreben HTTPS) Dev Space Go samodejno zažene tunel:
+Kopirajte **Naslov strežnika MCP** iz okna. Izgleda tako: `https://name.ngrok-free.app/mcp/<secret>`. Dodajte ga v svojo aplikacijo UI kot oddaljen strežnik MCP. DevSpace uporablja prenos Streamable HTTP in ne zahteva prijave (OAuth).
 
-| Tunel | Vrsta URL | Nastavitev |
-|---|---|---|
-| **Cloudflare** | Naključni (avto) | Postavite `cloudflared.exe` v `tools/` |
-| **Pinggy** | Stabilen | Potreben SSH ključ (`ssh-keygen`) |
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → vklopite Developer mode, nato Create → prilepite naslov → Authentication: none.
+- **Claude** (claude.ai ali namizna aplikacija): Settings → Connectors → Add custom connector → prilepite naslov.
+- **Gemini**: Gemini CLI se povezuje s strežniki MCP (`"httpUrl"` v njegovi datoteki `settings.json`). Spletna aplikacija Gemini ob nastanku tega besedila ni imela lastnih konektorjev.
 
-Strežnik samodejno zazna, kateri je na voljo. Znova zaženite strežnik za nov URL Cloudflare ali uporabite Pinggy za trajni URL.
+DevSpace je bil preizkušen s ChatGPT. Claude in Gemini sledita istemu standardu MCP, vendar z DevSpace še nista bila preizkušena.
 
----
+Imena menijev v aplikacijah UI se lahko razlikujejo glede na različico in jezik.
 
-## Podpora Lupine
+## Kaj zmore UI
 
-| OS | Privzeto | Alternative |
-|---|---|---|
-| **Windows** | PowerShell | `cmd` / `pwsh` |
-| **Linux** | bash | `sh` / katera koli lupina |
-| **macOS** | bash | `sh` / `zsh` |
+UI odpre eno od vaših projektnih map kot delovni prostor in nato uporablja ta orodja:
 
-Nastavite `"shell"` v config.json ali izberite v GUI.
-
----
+| Orodje | Kaj počne |
+|---|---|
+| `open_workspace`, `open_default_workspace` | Odpre projektno mapo (in prebere njen `AGENTS.md` / `CLAUDE.md`). |
+| `read`, `write`, `edit` | Bere datoteke, jih zapisuje, spreminja dele vsebine. |
+| `mkdir`, `move`, `ls` | Ustvarja mape, premika ali preimenuje, izpisuje vsebino. |
+| `grep`, `glob` | Išče po vsebini in imenih datotek. |
+| `bash`, `bash_jobs` | Zaganja ukaze (privzeto PowerShell; cmd, pwsh ali bash po izbiri), tudi dolge v ozadju, ki jih lahko ustavite iz okna. |
 
 ## Varnost
 
-- **Omejitev poti** — vse datotečne operacije so preverjene glede na dovoljene korene
-- **Neobvezen tunel** — tunel Cloudflare ščiti pred neposredno izpostavljenostjo
-- **Brez nalaganj tretjim osebam** — vaša koda nikoli ne zapusti vašega računalnika
+- **Skrita pot.** Javni naslov se konča z `/mcp/<secret>`. Zahteve prek tunela brez nje dobijo `404`. Tako tujci, ki najdejo naslov tunela, ne pridejo noter. Celoten naslov obravnavajte kot geslo. Če pride v javnost, kliknite **Ustvari novo** v **Nastavitve** in novi naslov prilepite v aplikacijo UI.
+- **Dostop do celotnega diska je privzet.** Pri »Ves računalnik« lahko UI bere in piše v katero koli mapo na vaših diskih, ne le v odprti projekt. Shrambe poverilnic (ključi SSH, gesla brskalnika in podobno) ter nastavitve samega DevSpace so vedno blokirane. Za omejitev izberite **Navedene mape** ali **Samo projekt**. Vsak dostop zunaj projekta se zabeleži v `.devspace-state\outside-access.log`.
+- **Ukazi se izvajajo kot vi.** Orodje `bash` izvaja ukaze s pravicami vašega računa Windows. Povežite samo aplikacije UI, ki jim zaupate, in spremljajte dnevnik.
+- **Samo lokalno.** Z `provider = 'off'` do ničesar ni dostopa od zunaj; strežnik posluša na `127.0.0.1`.
 
----
+## Posodobitve
 
-## Gradnja iz Izvorne Kode
+**Nastavitve → Posodobitve → Preveri posodobitve** preveri [izdaje na GitHubu](https://github.com/snakex21/devspace-go/releases) tega repozitorija. Ob vklopljeni možnosti »Preveri ob zagonu programa DevSpace (največ enkrat na dan)« (privzeto) preverja največ enkrat na dan in vas samo obvesti; brez vašega klika se nič ne namesti.
 
-```bash
-git clone https://github.com/waishnav/devspace-go
-cd devspace-go
+**Prenesi in namesti** prenese `devspace-gui.exe`, `devspace.exe` in `SHA256SUMS` ter obe datoteki preveri z vsotami. Če se vsota ne ujema, se nič ne spremeni. Nato se DevSpace zapre, zamenja svoje datoteke, prejšnje ohrani kot `.old` in se znova zažene. **Kaj je novega** prikaže opombe ob izdaji. **Obnovi prejšnjo različico** obnovi datoteke `.old`.
 
-# Zgradi vse (vse platforme)
-.\scripts\windows\build.ps1     # Windows
-./scripts/unix/build.sh          # Linux / Mac
-make -f scripts/unix/Makefile    # Linux / Mac (make)
+Vaša datoteka `devspace.toml` in mapa `.devspace-state` se ob posodobitvi ne spremenita.
 
-# Zgradi samo za trenutno platformo
-go build -o devspace ./cmd/devspace/
-go build -o devspace-gui ./cmd/devspace-gui/
-```
+## Odpravljanje težav
 
----
+| Težava | Kaj storiti |
+|---|---|
+| »Port 7676 is in use« | Drug program uporablja vrata. Okno ga navede; izberite druga vrata v **Nastavitve** ali zaprite drugi program. Če gre za drug DevSpace, uporabite Prevzemi. |
+| Tunel se ne zažene | Preverite dnevnik (filter Povezava). Pri ngrok: ali je `ngrok.exe` v `tools`, je avtorizacijski žeton shranjen, je domena pravilna? DevSpace nato preizkusi naslednji tunel. |
+| Aplikacija UI se ne more povezati | Znova kopirajte naslov (mora se končati s skrito potjo), preverite, ali je stanje »Deluje« in ali tunel kaže »ngrok — deluje«. Pri naključnem tunelu se naslov ob vsakem zagonu spremeni. |
+| Naslov se je po ponovnem zagonu spremenil | Uporabite stabilen tunel: ngrok s statično domeno ali trajni naslov Cloudflare. |
+| Nastavitve so se pokvarile | **Nastavitve** → **Obnovi** → **Obnovi privzete nastavitve**. Stara datoteka ostane kot `devspace.toml.bak-...`. |
+| DevSpace se je sesul | Sam se znova zažene in ob naslednjem zagonu prikaže kratko poročilo. Celoten dnevnik je v `.devspace-state\logs`. |
 
-## Podpora Platform
+## Gradnja iz izvorne kode
 
-| Platforma | Strežnik | GUI |
-|---|---|---|
-| **Windows** | ✅ | ✅ |
-| **Linux** | ✅ | 🔧 (prevedite domorodno) |
-| **macOS Intel** | ✅ | 🔧 (prevedite domorodno) |
-| **macOS M-chip** | ✅ | 🔧 (prevedite domorodno) |
-
-GUI zahteva Fyne (OpenGL) — navzkrižno prevajanje ni mogoče. Strežnik se prevede povsod.
-
----
-
-## Struktura Projekta
+DevSpace 3 je napisan v [Zig](https://ziglang.org) 0.15.2 in nima drugih odvisnosti.
 
 ```
-devspace-go/
-├── cmd/
-│   ├── devspace/           ← CLI + strežnik MCP
-│   └── devspace-gui/       ← Namizni konfigurator GUI (Fyne)
-├── internal/
-│   ├── config/             ← Sistem prenosne konfiguracije
-│   ├── locales/            ← Prevodi v 47 jezikov
-│   ├── logger/             ← Strukturirano beleženje (zerolog)
-│   ├── server/             ← HTTP + MCP + orkestracija tunela
-│   ├── skills/             ← Odkrivanje AGENTS.md / veščin
-│   ├── store/              ← Seje delovnega prostora SQLite
-│   ├── tools/              ← read, write, edit, grep, glob, ls, bash
-│   └── workspace/          ← Preverjanje delovnega prostora in poti
-├── scripts/
-│   ├── windows/            ← Skripta za gradnjo PowerShell
-│   └── unix/               ← Skripte za gradnjo Bash + Makefile
-├── readme/                 ← Prevodi te datoteke (47 jezikov)
-├── build/                  ← Prevedene binarne datoteke (vse platforme)
-├── tools/                  ← cloudflared.exe, itd.
-├── go.mod / go.sum
-└── README.md
+zig.cmd build                          # zig-out\bin\devspace-gui.exe in devspace.exe
+zig.cmd build test                     # enotski testi
+zig.cmd build -Doptimize=ReleaseSafe   # izdajna gradnja
 ```
 
----
+`zig.cmd` zažene pripet prevajalnik iz `tools\` (glejte [tools/TOOLCHAIN.md](../tools/TOOLCHAIN.md)). Testi grafičnega vmesnika in odpornosti so v `tests\`; [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), [docs/DESIGN.md](../docs/DESIGN.md) in [docs/RESILIENCE.md](../docs/RESILIENCE.md) opisujejo zasnovo in rezultate testov.
 
-Zgrajeno v Go. Nič npm. Nič Node.js. Ena binarna datoteka.
+Različice pred 3.0 so bile napisane v Go. Ta koda je v zgodovini git (oznaka ali commit pred prehodom); DevSpace 3 enkrat prebere stari `.devspace\config.json` in iz njega zapiše `devspace.toml`.
+
+Licence vgrajenih delov so v [NOTICE.md](../NOTICE.md).
