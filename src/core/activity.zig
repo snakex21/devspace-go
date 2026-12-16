@@ -165,8 +165,10 @@ test "activity lines" {
     const a = arena.allocator();
     i18n.init("pl");
     var args = std.json.ObjectMap.init(a);
-    try args.put("path", .{ .string = "src\\main.zig" });
-    try std.testing.expectEqualStrings("read  L:\\Projekty\\app\\src\\main.zig  ok  12 ms", line(a, .{ .tool = "read", .args = args, .root = "L:\\Projekty\\app", .is_error = false, .ms = 12 }));
+    const sep = std.fs.path.sep_str;
+    try args.put("path", .{ .string = "src" ++ sep ++ "main.zig" });
+    const root = if (@import("builtin").os.tag == .windows) "L:\\Projekty\\app" else "/home/u/app";
+    try std.testing.expectEqualStrings("read  " ++ root ++ sep ++ "src" ++ sep ++ "main.zig  ok  12 ms", line(a, .{ .tool = "read", .args = args, .root = root, .is_error = false, .ms = 12 }));
 
     var b = std.json.ObjectMap.init(a);
     try b.put("command", .{ .string = "cd x\r\n  zig build test\t--summary all" });

@@ -341,6 +341,7 @@ test "tags" {
 }
 
 test "install is all or nothing" {
+    if (@import("builtin").os.tag != .windows) return error.SkipZigTest; // the updater is Windows-only
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -367,6 +368,7 @@ test "install is all or nothing" {
 }
 
 test "install keeps .old and rollback swaps back" {
+    if (@import("builtin").os.tag != .windows) return error.SkipZigTest; // the updater is Windows-only
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

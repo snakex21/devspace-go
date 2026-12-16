@@ -57,7 +57,7 @@ pub fn processPath(buf: []u8, pid: u32) ?[]const u8 {
         return if (std.mem.endsWith(u8, t, suffix)) t[0 .. t.len - suffix.len] else t;
     }
     if (os.is_macos) {
-        if (buf.len < 4096) return null;
+        if (buf.len < 4096 or pid > std.math.maxInt(c_int)) return null;
         const n = proc_pidpath(@intCast(pid), buf.ptr, 4096);
         if (n <= 0) return null;
         return buf[0..@intCast(n)];
