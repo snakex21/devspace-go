@@ -14,8 +14,9 @@
 //!   /mcp/<secret>; plain /mcp answers 404 to them. Local clients may use both.
 //! * Bounded: at most `max_connections` connections; idle and slow clients
 //!   time out (receive timeout); a tool call is cancelled when its client
-//!   disconnects. When every slot is taken, the connection idle longest
-//!   between two requests (keep-alive) is closed to make room: a tunnel
+//!   disconnects. When every slot is taken, the slot of the connection
+//!   idle longest between two requests (keep-alive) goes to the new one at
+//!   once; that old connection is closed within 250 ms. A tunnel
 //!   opens one local connection per client connection, and an AI app that
 //!   keeps many of them open would otherwise fill every slot. Only when no
 //!   connection is idle does a new one get "503 server busy" (marked with
@@ -50,25 +51,55 @@ const Slot = struct {
     sock: std.atomic.Value(usize) = .init(0),
     /// Milliseconds timestamp; 0 = no deadline (a tool is running).
     deadline: std.atomic.Value(i64) = .init(0),
-    /// When the connection started waiting for its next request after
-    /// serving one (keep-alive); 0 = not idle. Whoever swaps it to 0 first
-    /// owns the moment: the handler (a request arrived) or `evictIdle`.
-    idle_since: std.atomic.Value(i64) = .init(0),
+    /// Nonzero while the owning connection waits for its next request
+    /// after serving one (keep-alive): a token unique to that wait. Whoever
+    /// swaps it to 0 first owns the slot from then on: the handler (a
+    /// request arrived, it carries on) or `takeIdle` (the slot is handed to
+    /// a new connection at once; the old handler sees the token gone, ends
+    /// its connection and never touches the slot again). A connection in
+    /// the middle of a request has no token, so it is never taken.
+    idle_token: std.atomic.Value(u64) = .init(0),
+    /// When that wait began (milliseconds).
+    idle_ms: std.atomic.Value(i64) = .init(0),
 };
 
-/// The slot idle longest (at least `min_idle_evict_ms`), or null.
-fn oldestIdle(slots: []Slot, now: i64) ?*Slot {
-    var best: ?*Slot = null;
-    var best_since: i64 = 0;
-    for (slots) |*sl| {
-        const since = sl.idle_since.load(.acquire);
-        if (since == 0 or sl.sock.load(.acquire) == 0 or now - since < min_idle_evict_ms) continue;
-        if (best == null or since < best_since) {
-            best = sl;
-            best_since = since;
+/// Unique idle tokens (never 0).
+var next_idle_token: std.atomic.Value(u64) = .init(1);
+
+/// Takes the slot idle longest (at least `min_idle_evict_ms`) away from
+/// its connection and gives it to `new_sock`; null when none is idle.
+/// Immediate: the old handler leaves on its own (see `Slot.idle_token`).
+fn takeIdle(slots: []Slot, now: i64, new_sock: usize) ?*Slot {
+    var tries: usize = 0;
+    while (tries < slots.len) : (tries += 1) {
+        var best: ?*Slot = null;
+        var best_token: u64 = 0;
+        var best_ms: i64 = 0;
+        for (slots) |*sl| {
+            const token = sl.idle_token.load(.acquire);
+            if (token == 0) continue;
+            const since = sl.idle_ms.load(.acquire);
+            if (now - since < min_idle_evict_ms) continue;
+            if (best == null or since < best_ms) {
+                best = sl;
+                best_token = token;
+                best_ms = since;
+            }
         }
+        const sl = best orelse return null;
+        // Lost the race (a request arrived on it): look again.
+        if (sl.idle_token.cmpxchgStrong(best_token, 0, .acq_rel, .acquire) != null) continue;
+        sl.deadline.store(now + phase_deadline_ms, .release);
+        sl.sock.store(new_sock, .release);
+        return sl;
     }
-    return best;
+    return null;
+}
+
+/// The handler's side: true while the slot is still its own. Ends the idle
+/// wait (swaps the token back to 0) when it is.
+fn keepSlot(slot: *Slot, token: u64) bool {
+    return slot.idle_token.cmpxchgStrong(token, 0, .acq_rel, .acquire) == null;
 }
 
 pub const Options = struct {
@@ -121,42 +152,18 @@ pub const Server = struct {
         for (&self.slots) |*sl| {
             if (sl.sock.cmpxchgStrong(0, os.sockToUsize(sock), .acq_rel, .acquire) == null) {
                 sl.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
-                sl.idle_since.store(0, .release);
+                sl.idle_token.store(0, .release);
                 return sl;
             }
         }
         return null;
     }
 
-    /// Closes the keep-alive connection idle longest; false when none is.
-    fn evictIdle(self: *Server) bool {
-        var tries: u32 = 0;
-        while (tries < max_connections) : (tries += 1) {
-            const sl = oldestIdle(&self.slots, std.time.milliTimestamp()) orelse return false;
-            const since = sl.idle_since.load(.acquire);
-            const sock = sl.sock.load(.acquire);
-            // Lost the race (a request arrived): pick another.
-            if (since == 0 or sl.idle_since.cmpxchgStrong(since, 0, .acq_rel, .acquire) != null) continue;
-            // The handler has not seen a request yet, so the socket is still
-            // open; it sees idle_since == 0 and ends the connection.
-            if (sock != 0) os.shutdownSocket(os.sockFromUsize(sock));
-            return true;
-        }
-        return false;
-    }
-
-    /// A free slot, making room by closing an idle keep-alive connection
-    /// when all are taken. Bounded: waits at most ~200 ms for the closed
-    /// connection's handler to give its slot back.
+    /// A free slot, or the slot of the keep-alive connection idle longest
+    /// (handed over at once), or null when every connection is busy.
     fn claimOrEvict(self: *Server, sock: std.net.Stream.Handle) ?*Slot {
         if (self.claimSlot(sock)) |sl| return sl;
-        if (!self.evictIdle()) return null;
-        var waited: u32 = 0;
-        while (waited < 200) : (waited += 5) {
-            std.Thread.sleep(5 * std.time.ns_per_ms);
-            if (self.claimSlot(sock)) |sl| return sl;
-        }
-        return null;
+        return takeIdle(&self.slots, std.time.milliTimestamp(), os.sockToUsize(sock));
     }
 
     fn reap(self: *Server) void {
@@ -301,8 +308,10 @@ pub const Server = struct {
 };
 
 fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slot, via_tunnel: bool) void {
+    // Taken for a new connection while idle: the slot is no longer ours.
+    var evicted = false;
     defer _ = server.active.fetchSub(1, .acq_rel);
-    defer slot.sock.store(0, .release);
+    defer if (!evicted) slot.sock.store(0, .release);
     defer conn.stream.close();
     var rbuf: [16 * 1024]u8 = undefined;
     var wbuf: [16 * 1024]u8 = undefined;
@@ -314,12 +323,22 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
         // Idle keep-alive: wait (bounded) for the next request to begin.
         if (http.reader.in.bufferedLen() == 0) {
             slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
-            // Between two requests the connection may be closed to make
-            // room for a new one (not before the first: it was just opened).
-            if (served > 0) slot.idle_since.store(std.time.milliTimestamp(), .release);
-            const ready = waitReadable(server, conn.stream.handle);
-            if (served > 0 and slot.idle_since.swap(0, .acq_rel) == 0) return; // closed to make room
-            if (!ready) return;
+            // Between two requests the slot may be given to a new
+            // connection (not before the first: it was just opened).
+            var token: u64 = 0;
+            if (served > 0) {
+                token = next_idle_token.fetchAdd(1, .monotonic);
+                slot.idle_ms.store(std.time.milliTimestamp(), .release);
+                slot.idle_token.store(token, .release);
+            }
+            switch (waitReadable(server, conn.stream.handle, slot, token)) {
+                .ready => {},
+                .timeout => return,
+                .evicted => {
+                    evicted = true; // close our socket, leave the slot alone
+                    return;
+                },
+            }
         }
         slot.deadline.store(std.time.milliTimestamp() + header_deadline_ms, .release);
         var req = http.receiveHead() catch return;
@@ -343,16 +362,26 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
 /// One thread serves one connection, so a thread-local is enough.
 threadlocal var close_after: bool = false;
 
-/// True when data (or EOF) is ready; false on shutdown or idle timeout.
-fn waitReadable(server: *Server, sock: std.net.Stream.Handle) bool {
+const Wait = enum { ready, timeout, evicted };
+
+/// `ready` when data (or EOF) is ready, `timeout` on shutdown or idle
+/// timeout, `evicted` when the slot was given to a new connection
+/// (`token` nonzero: an idle keep-alive wait; checked every 250 ms).
+fn waitReadable(server: *Server, sock: std.net.Stream.Handle, slot: *Slot, token: u64) Wait {
     var waited: u32 = 0;
-    while (waited < phase_deadline_ms and !server.stopping.load(.acquire)) : (waited += 500) {
-        switch (os.pollSocket(sock, 500)) {
+    var got = false;
+    while (waited < phase_deadline_ms and !server.stopping.load(.acquire)) : (waited += 250) {
+        if (token != 0 and slot.idle_token.load(.acquire) != token) return .evicted;
+        switch (os.pollSocket(sock, 250)) {
             .timeout => {},
-            .readable, .closed => return true, // the read that follows sees the end
+            .readable, .closed => { // the read that follows sees the end
+                got = true;
+                break;
+            },
         }
     }
-    return false;
+    if (token != 0 and !keepSlot(slot, token)) return .evicted;
+    return if (got) .ready else .timeout;
 }
 
 const text_plain = "text/plain; charset=utf-8";
@@ -646,24 +675,68 @@ test "listener: a second listener on the same port is refused, a restart after c
     again.deinit();
 }
 
-test "busy: the connection idle longest makes room; young, busy or empty slots do not" {
+test "busy: the slot idle longest goes to the new connection at once; busy or young ones never" {
     var slots = [_]Slot{.{}} ** 4;
     const now: i64 = 1_000_000;
-    try std.testing.expect(oldestIdle(&slots, now) == null);
-    slots[0].sock.store(11, .release); // serving a request (not idle)
+    try std.testing.expect(takeIdle(&slots, now, 99) == null);
+    slots[0].sock.store(11, .release); // in the middle of a request: no token
     slots[1].sock.store(12, .release);
-    slots[1].idle_since.store(now - 5_000, .release);
+    slots[1].idle_ms.store(now - 5_000, .release);
+    slots[1].idle_token.store(501, .release);
     slots[2].sock.store(13, .release);
-    slots[2].idle_since.store(now - 60_000, .release); // idle longest
+    slots[2].idle_ms.store(now - 60_000, .release); // idle longest
+    slots[2].idle_token.store(502, .release);
     slots[3].sock.store(14, .release);
-    slots[3].idle_since.store(now - 100, .release); // just served: about to send again
-    try std.testing.expectEqual(&slots[2], oldestIdle(&slots, now).?);
-    // The handler saw a request first: that slot is no longer a candidate.
-    _ = slots[2].idle_since.swap(0, .acq_rel);
-    try std.testing.expectEqual(&slots[1], oldestIdle(&slots, now).?);
-    // A slot whose connection already ended never counts.
-    slots[1].sock.store(0, .release);
-    try std.testing.expect(oldestIdle(&slots, now) == null);
+    slots[3].idle_ms.store(now - 100, .release); // just served: about to send again
+    slots[3].idle_token.store(503, .release);
+    // Handed over: the new socket owns it now, with a fresh deadline.
+    const got = takeIdle(&slots, now, 99).?;
+    try std.testing.expectEqual(&slots[2], got);
+    try std.testing.expectEqual(@as(usize, 99), slots[2].sock.load(.acquire));
+    try std.testing.expectEqual(@as(u64, 0), slots[2].idle_token.load(.acquire));
+    try std.testing.expectEqual(now + phase_deadline_ms, slots[2].deadline.load(.acquire));
+    // The old handler learns it lost the slot and leaves it alone.
+    try std.testing.expect(!keepSlot(&slots[2], 502));
+    // A handler whose request arrived first keeps its slot; it is not taken.
+    try std.testing.expect(keepSlot(&slots[1], 501));
+    try std.testing.expect(takeIdle(&slots, now, 98) == null);
+    // The busy slot and the young idle one were never touched.
+    try std.testing.expectEqual(@as(usize, 11), slots[0].sock.load(.acquire));
+    try std.testing.expectEqual(@as(usize, 14), slots[3].sock.load(.acquire));
+    try std.testing.expectEqual(@as(u64, 503), slots[3].idle_token.load(.acquire));
+}
+
+test "busy: an idle handler sees the handoff within one poll step" {
+    // A real idle connection: the handler's wait must end as `evicted`
+    // as soon as the slot is taken, not at the idle deadline.
+    const addr = try std.net.Address.parseIp("127.0.0.1", 0);
+    var l = try Server.listenTcp(addr);
+    defer l.deinit();
+    const client = try std.net.tcpConnectToAddress(l.listen_address);
+    defer client.close();
+    const conn = try l.accept();
+    defer conn.stream.close();
+    var server: Server = undefined;
+    server.stopping = .init(false);
+    var slots = [_]Slot{.{}};
+    slots[0].sock.store(os.sockToUsize(conn.stream.handle), .release);
+    const token = next_idle_token.fetchAdd(1, .monotonic);
+    slots[0].idle_ms.store(std.time.milliTimestamp() - 5_000, .release);
+    slots[0].idle_token.store(token, .release);
+    const T = struct {
+        fn take(sl: []Slot) void {
+            std.Thread.sleep(300 * std.time.ns_per_ms);
+            _ = takeIdle(sl, std.time.milliTimestamp(), 77);
+        }
+    };
+    const th = try std.Thread.spawn(.{}, T.take, .{@as([]Slot, &slots)});
+    var timer = try std.time.Timer.start();
+    const w = waitReadable(&server, conn.stream.handle, &slots[0], token);
+    th.join();
+    const ms = timer.read() / std.time.ns_per_ms;
+    try std.testing.expectEqual(Wait.evicted, w);
+    try std.testing.expect(ms < 1_500);
+    try std.testing.expectEqual(@as(usize, 77), slots[0].sock.load(.acquire));
 }
 
 test "busy: the 503 says it comes from DevSpace (the tunnel check counts it as working)" {

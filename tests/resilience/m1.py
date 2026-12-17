@@ -318,6 +318,89 @@ def t_q6_slowloris(exe, work, port):
         s.kill()
 
 
+PING = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+
+
+def ka_ping(c, timeout=5):
+    """One keep-alive POST ping on an open socket: the status code, or 0
+    when the connection was closed before an answer."""
+    c.settimeout(timeout)
+    try:
+        c.sendall(b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAccept: " +
+                  ACCEPT.encode() + b"\r\nContent-Length: " + str(len(PING)).encode() + b"\r\n\r\n" + PING)
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = c.recv(4096)
+            if not chunk:
+                return 0
+            data += chunk
+        head, body = data.split(b"\r\n\r\n", 1)
+        m = re.search(rb"(?i)content-length:\s*(\d+)", head)
+        need = int(m.group(1)) if m else 0
+        while len(body) < need:
+            chunk = c.recv(4096)
+            if not chunk:
+                break
+            body += chunk
+        return int(head.split(b" ")[1])
+    except OSError:
+        return 0
+
+
+def closed_soon(c, secs):
+    c.settimeout(secs)
+    try:
+        return c.recv(1) == b""
+    except socket.timeout:
+        return False
+    except OSError:
+        return True
+
+
+def t_busy(exe, work, port):
+    """All 64 connection slots held by idle keep-alive clients (an AI app
+    through a tunnel): a new request still gets an answer at once, the
+    connection idle longest gives up its slot, a request in flight never."""
+    s = Server(exe, work, "busy", port).start()
+    socks = []
+    try:
+        slow = []
+        th = threading.Thread(target=lambda: slow.append(s.call("bash", {"workspaceId": "default", "command": sh("Start-Sleep 8; 'slow-ok'", "sleep 8; echo slow-ok")})))
+        th.start()
+        time.sleep(0.5)
+        codes = []
+        for _ in range(63):  # + the slow call = 64 slots
+            c = socket.create_connection(("127.0.0.1", port), timeout=5)
+            codes.append(ka_ping(c))
+            socks.append(c)
+        check("busy: 63 keep-alive clients + 1 call in flight fill all 64 slots", codes.count(200) == 63, f"{codes.count(200)}/63")
+        time.sleep(1.3)  # idle long enough to give up a slot
+        c = socket.create_connection(("127.0.0.1", port), timeout=5)
+        t0 = time.time()
+        code = ka_ping(c)
+        ms = (time.time() - t0) * 1000
+        check("busy: a new request with every slot idle-held gets 200 within 1 s", code == 200 and ms < 1000, f"HTTP {code}, {ms:.0f} ms")
+        oldest = closed_soon(socks[0], 1.0)
+        check("busy: the client idle longest is closed (within 1 s)", oldest)
+        more = []
+        for _ in range(40):
+            n = socket.create_connection(("127.0.0.1", port), timeout=5)
+            t0 = time.time()
+            more.append((ka_ping(n), (time.time() - t0) * 1000))
+            socks.append(n)  # stays open: every one of them needs an eviction
+        worst = max(m for _, m in more)
+        check("busy: 40 more new requests: all 200, each within 1 s", all(cd == 200 for cd, _ in more) and worst < 1000,
+              f"{sum(cd == 200 for cd, _ in more)}/40, worst {worst:.0f} ms")
+        th.join(30)
+        text = slow[0][0] if slow else ""
+        check("busy: the request in flight is never evicted (its answer arrives)", "slow-ok" in text, text[:60])
+        c.close()
+    finally:
+        for c in socks:
+            c.close()
+        s.kill()
+
+
 def t_q7_fuzz(exe, work, port):
     import random
     s = Server(exe, work, "q7", port).start()
@@ -1116,7 +1199,7 @@ def t_tunnel_port(exe, work, port):
 
 
 TESTS = {"q1": t_q1_disconnect, "q2": t_q2_huge, "q3": t_q3_parallel, "q4": t_q4_timeout, "q5": t_q5_jobs,
-         "q6": t_q6_slowloris, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
+         "q6": t_q6_slowloris, "busy": t_busy, "q7": t_q7_fuzz, "f": t_f_files, "c": t_c_config, "x": t_x_crash, "surv": t_survivor,
          "tunnel": t_tunnel, "sec": t_sec, "http": t_http, "modes": t_modes, "tport": t_tunnel_port, "activity": t_activity, "m2": t_m2}
 
 
