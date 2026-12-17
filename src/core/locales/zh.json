@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "将此内容粘贴到您的 AI 应用（ChatGPT、Claude、Gemini…）中，作为 MCP 服务器地址：",
  "tunnel.exited": "隧道已停止。将在 %s 后重新启动。地址将会更改：请将新地址粘贴到您的 AI 应用中。",
  "tunnel.address_changed": "地址已更改：请将新地址粘贴到您的 AI 应用中。",
+ "tunnel.exited_same": "隧道已停止。将在 %s 后重新启动。地址保持不变。",
+ "tunnel.address_same": "地址未变：无需任何操作。",
  "settings.sec_start": "启动",
  "settings.start_server": "窗口打开时启动服务器和隧道",
  "settings.start_server_hint": "关闭此项时，窗口打开后保持停止状态，等待“启动”。如果已有另一个 DevSpace 在运行，窗口会提供“接管”或“仅查看”，并且绝不会启动第二个服务器。",

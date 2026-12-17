@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "これを AI アプリ（ChatGPT、Claude、Gemini など）に MCP サーバーのアドレスとして貼り付けてください:",
  "tunnel.exited": "トンネルが停止しました。%s に再起動します。アドレスが変わるため、新しいアドレスを AI アプリに貼り付けてください。",
  "tunnel.address_changed": "アドレスが変わりました。新しいアドレスを AI アプリに貼り付けてください。",
+ "tunnel.exited_same": "トンネルが停止しました。%s に再起動します。アドレスは変わりません。",
+ "tunnel.address_same": "アドレスは変わっていません。操作は不要です。",
  "settings.sec_start": "開始",
  "settings.start_server": "ウィンドウを開いたときにサーバーとトンネルを開始する",
  "settings.start_server_hint": "この設定がオフの場合、ウィンドウは停止した状態で開き、「開始」を待ちます。別の DevSpace が既に実行中の場合は、「引き継ぐ」または「表示のみ」を提示し、2 つ目のサーバーは決して起動しません。",

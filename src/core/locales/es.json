@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Pega esto en tu app de IA (ChatGPT, Claude, Gemini…) como dirección del servidor MCP:",
  "tunnel.exited": "El túnel se detuvo. Se reiniciará en %s. La dirección cambiará: pega la nueva en tu app de IA.",
  "tunnel.address_changed": "La dirección ha cambiado: pega la nueva en tu app de IA.",
+ "tunnel.exited_same": "El túnel se detuvo. Se reiniciará en %s. La dirección no cambiará.",
+ "tunnel.address_same": "La dirección no ha cambiado: no hay que hacer nada.",
  "settings.sec_start": "Iniciar",
  "settings.start_server": "Iniciar el servidor y el túnel al abrir la ventana",
  "settings.start_server_hint": "Si está desactivado, la ventana se abre detenida y espera a «Iniciar». Si ya hay otro DevSpace en marcha, la ventana ofrece «Tomar el control» o «Solo ver» y nunca inicia un segundo servidor.",

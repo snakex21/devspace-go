@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Liitä tämä tekoälysovellukseesi (ChatGPT, Claude, Gemini…) MCP-palvelimen osoitteeksi:",
  "tunnel.exited": "Tunneli pysähtyi. Käynnistyy uudelleen %s kuluttua. Osoite vaihtuu: liitä uusi tekoälysovellukseesi.",
  "tunnel.address_changed": "Osoite vaihtui: liitä uusi tekoälysovellukseesi.",
+ "tunnel.exited_same": "Tunneli pysähtyi. Käynnistyy uudelleen %s kuluttua. Osoite pysyy samana.",
+ "tunnel.address_same": "Osoite ei muuttunut: mitään ei tarvitse tehdä.",
  "settings.sec_start": "Käynnistä",
  "settings.start_server": "Käynnistä palvelin ja tunneli ikkunan avautuessa",
  "settings.start_server_hint": "Kun tämä on pois päältä, ikkuna avautuu pysäytettynä ja odottaa, että painat ”Käynnistä”. Jos toinen DevSpace on jo käynnissä, ikkuna tarjoaa ”Ota haltuun” tai ”Vain katselu” eikä koskaan käynnistä toista palvelinta.",

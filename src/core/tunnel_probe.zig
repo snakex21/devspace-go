@@ -25,6 +25,9 @@ pub const Failure = enum {
 
 pub const Diag = struct {
     failure: Failure = .other,
+    /// The check passed, but DevSpace answered "503 server busy" (every
+    /// connection in use): the tunnel works, restarting it would not help.
+    busy: bool = false,
     buf: [200]u8 = undefined,
     len: usize = 0,
 
@@ -359,6 +362,11 @@ pub fn checkReply(resp: []const u8, d: *Diag) !void {
     var parts = std.mem.splitScalar(u8, status_line, ' ');
     _ = parts.next();
     const code = std.fmt.parseInt(u16, parts.next() orelse "0", 10) catch 0;
+    // DevSpace's own "server busy": the request went through the tunnel.
+    if (code == 503 and std.ascii.indexOfIgnoreCase(resp[0..head_end], "\r\nx-devspace: busy") != null) {
+        d.busy = true;
+        return;
+    }
     if (code != 200) return d.set(.other, "POST /mcp: HTTP {d}", .{code});
     var body = std.mem.trim(u8, resp[head_end + 4 ..], " \r\n\t");
     const head = resp[0..head_end];
@@ -424,4 +432,17 @@ test "reply check" {
     try std.testing.expectError(error.ProbeFailed, checkReply("HTTP/1.1 200 OK\r\n\r\n<html>", &d));
     try checkReply("HTTP/1.1 200 OK\r\n\r\nevent: message\ndata: {\"result\":{\"serverInfo\":{\"name\":\"devspace-go\"}}}\n", &d);
     try std.testing.expectEqualStrings("abc.trycloudflare.com", hostOf("https://abc.trycloudflare.com").?);
+}
+
+test "reply check: DevSpace's own 503 busy means the tunnel works; any other 503 does not" {
+    var d: Diag = .{};
+    try checkReply(@import("http_server.zig").busy_reply, &d);
+    try std.testing.expect(d.busy);
+    var e: Diag = .{};
+    try std.testing.expectError(error.ProbeFailed, checkReply("HTTP/1.1 503 Service Unavailable\r\ncontent-type: text/html\r\n\r\n<html>ngrok</html>", &e));
+    try std.testing.expect(!e.busy);
+    try std.testing.expectEqualStrings("POST /mcp: HTTP 503", e.message());
+    // The marker must be a header, not text in the body.
+    var f: Diag = .{};
+    try std.testing.expectError(error.ProbeFailed, checkReply("HTTP/1.1 503 Service Unavailable\r\n\r\nx-devspace: busy", &f));
 }

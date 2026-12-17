@@ -349,6 +349,9 @@ fn onTunnel(_: ?*anyopaque, ev: core.tunnel.Event) void {
         info_mutex.unlock();
         log.detail("public address: {s}{s}", .{ ev.url, path });
         log.status("{s}", .{i18n.t(a, "window.tunnel_ready", &.{ev.url})});
+        // After a restart: does the AI app need the new address?
+        if (ev.same) log.status("{s}", .{i18n.get("tunnel.address_same")});
+        if (ev.changed) log.status("! {s}", .{i18n.get("tunnel.address_changed")});
     } else {
         const line = core.tunnel.describe(a, ev);
         info_mutex.lock();

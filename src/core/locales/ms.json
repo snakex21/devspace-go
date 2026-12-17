@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Tampal ini dalam aplikasi AI anda (ChatGPT, Claude, Gemini…) sebagai alamat pelayan MCP:",
  "tunnel.exited": "Terowong telah berhenti. Dimulakan semula dalam %s. Alamat akan berubah: tampal yang baharu dalam aplikasi AI anda.",
  "tunnel.address_changed": "Alamat telah berubah: tampal yang baharu dalam aplikasi AI anda.",
+ "tunnel.exited_same": "Terowong telah berhenti. Dimulakan semula dalam %s. Alamat kekal sama.",
+ "tunnel.address_same": "Alamat tidak berubah: tiada apa-apa perlu dilakukan.",
  "settings.sec_start": "Mula",
  "settings.start_server": "Mulakan pelayan dan terowong apabila tetingkap dibuka",
  "settings.start_server_hint": "Apabila ini dimatikan, tetingkap dibuka dalam keadaan terhenti dan menunggu “Mula”. Jika DevSpace lain sudah berjalan, tetingkap menawarkan “Ambil alih” atau “Lihat sahaja” dan tidak sekali-kali memulakan pelayan kedua.",

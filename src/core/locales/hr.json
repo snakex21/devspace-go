@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Zalijepite ovo u svoju AI aplikaciju (ChatGPT, Claude, Gemini…) kao adresu MCP poslužitelja:",
  "tunnel.exited": "Tunel je zaustavljen. Ponovno pokretanje za %s. Adresa će se promijeniti: zalijepite novu u svoju AI aplikaciju.",
  "tunnel.address_changed": "Adresa se promijenila: zalijepite novu u svoju AI aplikaciju.",
+ "tunnel.exited_same": "Tunel je zaustavljen. Ponovno pokretanje za %s. Adresa ostaje ista.",
+ "tunnel.address_same": "Adresa se nije promijenila: ništa ne trebate učiniti.",
  "settings.sec_start": "Pokreni",
  "settings.start_server": "Pokreni poslužitelj i tunel kad se prozor otvori",
  "settings.start_server_hint": "Kad je isključeno, prozor se otvara zaustavljen i čeka „Pokreni”. Ako već radi drugi DevSpace, prozor nudi „Preuzmi” ili „Samo prikaz” i nikada ne pokreće drugi poslužitelj.",

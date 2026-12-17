@@ -14,7 +14,12 @@
 //!   /mcp/<secret>; plain /mcp answers 404 to them. Local clients may use both.
 //! * Bounded: at most `max_connections` connections; idle and slow clients
 //!   time out (receive timeout); a tool call is cancelled when its client
-//!   disconnects.
+//!   disconnects. When every slot is taken, the connection idle longest
+//!   between two requests (keep-alive) is closed to make room: a tunnel
+//!   opens one local connection per client connection, and an AI app that
+//!   keeps many of them open would otherwise fill every slot. Only when no
+//!   connection is idle does a new one get "503 server busy" (marked with
+//!   `x-devspace: busy`, so the tunnel check knows DevSpace answered).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -34,11 +39,37 @@ pub const phase_deadline_ms = 120_000;
 /// complete within this time.
 pub const header_deadline_ms = 10_000;
 
+/// A keep-alive connection idle at least this long may be closed to make
+/// room for a new one (a younger one is likely about to send its request).
+pub const min_idle_evict_ms = 1_000;
+
+/// The reply when every slot is busy and none is idle.
+pub const busy_reply = "HTTP/1.1 503 Service Unavailable\r\ncontent-type: text/plain\r\nx-devspace: busy\r\ncontent-length: 12\r\nconnection: close\r\n\r\nserver busy\n";
+
 const Slot = struct {
     sock: std.atomic.Value(usize) = .init(0),
     /// Milliseconds timestamp; 0 = no deadline (a tool is running).
     deadline: std.atomic.Value(i64) = .init(0),
+    /// When the connection started waiting for its next request after
+    /// serving one (keep-alive); 0 = not idle. Whoever swaps it to 0 first
+    /// owns the moment: the handler (a request arrived) or `evictIdle`.
+    idle_since: std.atomic.Value(i64) = .init(0),
 };
+
+/// The slot idle longest (at least `min_idle_evict_ms`), or null.
+fn oldestIdle(slots: []Slot, now: i64) ?*Slot {
+    var best: ?*Slot = null;
+    var best_since: i64 = 0;
+    for (slots) |*sl| {
+        const since = sl.idle_since.load(.acquire);
+        if (since == 0 or sl.sock.load(.acquire) == 0 or now - since < min_idle_evict_ms) continue;
+        if (best == null or since < best_since) {
+            best = sl;
+            best_since = since;
+        }
+    }
+    return best;
+}
 
 pub const Options = struct {
     host: []const u8 = "127.0.0.1",
@@ -90,8 +121,40 @@ pub const Server = struct {
         for (&self.slots) |*sl| {
             if (sl.sock.cmpxchgStrong(0, os.sockToUsize(sock), .acq_rel, .acquire) == null) {
                 sl.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
+                sl.idle_since.store(0, .release);
                 return sl;
             }
+        }
+        return null;
+    }
+
+    /// Closes the keep-alive connection idle longest; false when none is.
+    fn evictIdle(self: *Server) bool {
+        var tries: u32 = 0;
+        while (tries < max_connections) : (tries += 1) {
+            const sl = oldestIdle(&self.slots, std.time.milliTimestamp()) orelse return false;
+            const since = sl.idle_since.load(.acquire);
+            const sock = sl.sock.load(.acquire);
+            // Lost the race (a request arrived): pick another.
+            if (since == 0 or sl.idle_since.cmpxchgStrong(since, 0, .acq_rel, .acquire) != null) continue;
+            // The handler has not seen a request yet, so the socket is still
+            // open; it sees idle_since == 0 and ends the connection.
+            if (sock != 0) os.shutdownSocket(os.sockFromUsize(sock));
+            return true;
+        }
+        return false;
+    }
+
+    /// A free slot, making room by closing an idle keep-alive connection
+    /// when all are taken. Bounded: waits at most ~200 ms for the closed
+    /// connection's handler to give its slot back.
+    fn claimOrEvict(self: *Server, sock: std.net.Stream.Handle) ?*Slot {
+        if (self.claimSlot(sock)) |sl| return sl;
+        if (!self.evictIdle()) return null;
+        var waited: u32 = 0;
+        while (waited < 200) : (waited += 5) {
+            std.Thread.sleep(5 * std.time.ns_per_ms);
+            if (self.claimSlot(sock)) |sl| return sl;
         }
         return null;
     }
@@ -218,10 +281,10 @@ pub const Server = struct {
                 std.Thread.sleep(10 * std.time.ns_per_ms);
                 continue;
             };
-            const slot = self.claimSlot(conn.stream.handle);
+            const slot = self.claimOrEvict(conn.stream.handle);
             if (slot == null) {
-                const msg = "HTTP/1.1 503 Service Unavailable\r\ncontent-type: text/plain\r\ncontent-length: 12\r\nconnection: close\r\n\r\nserver busy\n";
-                _ = conn.stream.write(msg) catch {};
+                log.detail("http: all {d} connections busy, none idle: answered 503", .{max_connections});
+                _ = conn.stream.write(busy_reply) catch {};
                 conn.stream.close();
                 continue;
             }
@@ -246,11 +309,17 @@ fn handleConnection(server: *Server, conn: std.net.Server.Connection, slot: *Slo
     var sr = conn.stream.reader(&rbuf);
     var sw = conn.stream.writer(&wbuf);
     var http = std.http.Server.init(sr.interface(), &sw.interface);
-    while (http.reader.state == .ready and !server.stopping.load(.acquire)) {
+    var served: u32 = 0;
+    while (http.reader.state == .ready and !server.stopping.load(.acquire)) : (served += 1) {
         // Idle keep-alive: wait (bounded) for the next request to begin.
         if (http.reader.in.bufferedLen() == 0) {
             slot.deadline.store(std.time.milliTimestamp() + phase_deadline_ms, .release);
-            if (!waitReadable(server, conn.stream.handle)) return;
+            // Between two requests the connection may be closed to make
+            // room for a new one (not before the first: it was just opened).
+            if (served > 0) slot.idle_since.store(std.time.milliTimestamp(), .release);
+            const ready = waitReadable(server, conn.stream.handle);
+            if (served > 0 and slot.idle_since.swap(0, .acq_rel) == 0) return; // closed to make room
+            if (!ready) return;
         }
         slot.deadline.store(std.time.milliTimestamp() + header_deadline_ms, .release);
         var req = http.receiveHead() catch return;
@@ -575,4 +644,30 @@ test "listener: a second listener on the same port is refused, a restart after c
     first.deinit();
     var again = try Server.listenTcp(same);
     again.deinit();
+}
+
+test "busy: the connection idle longest makes room; young, busy or empty slots do not" {
+    var slots = [_]Slot{.{}} ** 4;
+    const now: i64 = 1_000_000;
+    try std.testing.expect(oldestIdle(&slots, now) == null);
+    slots[0].sock.store(11, .release); // serving a request (not idle)
+    slots[1].sock.store(12, .release);
+    slots[1].idle_since.store(now - 5_000, .release);
+    slots[2].sock.store(13, .release);
+    slots[2].idle_since.store(now - 60_000, .release); // idle longest
+    slots[3].sock.store(14, .release);
+    slots[3].idle_since.store(now - 100, .release); // just served: about to send again
+    try std.testing.expectEqual(&slots[2], oldestIdle(&slots, now).?);
+    // The handler saw a request first: that slot is no longer a candidate.
+    _ = slots[2].idle_since.swap(0, .acq_rel);
+    try std.testing.expectEqual(&slots[1], oldestIdle(&slots, now).?);
+    // A slot whose connection already ended never counts.
+    slots[1].sock.store(0, .release);
+    try std.testing.expect(oldestIdle(&slots, now) == null);
+}
+
+test "busy: the 503 says it comes from DevSpace (the tunnel check counts it as working)" {
+    try std.testing.expect(std.mem.indexOf(u8, busy_reply, "\r\nx-devspace: busy\r\n") != null);
+    try std.testing.expect(std.mem.endsWith(u8, busy_reply, "\r\n\r\nserver busy\n"));
+    try std.testing.expect(std.mem.indexOf(u8, busy_reply, "content-length: 12\r\n") != null);
 }

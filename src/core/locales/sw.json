@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Bandika hii kwenye programu yako ya AI (ChatGPT, Claude, Gemini…) kama anwani ya seva ya MCP:",
  "tunnel.exited": "Tuneli imesimama. Inaanza upya baada ya %s. Anwani itabadilika: bandika mpya kwenye programu yako ya AI.",
  "tunnel.address_changed": "Anwani imebadilika: bandika mpya kwenye programu yako ya AI.",
+ "tunnel.exited_same": "Tuneli imesimama. Inaanza upya baada ya %s. Anwani itabaki ile ile.",
+ "tunnel.address_same": "Anwani haijabadilika: hakuna cha kufanya.",
  "settings.sec_start": "Anza",
  "settings.start_server": "Anzisha seva na handaki dirisha linapofunguka",
  "settings.start_server_hint": "Hii ikizimwa, dirisha hufunguka likiwa limesimamishwa na kusubiri “Anza”. Ikiwa DevSpace nyingine tayari inaendeshwa, dirisha hutoa “Chukua udhibiti” au “Tazama tu” na haliwezi kuanzisha seva ya pili kamwe.",

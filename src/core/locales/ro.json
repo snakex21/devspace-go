@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Lipește aceasta în aplicația ta AI (ChatGPT, Claude, Gemini…) ca adresă a serverului MCP:",
  "tunnel.exited": "Tunelul s-a oprit. Repornesc în %s. Adresa se va schimba: lipește-o pe cea nouă în aplicația AI.",
  "tunnel.address_changed": "Adresa s-a schimbat: lipește-o pe cea nouă în aplicația AI.",
+ "tunnel.exited_same": "Tunelul s-a oprit. Repornesc în %s. Adresa rămâne aceeași.",
+ "tunnel.address_same": "Adresa nu s-a schimbat: nu trebuie să faci nimic.",
  "settings.sec_start": "Pornește",
  "settings.start_server": "Pornește serverul și tunelul la deschiderea ferestrei",
  "settings.start_server_hint": "Când este dezactivată, fereastra se deschide oprită și așteaptă „Pornește”. Dacă rulează deja un alt DevSpace, fereastra oferă „Preia” sau „Doar vizualizare” și nu pornește niciodată un al doilea server.",

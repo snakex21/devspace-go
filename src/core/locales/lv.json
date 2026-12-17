@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Ielīmējiet to savā MI lietotnē (ChatGPT, Claude, Gemini…) kā MCP servera adresi:",
  "tunnel.exited": "Tunelis apstājās. Pēc %s tiks restartēts. Adrese mainīsies: ielīmējiet jauno savā MI lietotnē.",
  "tunnel.address_changed": "Adrese mainījās: ielīmējiet jauno savā MI lietotnē.",
+ "tunnel.exited_same": "Tunelis apstājās. Pēc %s tiks restartēts. Adrese paliks tā pati.",
+ "tunnel.address_same": "Adrese nav mainījusies: nekas nav jādara.",
  "settings.sec_start": "Sākt",
  "settings.start_server": "Sākt serveri un tuneli, kad atveras logs",
  "settings.start_server_hint": "Ja tas ir izslēgts, logs atveras apturēts un gaida pogu „Sākt”. Ja jau darbojas cits DevSpace, logs piedāvā „Pārņemt” vai „Tikai skatīt” un nekad neuzsāk otru serveri.",

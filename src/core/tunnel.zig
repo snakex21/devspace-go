@@ -126,6 +126,11 @@ pub const Event = struct {
     delay_ms: u64 = 0,
     total_s: u32 = 0,
     changed: bool = false,
+    /// `active` after a restart: the address is the one shown before.
+    same: bool = false,
+    /// `active`: a permanent (named) tunnel. `exited`: the tunnel that
+    /// stopped keeps its address when it starts again (a named tunnel, or
+    /// ngrok with a fixed domain).
     permanent: bool = false,
 };
 
@@ -161,8 +166,14 @@ pub var pending_poll_ms: u64 = 10_000;
 /// N5: end-to-end check of a working tunnel; this many failures in a row
 /// restart it. After a network change the first check runs at once.
 pub var health_every_ms: u64 = 60_000;
+/// After a failed check the next ones come after this, then twice this
+/// (5 s, 10 s): a restart needs failures spread over at least 15 s, so a
+/// short hiccup (a network change, ngrok rebuilding its session) passes.
 pub var health_retry_ms: u64 = 5_000;
 const health_failures = 3;
+/// While the tunnel program says it is reconnecting by itself (N2), checks
+/// wait at most this long; after that a dead tunnel is restarted anyway.
+const reconnect_grace_ms = 60_000;
 /// Network changes come in bursts (several interfaces): wait this long.
 const network_settle_ms = 3_000;
 const max_pending = 2;
@@ -186,6 +197,8 @@ pub const Supervisor = struct {
     bundle: ?std.crypto.Certificate.Bundle = null,
     last_url_buf: [256]u8 = undefined,
     last_url_len: usize = 0,
+    /// The tunnel shown last keeps its address across a restart.
+    last_fixed: bool = false,
     /// Quick tunnels waiting for Cloudflare's DNS (see pending_max_ms).
     /// Changed only by the supervisor thread, under `mutex` (stop reads it).
     pendings: [max_pending]?*Pending = .{null} ** max_pending,
@@ -292,7 +305,7 @@ pub const Supervisor = struct {
             }
             const delay = backoff(attempt, prng.random());
             attempt += 1;
-            s.emit(.{ .kind = if (result == .exited) .exited else .all_failed, .delay_ms = delay });
+            s.emit(.{ .kind = if (result == .exited) .exited else .all_failed, .delay_ms = delay, .permanent = result == .exited and s.last_fixed });
             log.detail("restarting tunnel in {d} ms (attempt {d})", .{ delay, attempt });
             s.waitPolling(delay);
         }
@@ -562,10 +575,12 @@ pub const Supervisor = struct {
         api_addr: ?[]const u8 = null,
         mask: []const u8 = "",
         kind: Kind,
-        // Reconnect watch (cloudflared): live connection indexes.
+        // Reconnect watch (cloudflared: live connection indexes; ngrok:
+        // its session lines).
         conns: u32 = 0,
         watching: bool = false,
         down: bool = false,
+        down_since_ms: i64 = 0,
         /// When the program reported the tunnel connected.
         born_ms: i64 = 0,
     };
@@ -698,8 +713,9 @@ pub const Supervisor = struct {
                 .pinggy => if (r.url.len == 0) {
                     if (findPinggyUrl(line)) |u| r.url = try a.dupe(u8, u);
                 },
-                .ngrok => if (r.api_addr == null) {
-                    r.api_addr = ngrok.webAddr(a, line);
+                .ngrok => {
+                    if (r.api_addr == null) r.api_addr = ngrok.webAddr(a, line);
+                    if (ngrok.sessionEvent(line)) |ev| s.setDown(r, ev == .down);
                 },
                 .named => {},
             }
@@ -718,21 +734,27 @@ pub const Supervisor = struct {
         if (std.mem.indexOf(u8, line, "Registered tunnel connection") != null) {
             r.connected = true;
             r.conns += 1;
-            if (r.watching and r.down) {
-                r.down = false;
-                s.emit(.{ .kind = .reconnected });
-            }
+            s.setDown(r, false);
             return;
         }
         const dropped = [_][]const u8{ "Unregistered tunnel connection", "Connection terminated", "Serve tunnel error", "failed to serve tunnel connection", "Retrying connection in" };
         for (dropped) |d| if (std.ascii.indexOfIgnoreCase(line, d) != null) {
             r.conns = if (std.mem.indexOf(u8, line, "connIndex=") != null) r.conns -| 1 else 0;
-            if (r.watching and !r.down and r.conns == 0) {
-                r.down = true;
-                s.emit(.{ .kind = .reconnecting });
-            }
+            if (r.conns == 0) s.setDown(r, true);
             return;
         };
+    }
+
+    /// The program says its connection to the edge is gone (it reconnects
+    /// by itself) or back: "reconnecting" / "reconnected", once each.
+    fn setDown(s: *Supervisor, r: *Running, down: bool) void {
+        if (!r.watching or r.down == down) return;
+        r.down = down;
+        if (down) {
+            r.down_since_ms = std.time.milliTimestamp();
+            log.detail("{s} reconnects by itself; checks wait (up to {d} s)", .{ r.kind.name(), reconnect_grace_ms / 1000 });
+        }
+        s.emit(.{ .kind = if (down) .reconnecting else .reconnected });
     }
 
     /// Go announceTunnel: "connected", "waiting", the end-to-end check,
@@ -794,6 +816,8 @@ pub const Supervisor = struct {
     /// Shows the address (Go StatusActive).
     fn activate(s: *Supervisor, r: *Running) void {
         const changed = s.last_url_len > 0 and !std.mem.eql(u8, s.last_url_buf[0..s.last_url_len], r.url);
+        const same = s.last_url_len > 0 and !changed;
+        s.last_fixed = r.permanent or (r.kind == .ngrok and s.opts.ngrok_domain.len > 0);
         const n = @min(r.url.len, s.last_url_buf.len);
         @memcpy(s.last_url_buf[0..n], r.url[0..n]);
         s.last_url_len = n;
@@ -802,18 +826,22 @@ pub const Supervisor = struct {
         s.mutex.lock();
         s.job = r.job;
         s.mutex.unlock();
-        s.emit(.{ .kind = .active, .provider = r.kind, .url = r.url, .changed = changed, .permanent = r.permanent });
+        s.emit(.{ .kind = .active, .provider = r.kind, .url = r.url, .changed = changed, .same = same, .permanent = r.permanent });
     }
 
     /// Keeps the running tunnel until its program exits or DevSpace stops.
     /// N5: checks it end to end every `health_every_ms`; `health_failures`
-    /// failures in a row stop it (the caller restarts the chain). Not while
-    /// the provider says it is reconnecting by itself (N2). N4: after a
-    /// network change the check runs at once.
+    /// failures in a row, spread over at least 15 s (`retryDelay`), stop
+    /// it (the caller restarts the chain). Not while the provider says it
+    /// is reconnecting by itself (N2), for up to `reconnect_grace_ms`. N4:
+    /// after a network change the check runs at once (after a short settle).
+    /// DevSpace's own "server busy" answer counts as working: the request
+    /// went through the tunnel.
     fn watch(s: *Supervisor, a: std.mem.Allocator, r: *Running) void {
         var next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_every_ms));
         var failures: u32 = 0;
         var after_change = false;
+        var busy_said = false;
         while (!s.stopped()) {
             const exited = r.job.waitExit(500, null) != .timed_out;
             s.pump(a, r) catch {};
@@ -825,12 +853,15 @@ pub const Supervisor = struct {
                 next_check = std.time.milliTimestamp() + network_settle_ms;
             }
             const now = std.time.milliTimestamp();
-            if (now < next_check or r.down) continue;
+            if (now < next_check) continue;
+            if (r.down and now - r.down_since_ms < reconnect_grace_ms) continue;
             var pa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
             defer pa.deinit();
             var d: probe.Diag = .{};
             if (s.checkOnce(pa.allocator(), r, &d)) {
                 if (failures > 0) log.detail("tunnel check passes again", .{});
+                if (d.busy and !busy_said) log.detail("tunnel check: the tunnel works; DevSpace answered \"server busy\" (all connections in use)", .{});
+                busy_said = d.busy;
                 failures = 0;
                 after_change = false;
                 next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_every_ms));
@@ -844,7 +875,7 @@ pub const Supervisor = struct {
                 r.job.kill();
                 return;
             }
-            next_check = std.time.milliTimestamp() + @as(i64, @intCast(health_retry_ms));
+            next_check = std.time.milliTimestamp() + @as(i64, @intCast(retryDelay(failures)));
         }
     }
 
@@ -978,6 +1009,12 @@ pub fn findPinggyUrl(line: []const u8) ?[]const u8 {
     return null;
 }
 
+/// The wait after the `failures`-th failed check in a row: health_retry_ms,
+/// then twice that.
+pub fn retryDelay(failures: u32) u64 {
+    return health_retry_ms << @intCast(@min(failures -| 1, 1));
+}
+
 /// Go backoffPolicy (5 s base, 60 s max, equal jitter).
 pub fn backoff(attempt: u32, rnd: std.Random) u64 {
     var d: u64 = 5000;
@@ -1036,7 +1073,7 @@ pub fn describe(a: std.mem.Allocator, ev: Event) []const u8 {
         .check_failed => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.check_failed", &.{"devspace.log"})}) catch "",
         .reconnecting => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.reconnecting")}) catch "",
         .reconnected => i18n.get("tunnel.reconnected"),
-        .exited => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.exited", &.{delay})}) catch "",
+        .exited => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, if (ev.permanent) "tunnel.exited_same" else "tunnel.exited", &.{delay})}) catch "",
         .all_failed => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.all_failed", &.{delay})}) catch "",
         .local_only => std.fmt.allocPrint(a, "! {s}", .{i18n.get("tunnel.local_only")}) catch "",
         .named_invalid => std.fmt.allocPrint(a, "! {s}", .{i18n.t(a, "tunnel.named_invalid", &.{ev.reason})}) catch "",
@@ -1106,4 +1143,35 @@ test "URL patterns, reasons, backoff, describe" {
     try std.testing.expectEqualStrings("Starting cloudflared tunnel (attempt 1 of 2)...", describe(a, .{ .kind = .starting, .label = "cloudflared", .attempt = 1, .attempts = 2 }));
     try std.testing.expectEqualStrings("Switching to pinggy.", describe(a, .{ .kind = .switching, .label = "pinggy" }));
     try std.testing.expect(std.mem.indexOf(u8, box(a, "https://x.trycloudflare.com/mcp/s", false, false), "TUNNEL ACTIVE") != null);
+}
+
+test "a restart keeps a fixed address: the lines say so" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    i18n.init("en");
+    const random = describe(a, .{ .kind = .exited, .delay_ms = 3000 });
+    try std.testing.expect(std.mem.indexOf(u8, random, "The address will change") != null);
+    const fixed = describe(a, .{ .kind = .exited, .delay_ms = 3000, .permanent = true });
+    try std.testing.expect(std.mem.indexOf(u8, fixed, "Restarting in 3s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, fixed, "change") == null);
+    try std.testing.expect(std.mem.indexOf(u8, fixed, "stays the same") != null);
+    try std.testing.expect(std.mem.indexOf(u8, i18n.get("tunnel.address_same"), "nothing to do") != null);
+    i18n.init("pl");
+    const pl = describe(a, .{ .kind = .exited, .delay_ms = 3000, .permanent = true });
+    try std.testing.expect(std.mem.indexOf(u8, pl, "wklej") == null);
+    try std.testing.expect(std.mem.indexOf(u8, pl, "3s") != null);
+    i18n.init("en");
+}
+
+test "failed checks are spread over at least 15 s before a restart" {
+    const saved = health_retry_ms;
+    defer health_retry_ms = saved;
+    health_retry_ms = 5_000;
+    // Check 1 fails -> wait 5 s -> check 2 fails -> wait 10 s -> check 3.
+    try std.testing.expectEqual(@as(u64, 5_000), retryDelay(1));
+    try std.testing.expectEqual(@as(u64, 10_000), retryDelay(2));
+    var total: u64 = 0;
+    for (1..health_failures) |f| total += retryDelay(@intCast(f));
+    try std.testing.expect(total >= 15_000);
 }

@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Ippejjel dan fl-app tal-AI tiegħek (ChatGPT, Claude, Gemini…) bħala l-indirizz tas-server MCP:",
  "tunnel.exited": "It-tunnel waqaf. Qed jerġa' jibda f'%s. L-indirizz se jinbidel: ippejjel dak il-ġdid fl-app tal-AI tiegħek.",
  "tunnel.address_changed": "L-indirizz inbidel: ippejjel dak il-ġdid fl-app tal-AI tiegħek.",
+ "tunnel.exited_same": "It-tunnel waqaf. Qed jerġa' jibda f'%s. L-indirizz jibqa' l-istess.",
+ "tunnel.address_same": "L-indirizz ma nbidilx: m'hemm xejn x'tagħmel.",
  "settings.sec_start": "Ibda",
  "settings.start_server": "Ibda s-server u t-tunnel meta jinfetaħ it-tieqa",
  "settings.start_server_hint": "Meta dan ikun mitfi, it-tieqa tinfetaħ waqfa u tistenna “Ibda”. Jekk DevSpace ieħor diġà qed jaħdem, it-tieqa toffri “Ħu l-kontroll” jew “Ara biss” u qatt ma tibda server ieħor.",

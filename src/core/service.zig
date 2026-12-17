@@ -14,6 +14,7 @@ const log = @import("log.zig");
 const i18n = @import("i18n.zig");
 const tunnel = @import("tunnel.zig");
 const netutil = @import("netutil.zig");
+const netroute = @import("netroute.zig");
 const instance = @import("instance.zig");
 
 /// Which front-end runs this process (in /healthz and instance.json).
@@ -92,6 +93,9 @@ pub const Service = struct {
     front_handler: TunnelHandler = .{},
     /// NotifyIpInterfaceChange registration (N4).
     net_notify: if (os.is_windows) ?windows.HANDLE else ?void = null,
+    /// N4: the route to the internet when last seen; changes elsewhere
+    /// (virtual adapters, IPv6 privacy addresses) are not passed on.
+    net_route: netroute.Watcher = .{},
 
     pub const TunnelHandler = struct {
         ctx: ?*anyopaque = null,
@@ -145,6 +149,7 @@ pub const Service = struct {
         // POSIX: no change notification; the tunnel's own health checks
         // notice a dead connection (a little later).
         if (os.is_windows) {
+            s.net_route.init();
             var h: ?windows.HANDLE = null;
             if (NotifyIpInterfaceChange(0, onIpChange, s, 0, &h) == 0) s.net_notify = h;
         }
@@ -266,7 +271,9 @@ extern "iphlpapi" fn CancelMibChangeNotify2(windows.HANDLE) callconv(.winapi) u3
 
 fn onIpChange(ctx: ?*anyopaque, _: ?*anyopaque, _: u32) callconv(.winapi) void {
     const s: *Service = @ptrCast(@alignCast(ctx orelse return));
-    s.networkChanged();
+    // Only when the route to the internet moved: Windows reports every
+    // adapter change, most of them every few minutes and harmless.
+    if (s.net_route.changed()) s.networkChanged();
 }
 
 /// False when another DevSpace already holds the lock for this port.

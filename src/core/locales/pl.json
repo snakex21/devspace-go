@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Wklej w aplikacji AI (ChatGPT, Claude, Gemini…) jako adres serwera MCP:",
  "tunnel.exited": "Tunel się zatrzymał. Ponowne uruchomienie za %s. Adres się zmieni: wklej nowy w aplikacji AI.",
  "tunnel.address_changed": "Adres się zmienił: wklej nowy w aplikacji AI.",
+ "tunnel.exited_same": "Tunel się zatrzymał. Ponowne uruchomienie za %s. Adres pozostanie ten sam.",
+ "tunnel.address_same": "Adres bez zmian — nic nie trzeba robić.",
  "settings.sec_start": "Start",
  "settings.start_server": "Uruchamiaj serwer i tunel przy otwarciu okna",
  "settings.start_server_hint": "Gdy to jest wyłączone, okno otwiera się zatrzymane i czeka na „Uruchom”. Jeśli inny DevSpace już działa, okno zaproponuje „Przejmij” albo „Tylko podgląd” i nigdy nie uruchomi drugiego serwera.",

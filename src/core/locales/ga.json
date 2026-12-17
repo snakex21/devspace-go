@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Greamaigh seo san aip AI (ChatGPT, Claude, Gemini…) mar sheoladh an fhreastalaí MCP:",
  "tunnel.exited": "Stop an tollán. Atosófar i %s. Athróidh an seoladh: greamaigh an ceann nua san aip AI.",
  "tunnel.address_changed": "Athraíodh an seoladh: greamaigh an ceann nua san aip AI.",
+ "tunnel.exited_same": "Stop an tollán. Atosófar i %s. Fanfaidh an seoladh mar an gcéanna.",
+ "tunnel.address_same": "Níor athraigh an seoladh: níl aon rud le déanamh.",
  "settings.sec_start": "Tosaigh",
  "settings.start_server": "Tosaigh an freastalaí agus an tollán nuair a osclaítear an fhuinneog",
  "settings.start_server_hint": "Nuair a bhíonn sé seo as, osclaítear an fhuinneog stoptha agus fanann sí le “Tosaigh”. Má tá DevSpace eile ag rith cheana, tairgeann an fhuinneog “Glac seilbh” nó “Amharc amháin” agus ní thosaíonn sí freastalaí dara huair riamh.",

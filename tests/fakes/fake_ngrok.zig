@@ -6,6 +6,9 @@
 //!   auth    print ERR_NGROK_4018 (no authtoken) and exit 1
 //!   domain  print ERR_NGROK_320 (domain not yours) and exit 1
 //!   die     like ok, then exit 1 after FAKE_NGROK_DIE_MS (default 2000)
+//!   flap    like ok; after FAKE_NGROK_DIE_MS its session to the edge drops
+//!           and it reconnects by itself 1.5 s later (same address), as
+//!           real ngrok does after a network change
 //!   silent  print nothing and never start the API (connect timeout)
 //! A line with a fake authtoken is printed to check that logs mask it.
 
@@ -71,6 +74,21 @@ pub fn main() !void {
                 std.Thread.sleep(d * std.time.ns_per_ms);
                 std.debug.print("t=2026 lvl=eror msg=\"session closed\" err=\"fake death\"\n", .{});
                 std.process.exit(1);
+            }
+        }.run, .{ms});
+    }
+
+    if (std.mem.eql(u8, mode, "flap")) {
+        const ms_s = std.process.getEnvVarOwned(gpa, "FAKE_NGROK_DIE_MS") catch try gpa.dupe(u8, "2000");
+        const ms = std.fmt.parseInt(u64, ms_s, 10) catch 2000;
+        _ = try std.Thread.spawn(.{}, struct {
+            fn run(d: u64) void {
+                std.Thread.sleep(d * std.time.ns_per_ms);
+                std.debug.print("t=2026 lvl=eror msg=\"heartbeat timeout, terminating session\" obj=tunnels.session\n", .{});
+                std.debug.print("t=2026 lvl=eror msg=\"session closed, starting reconnect loop\" obj=tunnels.session err=\"EOF\"\n", .{});
+                std.Thread.sleep(1500 * std.time.ns_per_ms);
+                std.debug.print("t=2026 lvl=info msg=\"client session established\" obj=tunnels.session\n", .{});
+                std.debug.print("t=2026 lvl=info msg=\"tunnel session started\" obj=tunnels.session\n", .{});
             }
         }.run, .{ms});
     }

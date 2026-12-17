@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Enganxa-ho a la teva aplicació d'IA (ChatGPT, Claude, Gemini…) com a adreça del servidor MCP:",
  "tunnel.exited": "El túnel s'ha aturat. Es reinicia en %s. L'adreça canviarà: enganxa la nova a la teva aplicació d'IA.",
  "tunnel.address_changed": "L'adreça ha canviat: enganxa la nova a la teva aplicació d'IA.",
+ "tunnel.exited_same": "El túnel s'ha aturat. Es reinicia en %s. L'adreça no canviarà.",
+ "tunnel.address_same": "L'adreça no ha canviat: no cal fer res.",
  "settings.sec_start": "Inicia",
  "settings.start_server": "Inicia el servidor i el túnel en obrir la finestra",
  "settings.start_server_hint": "Quan això està desactivat, la finestra s’obre aturada i espera «Inicia». Si ja n’hi ha un altre DevSpace en marxa, la finestra ofereix «Pren el control» o «Només visualització» i mai no inicia un segon servidor.",

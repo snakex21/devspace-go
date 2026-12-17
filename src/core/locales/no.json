@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Lim dette inn i AI-appen din (ChatGPT, Claude, Gemini…) som MCP-serveradresse:",
  "tunnel.exited": "Tunnelen stoppet. Starter på nytt om %s. Adressen endres: lim den nye inn i AI-appen din.",
  "tunnel.address_changed": "Adressen endret seg: lim den nye inn i AI-appen din.",
+ "tunnel.exited_same": "Tunnelen stoppet. Starter på nytt om %s. Adressen forblir den samme.",
+ "tunnel.address_same": "Adressen er uendret: du trenger ikke gjøre noe.",
  "settings.sec_start": "Start",
  "settings.start_server": "Start serveren og tunnelen når vinduet åpnes",
  "settings.start_server_hint": "Når dette er av, åpnes vinduet stoppet og venter på «Start». Hvis en annen DevSpace allerede kjører, tilbyr vinduet «Overta» eller «Bare se» og starter aldri en andre server.",

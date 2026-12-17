@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Bunu yapay zekâ uygulamanıza (ChatGPT, Claude, Gemini…) MCP sunucu adresi olarak yapıştırın:",
  "tunnel.exited": "Tünel durdu. %s içinde yeniden başlatılacak. Adres değişecek: yeni adresi yapay zekâ uygulamanıza yapıştırın.",
  "tunnel.address_changed": "Adres değişti: yeni adresi yapay zekâ uygulamanıza yapıştırın.",
+ "tunnel.exited_same": "Tünel durdu. %s içinde yeniden başlatılacak. Adres aynı kalacak.",
+ "tunnel.address_same": "Adres değişmedi: bir şey yapmanıza gerek yok.",
  "settings.sec_start": "Başlat",
  "settings.start_server": "Pencere açıldığında sunucuyu ve tüneli başlat",
  "settings.start_server_hint": "Bu kapalıyken pencere durdurulmuş olarak açılır ve “Başlat” bekler. Başka bir DevSpace zaten çalışıyorsa pencere “Devral” veya “Yalnızca görüntüle” seçeneklerini sunar ve asla ikinci bir sunucu başlatmaz.",

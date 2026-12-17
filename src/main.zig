@@ -82,6 +82,7 @@ fn onTunnel(_: ?*anyopaque, ev: core.tunnel.Event) void {
         const full = std.fmt.allocPrint(a, "{s}{s}", .{ ev.url, public_path }) catch ev.url;
         log.detail("public address: {s}", .{full});
         std.debug.print("{s}\n", .{core.tunnel.box(a, full, ev.changed, ev.permanent)});
+        if (ev.same) log.status("{s}", .{i18n.get("tunnel.address_same")});
         return;
     }
     const line = core.tunnel.describe(a, ev);

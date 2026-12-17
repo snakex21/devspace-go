@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Füge dies in deiner KI-App (ChatGPT, Claude, Gemini…) als MCP-Serveradresse ein:",
  "tunnel.exited": "Der Tunnel wurde beendet. Neustart in %s. Die Adresse ändert sich: Füge die neue in deiner KI-App ein.",
  "tunnel.address_changed": "Die Adresse hat sich geändert: Füge die neue in deiner KI-App ein.",
+ "tunnel.exited_same": "Der Tunnel wurde beendet. Neustart in %s. Die Adresse bleibt gleich.",
+ "tunnel.address_same": "Die Adresse ist unverändert: Es ist nichts zu tun.",
  "settings.sec_start": "Starten",
  "settings.start_server": "Server und Tunnel beim Öffnen des Fensters starten",
  "settings.start_server_hint": "Ist dies deaktiviert, öffnet sich das Fenster gestoppt und wartet auf „Starten“. Läuft bereits eine andere DevSpace-Instanz, bietet das Fenster „Übernehmen“ oder „Nur anzeigen“ an und startet niemals einen zweiten Server.",

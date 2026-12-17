@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Dán nội dung này vào ứng dụng AI của bạn (ChatGPT, Claude, Gemini…) làm địa chỉ máy chủ MCP:",
  "tunnel.exited": "Đường hầm đã dừng. Sẽ khởi động lại sau %s. Địa chỉ sẽ thay đổi: hãy dán địa chỉ mới vào ứng dụng AI.",
  "tunnel.address_changed": "Địa chỉ đã thay đổi: hãy dán địa chỉ mới vào ứng dụng AI.",
+ "tunnel.exited_same": "Đường hầm đã dừng. Sẽ khởi động lại sau %s. Địa chỉ vẫn giữ nguyên.",
+ "tunnel.address_same": "Địa chỉ không đổi: không cần làm gì.",
  "settings.sec_start": "Bắt đầu",
  "settings.start_server": "Khởi động máy chủ và đường hầm khi mở cửa sổ",
  "settings.start_server_hint": "Khi tắt tùy chọn này, cửa sổ mở ở trạng thái đã dừng và chờ bạn bấm “Bắt đầu”. Nếu một DevSpace khác đang chạy, cửa sổ đề nghị “Tiếp quản” hoặc “Chỉ xem” và sẽ không bao giờ khởi động máy chủ thứ hai.",

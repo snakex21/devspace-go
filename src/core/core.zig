@@ -44,6 +44,7 @@ test {
     _ = @import("paths.zig");
     _ = @import("os.zig");
     _ = @import("netproc.zig");
+    _ = @import("netroute.zig");
     _ = @import("validate.zig");
     _ = @import("tool_common.zig");
     _ = @import("tools_fs.zig");

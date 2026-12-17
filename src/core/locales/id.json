@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Tempel ini di aplikasi AI Anda (ChatGPT, Claude, Gemini…) sebagai alamat server MCP:",
  "tunnel.exited": "Tunnel berhenti. Memulai ulang dalam %s. Alamatnya akan berubah: tempel yang baru di aplikasi AI Anda.",
  "tunnel.address_changed": "Alamatnya berubah: tempel yang baru di aplikasi AI Anda.",
+ "tunnel.exited_same": "Tunnel berhenti. Memulai ulang dalam %s. Alamatnya tetap sama.",
+ "tunnel.address_same": "Alamat tidak berubah: tidak perlu melakukan apa pun.",
  "settings.sec_start": "Mulai",
  "settings.start_server": "Mulai server dan tunnel saat jendela dibuka",
  "settings.start_server_hint": "Saat ini nonaktif, jendela terbuka dalam keadaan berhenti dan menunggu “Mulai”. Jika DevSpace lain sudah berjalan, jendela menawarkan “Ambil alih” atau “Hanya lihat” dan tidak pernah memulai server kedua.",

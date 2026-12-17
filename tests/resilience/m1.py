@@ -845,6 +845,21 @@ def t_m2(exe, work, port):
     finally:
         s.kill()
 
+    # N2/N4 (ngrok): after a network change ngrok rebuilds its session by
+    # itself; DevSpace waits for it instead of restarting the process.
+    s = tunnel_server(exe, work, "n2-ngrok-flap", port, NG,
+                      env={"FAKE_NGROK_MODE": "flap", "FAKE_NGROK_DIE_MS": "2500"}, programs=("ngrok",))
+    try:
+        ok = wait_for(s, "https://unit-test.invalid/mcp/" + SECRET, 15)
+        before = tunnel_programs(s.proc.pid)
+        back = wait_for(s, "Reconnected, the address is unchanged.", 15)
+        out = s.output()
+        check("N2/N4 ngrok: session drop -> 'reconnecting' -> 'reconnected', same process, no restart",
+              ok and back and "Connection lost, reconnecting" in out and tunnel_programs(s.proc.pid) == before
+              and out.count("TUNNEL ACTIVE") == 1 and "Restarting in" not in out, last_lines(s, 3))
+    finally:
+        s.kill()
+
     # N5: the tunnel program runs but stops passing traffic: 3 failed checks,
     # restart, online again once traffic passes.
     fail = os.path.join(work, "n5-fail-flag")

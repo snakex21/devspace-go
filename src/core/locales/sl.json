@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "To prilepite v svojo aplikacijo AI (ChatGPT, Claude, Gemini …) kot naslov strežnika MCP:",
  "tunnel.exited": "Tunel se je ustavil. Ponovni zagon čez %s. Naslov se bo spremenil: novega prilepite v aplikacijo AI.",
  "tunnel.address_changed": "Naslov se je spremenil: novega prilepite v aplikacijo AI.",
+ "tunnel.exited_same": "Tunel se je ustavil. Ponovni zagon čez %s. Naslov ostane enak.",
+ "tunnel.address_same": "Naslov se ni spremenil: ničesar vam ni treba storiti.",
  "settings.sec_start": "Zaženi",
  "settings.start_server": "Ob odprtju okna zaženi strežnik in predor",
  "settings.start_server_hint": "Ko je to izklopljeno, se okno odpre ustavljeno in čaka na »Zaženi«. Če že teče drug DevSpace, okno ponudi »Prevzemi« ali »Samo ogled« in nikoli ne zažene drugega strežnika.",

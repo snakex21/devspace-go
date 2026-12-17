@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Illessze ezt be az AI-alkalmazásába (ChatGPT, Claude, Gemini…) MCP-szerver címként:",
  "tunnel.exited": "Az alagút leállt. Újraindítás %s múlva. A cím megváltozik: illessze be az újat az AI-alkalmazásába.",
  "tunnel.address_changed": "A cím megváltozott: illessze be az újat az AI-alkalmazásába.",
+ "tunnel.exited_same": "Az alagút leállt. Újraindítás %s múlva. A cím ugyanaz marad.",
+ "tunnel.address_same": "A cím nem változott: nincs teendő.",
  "settings.sec_start": "Indítás",
  "settings.start_server": "A szerver és az alagút indítása az ablak megnyitásakor",
  "settings.start_server_hint": "Ha ez ki van kapcsolva, az ablak leállítva nyílik meg, és a „Indítás” gombra vár. Ha már fut egy másik DevSpace, az ablak a „Átvétel” vagy a „Csak megtekintés” lehetőséget kínálja, és soha nem indít második szervert.",

@@ -114,6 +114,20 @@ pub fn publicUrl(a: std.mem.Allocator, api: []const u8, origin: []const u8) ?[]c
     return null;
 }
 
+/// ngrok's own reconnect, from its logfmt lines: the agent keeps running
+/// and rebuilds its session to the ngrok edge (same address) after a
+/// network change. `down` while it does, `up` when the session is back.
+pub const Session = enum { down, up };
+
+const session_down = [_][]const u8{ "msg=\"session closed", "msg=\"heartbeat timeout", "msg=\"failed to reconnect session", "msg=\"reconnecting" };
+const session_up = [_][]const u8{ "msg=\"client session established", "msg=\"tunnel session started" };
+
+pub fn sessionEvent(line: []const u8) ?Session {
+    for (session_up) |m| if (std.mem.indexOf(u8, line, m) != null) return .up;
+    for (session_down) |m| if (std.mem.indexOf(u8, line, m) != null) return .down;
+    return null;
+}
+
 pub const Found = struct { path: []const u8, in_path: bool };
 
 /// The program file name on this system: "ngrok" -> "ngrok.exe" on Windows.
@@ -182,6 +196,17 @@ pub fn parseVersion(out: []const u8) ?[]const u8 {
     const v = rest[0..end];
     if (v.len == 0 or !std.ascii.isDigit(v[0])) return null;
     return v;
+}
+
+test "ngrok session lines: its own reconnect" {
+    try std.testing.expectEqual(Session.down, sessionEvent("t=2026 lvl=eror msg=\"heartbeat timeout, terminating session\" obj=tunnels.session").?);
+    try std.testing.expectEqual(Session.down, sessionEvent("t=2026 lvl=eror msg=\"session closed, starting reconnect loop\" obj=tunnels.session err=\"EOF\"").?);
+    try std.testing.expectEqual(Session.down, sessionEvent("t=2026 lvl=eror msg=\"failed to reconnect session\" obj=tunnels.session err=\"dial tcp: i/o timeout\"").?);
+    try std.testing.expectEqual(Session.up, sessionEvent("t=2026 lvl=info msg=\"client session established\" obj=tunnels.session").?);
+    try std.testing.expectEqual(Session.up, sessionEvent("t=2026 lvl=info msg=\"tunnel session started\" obj=tunnels.session").?);
+    // Traffic and other lines say nothing about the session.
+    try std.testing.expect(sessionEvent("t=2026 lvl=info msg=\"join connections\" obj=join l=127.0.0.1:7677 r=203.0.113.7:5000") == null);
+    try std.testing.expect(sessionEvent("t=2026 lvl=info msg=\"update available\" obj=updater") == null);
 }
 
 test "tool versions" {

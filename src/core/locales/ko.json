@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "이 내용을 AI 앱(ChatGPT, Claude, Gemini 등)에 MCP 서버 주소로 붙여넣으세요:",
  "tunnel.exited": "터널이 중지되었습니다. %s 후 다시 시작합니다. 주소가 바뀌므로 새 주소를 AI 앱에 붙여넣으세요.",
  "tunnel.address_changed": "주소가 바뀌었습니다. 새 주소를 AI 앱에 붙여넣으세요.",
+ "tunnel.exited_same": "터널이 중지되었습니다. %s 후 다시 시작합니다. 주소는 그대로입니다.",
+ "tunnel.address_same": "주소가 바뀌지 않았습니다. 따로 할 일은 없습니다.",
  "settings.sec_start": "시작",
  "settings.start_server": "창을 열 때 서버와 터널 시작",
  "settings.start_server_hint": "이 옵션을 끄면 창은 중지된 상태로 열리고 “시작”을 기다립니다. 다른 DevSpace가 이미 실행 중이면 창은 “인계” 또는 “보기 전용”을 제안하며 두 번째 서버는 절대 시작하지 않습니다.",

@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Kleebi see oma AI rakendusse (ChatGPT, Claude, Gemini…) MCP serveri aadressina:",
  "tunnel.exited": "Tunnel peatus. Taaskäivitub %s pärast. Aadress muutub: kleebi uus oma AI rakendusse.",
  "tunnel.address_changed": "Aadress muutus: kleebi uus oma AI rakendusse.",
+ "tunnel.exited_same": "Tunnel peatus. Taaskäivitub %s pärast. Aadress jääb samaks.",
+ "tunnel.address_same": "Aadress ei muutunud: midagi pole vaja teha.",
  "settings.sec_start": "Käivita",
  "settings.start_server": "Käivita server ja tunnel akna avamisel",
  "settings.start_server_hint": "Kui see on välja lülitatud, avaneb aken peatatuna ja ootab nuppu „Käivita“. Kui mõni teine DevSpace juba töötab, pakub aken valikuid „Võta üle“ või „Ainult vaade“ ega käivita kunagi teist serverit.",

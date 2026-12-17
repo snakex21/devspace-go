@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Plak dit in jou KI-app (ChatGPT, Claude, Gemini…) as die MCP-bedieneradres:",
  "tunnel.exited": "Die tonnel het gestop. Herbegin in %s. Die adres sal verander: plak die nuwe een in jou KI-app.",
  "tunnel.address_changed": "Die adres het verander: plak die nuwe een in jou KI-app.",
+ "tunnel.exited_same": "Die tonnel het gestop. Herbegin in %s. Die adres bly dieselfde.",
+ "tunnel.address_same": "Die adres is onveranderd: niks hoef gedoen te word nie.",
  "settings.sec_start": "Begin",
  "settings.start_server": "Begin die bediener en tonnel wanneer die venster oopmaak",
  "settings.start_server_hint": "As dit af is, open die venster gestop en wag vir “Begin”. As ’n ander DevSpace reeds loop, bied die venster “Oorneem” of “Slegs kyk” aan en begin nooit ’n tweede bediener nie.",

@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Įklijuokite tai į savo DI programą (ChatGPT, Claude, Gemini…) kaip MCP serverio adresą:",
  "tunnel.exited": "Tunelis sustojo. Paleidžiama iš naujo po %s. Adresas pasikeis: įklijuokite naująjį į savo DI programą.",
  "tunnel.address_changed": "Adresas pasikeitė: įklijuokite naująjį į savo DI programą.",
+ "tunnel.exited_same": "Tunelis sustojo. Paleidžiama iš naujo po %s. Adresas nepasikeis.",
+ "tunnel.address_same": "Adresas nepasikeitė: nieko daryti nereikia.",
  "settings.sec_start": "Paleisti",
  "settings.start_server": "Paleisti serverį ir tunelį atidarius langą",
  "settings.start_server_hint": "Kai tai išjungta, langas atsidaro sustabdytas ir laukia „Paleisti“. Jei jau veikia kitas DevSpace, lange siūlomi „Perimti“ arba „Tik peržiūra“ ir antro serverio niekada nepaleidžiama.",

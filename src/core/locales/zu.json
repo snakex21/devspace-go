@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Namathisela lokhu ohlelweni lwakho lwe-AI (ChatGPT, Claude, Gemini…) njengekheli leseva ye-MCP:",
  "tunnel.exited": "Ithaneli liyimile. Iyoqala kabusha ngemva kwe-%s. Ikheli liyoshintsha: namathisela elisha ohlelweni lwe-AI.",
  "tunnel.address_changed": "Ikheli lishintshile: namathisela elisha ohlelweni lwe-AI.",
+ "tunnel.exited_same": "Ithaneli liyimile. Iyoqala kabusha ngemva kwe-%s. Ikheli lizohlala lifana.",
+ "tunnel.address_same": "Ikheli alishintshile: akukho okudingeka ukwenze.",
  "settings.sec_start": "Qala",
  "settings.start_server": "Qala iseva nethuneli lapho iwindi livulwa",
  "settings.start_server_hint": "Lapho lokhu kuvaliwe, iwindi livula limi futhi lilinde “Qala”. Uma i-DevSpace yesibili seyisebenza, iwindi linikeza “Thatha” noma “Buka kuphela” futhi alisoze liqalise iseva yesibili.",

@@ -201,6 +201,8 @@
  "tunnel.paste_chatgpt": "Vložte toto do své AI aplikace (ChatGPT, Claude, Gemini…) jako adresu MCP serveru:",
  "tunnel.exited": "Tunel se zastavil. Restartuje se za %s. Adresa se změní: vložte novou do své AI aplikace.",
  "tunnel.address_changed": "Adresa se změnila: vložte novou do své AI aplikace.",
+ "tunnel.exited_same": "Tunel se zastavil. Restartuje se za %s. Adresa zůstane stejná.",
+ "tunnel.address_same": "Adresa se nezměnila: není potřeba nic dělat.",
  "settings.sec_start": "Spustit",
  "settings.start_server": "Spustit server a tunel při otevření okna",
  "settings.start_server_hint": "Je-li toto vypnuto, okno se otevře zastavené a čeká na „Spustit“. Pokud už běží jiný DevSpace, okno nabídne „Převzít“ nebo „Pouze zobrazit“ a druhý server nikdy nespustí.",
