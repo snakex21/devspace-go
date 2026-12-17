@@ -364,8 +364,14 @@ def t_busy(exe, work, port):
     s = Server(exe, work, "busy", port).start()
     socks = []
     try:
+        # The call in flight runs until the test says so (a flag file): on
+        # Linux and macOS each keep-alive ping takes ~200 ms, so filling the
+        # slots takes longer than any fixed sleep would safely cover.
+        flag = os.path.join(s.root, "busy-done.flag")
+        wait = sh(f"while (-not (Test-Path '{flag}')) {{ Start-Sleep -Milliseconds 200 }}; 'slow-ok'",
+                  f"while [ ! -f '{flag}' ]; do sleep 0.2; done; echo slow-ok")
         slow = []
-        th = threading.Thread(target=lambda: slow.append(s.call("bash", {"workspaceId": "default", "command": sh("Start-Sleep 8; 'slow-ok'", "sleep 8; echo slow-ok")})))
+        th = threading.Thread(target=lambda: slow.append(s.call("bash", {"workspaceId": "default", "command": wait, "timeout": 120})))
         th.start()
         time.sleep(0.5)
         codes = []
@@ -373,7 +379,7 @@ def t_busy(exe, work, port):
             c = socket.create_connection(("127.0.0.1", port), timeout=5)
             codes.append(ka_ping(c))
             socks.append(c)
-        check("busy: 63 keep-alive clients + 1 call in flight fill all 64 slots", codes.count(200) == 63, f"{codes.count(200)}/63")
+        check("busy: 63 keep-alive clients + 1 call in flight fill all 64 slots", codes.count(200) == 63 and th.is_alive(), f"{codes.count(200)}/63")
         time.sleep(1.3)  # idle long enough to give up a slot
         c = socket.create_connection(("127.0.0.1", port), timeout=5)
         t0 = time.time()
@@ -391,9 +397,12 @@ def t_busy(exe, work, port):
         worst = max(m for _, m in more)
         check("busy: 40 more new requests: all 200, each within 1 s", all(cd == 200 for cd, _ in more) and worst < 1000,
               f"{sum(cd == 200 for cd, _ in more)}/40, worst {worst:.0f} ms")
+        running = th.is_alive()
+        open(flag, "w").close()
         th.join(30)
         text = slow[0][0] if slow else ""
-        check("busy: the request in flight is never evicted (its answer arrives)", "slow-ok" in text, text[:60])
+        check("busy: the request in flight is never evicted (still running after all the evictions, then answered)",
+              running and "slow-ok" in text, text[:60])
         c.close()
     finally:
         for c in socks:
